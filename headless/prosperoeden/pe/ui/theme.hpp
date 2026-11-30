@@ -138,6 +138,18 @@ struct AccentPreset
 
 // The theme in use. Read where things are drawn, so a change of theme shows in the next frame.
 const Theme &th();
+
+// Belladonna's mark: the crystal its launch animation draws over every theme
+// (runtime_launcher.cpp). It is the driver's, not a theme's, so its colours are the same in every
+// theme, as Nightshade's flower is; they live here, with the other colours.
+struct DriverMark
+{
+    Color violet; // the crystal and the panel's edge
+    Color pink;   // its lower facet and the sweep
+    Color pale;   // the lit facet and the label
+    Color ground; // the panel
+};
+const DriverMark &belladonna_mark();
 // Every theme this build has, the first being the one a new install uses.
 std::span<const Theme> themes();
 // The place of the one in use in themes().

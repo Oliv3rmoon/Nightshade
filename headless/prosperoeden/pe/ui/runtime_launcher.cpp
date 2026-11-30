@@ -122,6 +122,9 @@ Color color(const Json& p, const char* key = "color", std::uint32_t fallback = 0
 }
 Rect rect(const Json& p) { return {p.value("x",0.0f),p.value("y",0.0f),p.value("w",0.0f),p.value("h",0.0f)}; }
 
+// The driver this build is made with (tools/deps.json, ps5-mesa), as its launch animation names it.
+constexpr const char* kBelladonnaLabel = "BELLADONNA 1.0.1";
+
 void draw_belladonna_activation(gfx::DrawList& list, const Fonts& fonts, float time, bool reduce_motion)
 {
     constexpr float duration = 1.45f;
@@ -135,14 +138,14 @@ void draw_belladonna_activation(gfx::DrawList& list, const Fonts& fonts, float t
     constexpr Rect panel{1496.0f, 127.0f, 370.0f, 78.0f};
     constexpr float x = panel.x + 39.0f;
     constexpr float y = panel.y + panel.h * 0.5f;
-    constexpr Color violet = Color::rgb(0xb77aff);
-    constexpr Color pink = Color::rgb(0xf39ae9);
-    constexpr Color pale = Color::rgb(0xf8efff);
+    const DriverMark &mark = belladonna_mark();
+    const Color violet = mark.violet;
+    const Color pink = mark.pink;
+    const Color pale = mark.pale;
 
     list.reset_state();
     list.push_opacity(opacity);
-    list.bordered_rect(panel, 17.0f, Color::rgb(0x130d1e, 0.97f), 1.0f,
-                       violet.with_alpha(0.50f));
+    list.bordered_rect(panel, 17.0f, mark.ground, 1.0f, violet.with_alpha(0.50f));
     list.shadow({x - 18.0f, y - 18.0f, 36.0f, 36.0f}, 18.0f, 24.0f,
                 violet.with_alpha(0.22f + 0.35f * sweep));
     const float half = 18.0f * tween::lerp(0.68f, 1.0f, reveal);
@@ -159,7 +162,7 @@ void draw_belladonna_activation(gfx::DrawList& list, const Fonts& fonts, float t
         list.line(travel - 20.0f, panel.y + panel.h - 1.0f, travel + 12.0f,
                   panel.y + panel.h - 1.0f, 2.0f, pink.with_alpha(sweep));
     }
-    list.text(*fonts.font, fonts.texture, "BELLADONNA 1.0", panel.x + 79.0f, y + 9.0f,
+    list.text(*fonts.font, fonts.texture, kBelladonnaLabel, panel.x + 79.0f, y + 9.0f,
               {27.0f, pale, gfx::Align::left, 1.45f, 0.035f});
     list.pop_opacity();
 }
