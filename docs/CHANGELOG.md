@@ -11,6 +11,10 @@ What changed in each release of ProsperoEden, newest first. A release's notes on
 - **Belladonna 1.0.1 (`26240a3`).** The 1.5 notes listed what a single failed display call did: the picture stopped for the rest of the session, and only a refused flip left a line in the log. Now reading which frame is on screen, waiting for the next refresh and handing the display a frame are each tried up to three times; a refused frame waits one refresh before it is handed over again. A failure that keeps coming back still stops the picture, as before. Every failure now leaves a line in `stderr.log`, such as `wsi/videoout: sceVideoOutGetFlipStatus failed: 0x... (attempt 1 of 3, retrying)` (at most 32 per start). A refused GPU clock read is also tried three times before the GPU is given up as lost. Belladonna 1.0.1 compiles shaders exactly as 1.0 does, so **no game's shaders are compiled again**.
 - **The launch animation says BELLADONNA 1.0.1.** Its colours, the driver's own in every theme, now live with the themes' colours, so the build's launcher theme check (`tools/check-launcher-theme.py`), which v1.500.000 failed, passes again.
 
+### Fixed
+
+- **`make deps` fetches the UI kit again where GitHub refuses the build's token.** With `GITHUB_TOKEN` or `GH_TOKEN` set, `tools/deps.py` names it to raw.githubusercontent.com for CI's higher rate limit. That host answers a token it does not accept with 404, even for a public file, so the launcher's theme table (`ui-kit`, Phononenom/ps5-homebrew-ui) failed to download as if it were gone. A refused token is now dropped and the file fetched without it; the pinned SHA-256 is still checked. `tools/check-deps-download.py` covers it.
+
 ### New
 
 - **`gpu-stall-timeout.txt`.** A whole number of seconds (2 to 120) in this file in the app's folder replaces the 10 s Belladonna waits for a GPU that makes no progress before it closes the game with `VK_ERROR_DEVICE_LOST`. The launch report says which timeout applies. See [The GPU stall timeout](SETTINGS.md#the-gpu-stall-timeout).
