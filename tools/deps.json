@@ -156,14 +156,14 @@
     },
     {
       "name": "ps5-mesa",
-      "about": "Belladonna 1.0 with PS5 queue staging and pipeline cache record validation. The bundle contains the source commits after the public Belladonna base. shader_cache_id identifies the last change to compiled shaders (9bebc54), which stays valid across the queue and cache-validation changes",
+      "about": "Belladonna 1.0.1: 1.0 with PS5 queue staging and pipeline cache record validation, plus retried VideoOut and GPU clock refusals and RADV_PS5_STALL_TIMEOUT_MS. The bundle contains the source commits after the public Belladonna base. shader_cache_id identifies the last change to compiled shaders (9bebc54), which stays valid: 1.0.1 compiles shaders as 1.0 does",
       "kind": "git",
       "url": "https://github.com/Oliv3rmoon/Belladonna.git",
-      "commit": "871f66e94cf3b6ca3787115784d833f08b04fba1",
+      "commit": "67b5c5b18e0b43260cca7ef09d9f0f411793f147",
       "git_bundle": {
         "base": "bd34ec1aff7e26f88010bb359b1fcec46577e9fd",
-        "path": "tools/driver-sources/belladonna-1.0-871f66e.bundle",
-        "sha256": "1a510b8ff878898552c6ff8c62c9bfb38fbad921d8532d88db6e175fd9791481"
+        "path": "tools/driver-sources/belladonna-1.0.1-67b5c5b.bundle",
+        "sha256": "836fc0ec80f6de1c964562fdfa5a7c60e3560f96371cfa887fcb9385b9972146"
       },
       "shader_cache_id": "9bebc54299c0314e54f10d856f8f8b6bef25b547",
       "path": "../belladonna"

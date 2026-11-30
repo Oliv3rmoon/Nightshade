@@ -48,12 +48,13 @@ builds on the following projects, each under its own license.
 
 ## Graphics
 
-- **[Belladonna](https://github.com/Oliv3rmoon/Belladonna)** (`871f66e94cf3b6ca3787115784d833f08b04fba1`) by
+- **[Belladonna](https://github.com/Oliv3rmoon/Belladonna)** (`67b5c5b18e0b43260cca7ef09d9f0f411793f147`, 1.0.1) by
   Oliv3rmoon. Nightshade's fork of Mihawk's PS5 Mesa (RADV, mainly MIT) and its
   PS5 platform layer (GPL-3.0-or-later). Pinned in `tools/deps.json`, carried as
-  `tools/driver-sources/belladonna-1.0-871f66e.bundle` on top of public commit
-  `bd34ec1aff7e26f88010bb359b1fcec46577e9fd`, and delivered alongside releases as
-  `Belladonna-1.0-871f66e-source.tar.zst`.
+  `tools/driver-sources/belladonna-1.0.1-67b5c5b.bundle` on top of public commit
+  `bd34ec1aff7e26f88010bb359b1fcec46577e9fd` (the same commits are on Belladonna's
+  `m00nbase/cool-einstein-h9bjqy` branch), and delivered alongside releases as
+  `Belladonna-1.0.1-67b5c5b-source.tar.zst`.
 - **[PS5 Mesa](https://github.com/mihawk-99/PS5_Mesa)** and
   **[PS5 Vulkan](https://github.com/mihawk-99/PS5_Vulkan)** by Mihawk. The
   RADV Vulkan driver (Mesa, mainly MIT) and its PS5 link recipe and platform
