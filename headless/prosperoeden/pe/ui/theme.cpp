@@ -351,4 +351,11 @@ void use_accent(std::string_view id)
     }
 }
 
+const DriverMark &belladonna_mark()
+{
+    static constexpr DriverMark mark{Color::rgb(0xb77aff), Color::rgb(0xf39ae9), Color::rgb(0xf8efff),
+                                     Color::rgb(0x130d1e, 0.97f)};
+    return mark;
+}
+
 } // namespace pe::ui

@@ -60,6 +60,12 @@ With an empty file named `cost-run.txt` in the app's folder (where it is install
 
 The timers cost a little on every draw: take the file out after the test. Send `heap.log` and `stderr.log` with the session's `.prev.log` copies.
 
+### The GPU stall timeout
+
+Belladonna gives the GPU up as lost when it makes no progress for 10 seconds: Nightshade closes with a crash report that names `VK_ERROR_DEVICE_LOST`, and `stderr.log` has the stall report (`radv/ps5 stall:`). The driver cannot tell one very long piece of GPU work from a hang. If a game closes this way at a point where it is known to work hard (a long loading screen, the first start after an update), a file named `gpu-stall-timeout.txt` in the app's folder (usually `/data/homebrew/PPSA99008`) holding a whole number of seconds, such as `30`, gives the GPU that long instead, in any build. Values below 2 count as 2 and values above 120 as 120. The launch report says `GPU stall timeout: 30 s (gpu-stall-timeout.txt is in the app's folder)`, or that the file was not a number and 10 s still applies. The value is read once per start of the app.
+
+A longer timeout means a GPU that has really stopped takes that much longer to close. If a game still closes with the file in place, send the logs: a stall that outlasts 30 s or more is a hang, not slow work. Take the file out when you no longer need it.
+
 ### The shader cache while the game plays
 
 A game's start builds the pipelines it saved in earlier sessions (its shader cache): Tears of the Kingdom has about 16,000, which took 200 seconds at every start. With the Vulkan renderer the game now starts as soon as its graphics are ready, and the cache is read and built while it plays, on the spare CPUs. Until a pipeline is built, the game builds it itself when it needs it, as it does any new one: with **Asynchronous shaders** on, what uses it is missing for a moment; with them off, the game pauses for it. `stderr.log` says `Shader cache: the game starts now` at the start, how far the build is every 5 seconds, and `Shader cache ready: ... built while the game ran` at the end.
