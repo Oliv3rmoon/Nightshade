@@ -9,6 +9,7 @@
 #include "assets_dir.h"
 #include "forwarded_launch.h"
 #include "gpu_failure.h"
+#include "gpu_stall_timeout.h"
 #include "guest_fault.h"
 #include "jit_list.h"
 #include "boot_trace.h"
@@ -708,6 +709,20 @@ int main(int argc, char** argv) {
         if (Eden::Performance::vulkan_cost_enabled) {
             Eden::Performance::timers_on = true;
             Eden::Report("launch", "Timing run: cost-run.txt is in the app's folder; EDEN_VULKAN_COST lines go to heap.log");
+        }
+        // gpu-stall-timeout.txt, in every build: the seconds Belladonna waits for a GPU making no
+        // progress before the device is lost (10 s without the file). The driver reads the
+        // variable once per process, at its first stall check, which comes after this.
+        if (std::ifstream stall_file{Eden::AppFile(Eden::GpuStallTimeout::kFile)}) {
+            const std::string text{std::istreambuf_iterator<char>(stall_file), std::istreambuf_iterator<char>()};
+            if (const auto seconds = Eden::GpuStallTimeout::ParseSeconds(text)) {
+                setenv(Eden::GpuStallTimeout::kVariable, Eden::GpuStallTimeout::Milliseconds(*seconds).c_str(), 1);
+                const std::string line = "GPU stall timeout: " + std::to_string(*seconds) +
+                                         " s (gpu-stall-timeout.txt is in the app's folder)";
+                Eden::Report("launch", line.c_str());
+            } else {
+                Eden::Report("launch", "gpu-stall-timeout.txt is not a whole number of seconds; the driver keeps 10 s");
+            }
         }
 #ifdef EDEN_DEV_VULKAN
         const bool performance_run = std::filesystem::exists(Eden::AppFile("performance-run.txt"));

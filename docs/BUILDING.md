@@ -156,6 +156,7 @@ keeps every game's cache. It was Mihawk's `1ba9874` up to v1.010.012. Belladonna
 moved it to Belladonna's `9bebc54`, the commit that gives every final graphics pipeline a new
 cache key: the driver could not find those pipelines in an older cache whatever the id said, so
 each game's shaders are compiled again once, and the new id keeps the older entries out.
+Belladonna 1.0.1 changes no shader compilation, so it keeps `9bebc54` and every game's cache.
 
 The `libSceAgcDriver` import facade both drivers link against is built from
 `tools/stubs/libSceAgcDriver.c`. Small contracts from our research repositories are in
