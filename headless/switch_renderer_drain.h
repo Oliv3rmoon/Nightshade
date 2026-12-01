@@ -8,8 +8,8 @@
 namespace Eden::SwitchPause {
 
 // The owner can abandon a wait without injecting or removing any GPU work.
-// This observes the accepted worker prefix. A live menu also needs a host
-// device fence and control of later submissions.
+// This observes the accepted worker prefix and deferred composites. A live
+// menu also needs a host device fence and control of later submissions.
 class RendererDrain {
 public:
     explicit RendererDrain(Tegra::GPU& gpu) : gpu_(gpu) {}

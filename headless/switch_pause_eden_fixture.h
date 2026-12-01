@@ -21,12 +21,14 @@
 
 namespace Eden::SwitchPause {
 
-// Used by the host window's null-renderer presentation callback. A test can
-// hold the real GPU worker for a bounded period without touching a device.
+// Holds a real null-renderer presentation for a bounded period.
 class RenderFixtureHold {
 public:
-    void Arm() { armed_.store(true); }
-    bool WaitForWorker() { return entered_.try_acquire_for(std::chrono::seconds(2)); }
+    void Arm() {
+        completed_.store(false);
+        armed_.store(true);
+    }
+    bool WaitForFrame() { return entered_.try_acquire_for(std::chrono::seconds(2)); }
     void Release() { release_.release(); }
     bool Completed() const { return completed_.load(); }
 
@@ -42,9 +44,14 @@ private:
     std::binary_semaphore entered_{0}, release_{0};
 };
 
+void CheckEdenDeferredComposite(Core::System& system, RenderFixtureHold& hold);
+
 inline void CheckEdenOwnerPause(Core::System& system, RenderFixtureHold& hold) {
     using namespace std::chrono_literals;
     CheckEdenGuestPause(system);
+    if (!system.GPU().IsAsync() || system.GPU().Renderer().GetDeviceVendor() != "NULL")
+        throw std::runtime_error("Switch pause fixture needs the asynchronous null renderer");
+    CheckEdenDeferredComposite(system, hold);
     Owner owner;
     TimingWorker timing(system.CoreTiming());
     GuestWorker guest(system.CoreTiming(), system.Kernel(), *system.Kernel().ApplicationProcess());
@@ -86,11 +93,9 @@ inline void CheckEdenOwnerPause(Core::System& system, RenderFixtureHold& hold) {
         }
     };
 
-    if (!system.GPU().IsAsync() || system.GPU().Renderer().GetDeviceVendor() != "NULL")
-        throw std::runtime_error("Switch pause fixture needs the asynchronous null renderer");
     hold.Arm();
     system.GPU().RequestComposite(std::vector<Tegra::FramebufferConfig>(1), {});
-    if (!hold.WaitForWorker()) throw std::runtime_error("Switch pause fixture could not hold the renderer worker");
+    if (!hold.WaitForFrame()) throw std::runtime_error("Switch pause fixture could not hold the renderer worker");
     move_to(Intent::pause, Phase::draining_renderer);
     const auto waiting = system.GPU().TryCaptureSubmissionFence();
     if (!waiting || system.GPU().SubmissionFenceReached(*waiting) || renderer.Acknowledged() || hold.Completed())

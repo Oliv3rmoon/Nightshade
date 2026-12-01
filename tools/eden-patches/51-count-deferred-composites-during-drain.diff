@@ -1,0 +1,50 @@
+--- a/src/video_core/gpu.cpp
++++ b/src/video_core/gpu.cpp
+@@ -162,7 +162,8 @@
+     bool SubmissionFenceReached(SubmissionFence fence) const {
+         return !shutting_down.load(std::memory_order_acquire) &&
+                gpu_thread.SubmissionFenceReached(fence.commands) &&
+-               current_sync_fence.load(std::memory_order_acquire) >= fence.sync_requests;
++               current_sync_fence.load(std::memory_order_acquire) >= fence.sync_requests &&
++               pending_fenced_composites.load(std::memory_order_acquire) == 0;
+     }
+
+     /// Tick pending requests within the GPU.
+@@ -279,6 +280,9 @@
+                 request_swap_counters[current_request_counter] = num_fences;
+                 free_swap_counters.pop_front();
+             }
++            // TickWork may register the actions and return before they present.
++            // Count them before publishing the callback to the GPU queue.
++            pending_fenced_composites.fetch_add(1, std::memory_order_release);
+         }
+         pending_composite_fence = RequestSyncOperation(
+             [this, current_request_counter, num_fences, composite_layers = std::move(layers),
+@@ -297,6 +301,7 @@
+                         free_swap_counters.push_back(current_request_counter);
+                     }
+                     renderer->Composite(composite_layers);
++                    pending_fenced_composites.fetch_sub(1, std::memory_order_release);
+                 };
+                 for (size_t i = 0; i < num_fences; i++) {
+                     syncpoint_manager.RegisterGuestAction(composite_fences[i].id,
+@@ -371,6 +376,7 @@
+     std::deque<size_t> free_swap_counters;
+     std::deque<size_t> request_swap_counters;
+     std::mutex request_swap_mutex;
++    std::atomic_size_t pending_fenced_composites{};
+     u64 pending_composite_fence{};
+ };
+
+--- a/src/video_core/gpu.h
++++ b/src/video_core/gpu.h
+@@ -176,7 +176,7 @@
+         u64 sync_requests;
+     };
+
+-    // Poll the accepted renderer-worker prefix. This does not wait for the host
+-    // device or prevent services from admitting later work.
++    // Poll the accepted renderer-worker prefix and outstanding fenced composites.
++    // This does not wait for the host device or prevent later submissions.
+     [[nodiscard]] std::optional<SubmissionFence> TryCaptureSubmissionFence();
+     [[nodiscard]] bool SubmissionFenceReached(SubmissionFence fence) const;
