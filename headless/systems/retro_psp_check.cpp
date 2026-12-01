@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "diagnostic_psp.h"
+#include "homebrew_psp.h"
 #include "native_firmware.h"
 #include "retro_session.h"
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include <dlfcn.h>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <iostream>
 
 using namespace Nightshade::Retro;
@@ -48,7 +52,7 @@ struct PspHost final : Host {
 }
 
 int main(int argc, char** argv) {
-    assert(argc == 4);
+    assert(argc == 4 || argc == 5);
     void* library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!library) std::cerr << dlerror() << '\n';
     assert(library);
@@ -79,11 +83,11 @@ int main(int argc, char** argv) {
     wrong.game_key = "nightshade-system:dreamcast:test:signal-garden.ELF";
     assert(!session.Open(api, wrong) && session.Error() == Nightshade::Systems::kPspMediaProblem);
     wrong = launch;
-    wrong.game_path = (base / "unsupported.PBP").string();
+    wrong.game_path = (base / "unsupported.ISO").string();
     assert(!session.Open(api, wrong) && session.Error() == Nightshade::Systems::kPspMediaProblem);
 
-    const auto open = [&] {
-        const bool started = session.Open(api, launch);
+    const auto open = [&](const Launch& game) {
+        const bool started = session.Open(api, game);
         if (!started) std::cerr << session.Error() << '\n';
         assert(started && session.SaveStatus() == SaveReadiness::unavailable);
     };
@@ -93,7 +97,7 @@ int main(int argc, char** argv) {
         assert(memory);
         return PspWorkMarker(memory, value);
     };
-    open();
+    open(launch);
     for (unsigned i = 0; i < 90 && (marker(PspMarker::frame) < 16 || !host.audible_samples); ++i)
         assert(session.Run());
     assert(marker(PspMarker::ready) == kPspMarkerValue && host.frames >= 16 && host.audible_samples > 1000);
@@ -109,10 +113,91 @@ int main(int argc, char** argv) {
     assert(!fs::exists(launch.save_directory) && !fs::exists(launch.system_directory) && !fs::exists(launch.settings_directory));
 
     host.buttons = 0;
-    open();
+    open(launch);
     for (unsigned i = 0; i < 24; ++i) assert(session.Run());
     assert(marker(PspMarker::ready) == kPspMarkerValue && marker(PspMarker::x) == 240 && marker(PspMarker::beacons) == 0);
     assert(session.Close() && !fs::exists(launch.save_directory));
+    if (argc == 5) {
+        std::ifstream input(argv[4], std::ios::binary);
+        assert(input);
+        const std::vector<std::uint8_t> pbp{std::istreambuf_iterator<char>(input), {}};
+        const auto payload = Nightshade::Systems::HomebrewPsp::PbpElfOffset(pbp);
+        assert(payload);
+        const auto put_word = [](auto& bytes, std::size_t offset, std::uint32_t value) {
+            for (unsigned i = 0; i < 4; ++i) bytes.at(offset + i) = static_cast<std::uint8_t>(value >> (i * 8));
+        };
+        auto package = launch;
+        package.game_path = (base / "signal-garden.PBP").string();
+        package.game_key = "nightshade-system:psp:test:signal-garden.PBP";
+        const auto write = [&](const auto& bytes) {
+            std::ofstream out(package.game_path, std::ios::binary);
+            out.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+            out.close();
+            assert(out);
+        };
+        const auto reject = [&](auto mutate) {
+            auto bad = pbp;
+            mutate(bad);
+            write(bad);
+            assert(!session.Open(api, package) && session.Error() == Nightshade::Systems::kPspPbpProblem);
+            assert(!fs::exists(launch.save_directory) && !fs::exists(launch.system_directory));
+        };
+        reject([](auto& bad) { bad.resize(39); });
+        reject([&](auto& bad) { put_word(bad, 8, 39); });
+        reject([&](auto& bad) { put_word(bad, 12, 0xffffffffu); });
+        reject([&](auto& bad) { put_word(bad, 32, 40); });
+        reject([&](auto& bad) { put_word(bad, 36, *payload); });
+        reject([&](auto& bad) { put_word(bad, 40 + 16, 0xffffffffu); });
+        reject([&](auto& bad) { put_word(bad, 40 + 8, 20); });
+        reject([&](auto& bad) { put_word(bad, 40 + 20 + 8, 0xffffffffu); });
+        reject([](auto& bad) {
+            // The writer's sorted PARAM.SFO has CATEGORY second. Duplicate that entry at DISC_ID.
+            std::copy_n(bad.begin() + 40 + 20 + 16, 16, bad.begin() + 40 + 20 + 32);
+        });
+        reject([&](auto& bad) { put_word(bad, *payload, 0x5053507eu); });
+        reject([&](auto& bad) { bad.at(*payload + 18) = 40; });
+        reject([&](auto& bad) {
+            const std::array<std::uint8_t, 3> expected_category{'M', 'G', 0};
+            const auto category = std::search(bad.begin(), bad.begin() + *payload,
+                                              expected_category.begin(), expected_category.end());
+            assert(category != bad.begin() + *payload);
+            category[0] = 'S';
+            category[1] = 'D';
+        });
+        reject([&](auto& bad) {
+            const auto metadata = std::span<const std::uint8_t>(bad).subspan(40);
+            const auto values = Nightshade::Systems::ParamSfo::Little(metadata.subspan(12, 4));
+            put_word(bad, 40 + values, 0);
+        });
+        reject([&](auto& bad) {
+            bad.resize(*payload + Nightshade::Systems::HomebrewPsp::kMaxElfBytes + 1);
+            put_word(bad, 36, bad.size());
+        });
+        write(pbp);
+        fs::resize_file(package.game_path, Nightshade::Systems::HomebrewPsp::kMaxPbpBytes + 1);
+        assert(!session.Open(api, package) && session.Error().find("16 MiB") != std::string::npos);
+
+        // A plausible ELF header must still meet the core's full module validator.
+        auto invalid_module = pbp;
+        invalid_module.at(*payload + 44) = 0;
+        invalid_module.at(*payload + 45) = 0;
+        assert(Nightshade::Systems::HomebrewPsp::PbpElfOffset(invalid_module) == payload);
+        write(invalid_module);
+        assert(!session.Open(api, package) && session.Error() == "The emulator could not load this game.");
+
+        write(pbp);
+        host.frames = 0;
+        host.audible_samples = 0;
+        open(package);
+        for (unsigned i = 0; i < 24; ++i) assert(session.Run());
+        assert(marker(PspMarker::ready) == kPspMarkerValue && host.frames >= 16 && host.audible_samples > 1000);
+        host.buttons = 1u << RETRO_DEVICE_ID_JOYPAD_B;
+        for (unsigned i = 0; i < 6; ++i) assert(session.Run());
+        assert((marker(PspMarker::buttons) & 0x4000) && marker(PspMarker::beacons) == 1);
+        assert(session.Close() && !fs::exists(launch.save_directory) && !fs::exists(launch.system_directory) &&
+               !fs::exists(launch.settings_directory));
+        std::cout << "PASS: typed homebrew PBP boot, table and metadata limits, unsupported payload rejection, no game storage\n";
+    }
     dlclose(library);
     std::cout << "PASS: PSP typed ELF session, software video, original audio, Cross and D-pad, no game storage, clean reopen\n";
 }

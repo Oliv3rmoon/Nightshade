@@ -89,7 +89,7 @@ inline std::string_view NativeMediaProblem(System system, std::string_view game_
         return kSaturnMediaProblem;
     if (system == System::dreamcast && !game_path.empty() && NativeMediaExtension(game_path) != ".elf")
         return kDreamcastMediaProblem;
-    if (system == System::psp && !game_path.empty() && NativeMediaExtension(game_path) != ".elf")
+    if (system == System::psp && !game_path.empty() && !IsPspHomebrewExtension(NativeMediaExtension(game_path)))
         return kPspMediaProblem;
     if (system == System::n3ds && !game_path.empty() && NativeMediaExtension(game_path) != ".3dsx")
         return kHomebrew3dsMediaProblem;

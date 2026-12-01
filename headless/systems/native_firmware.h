@@ -74,7 +74,11 @@ inline constexpr std::array<std::string_view, 2> kSaturnBiosNames{"mpr-17933.bin
 inline constexpr std::size_t kSaturnBackupRamSize = 32u << 10;
 inline constexpr std::string_view kSaturnMediaProblem = "Choose a Sega Saturn CUE or CHD file.";
 inline constexpr std::string_view kDreamcastMediaProblem = "This Dreamcast test engine opens homebrew ELF files. Disc images are still planned.";
-inline constexpr std::string_view kPspMediaProblem = "This PSP test engine opens user-mode homebrew ELF files.";
+inline constexpr std::string_view kPspMediaProblem = "This PSP test engine opens user-mode homebrew ELF files and plaintext homebrew PBP packages.";
+inline constexpr std::string_view kPspPbpProblem = "Choose a bootable PSP homebrew package with an unencrypted ELF and no disc data.";
+inline bool IsPspHomebrewExtension(std::string_view extension) {
+    return extension == ".elf" || extension == ".pbp";
+}
 inline constexpr std::string_view kHomebrew3dsMediaProblem = "Choose a self-contained Nintendo 3DS homebrew file (.3dsx).";
 inline constexpr std::string_view kNeoGeoAesBios = "aes.zip";
 inline constexpr std::size_t kNeoGeoAesBiosLimit = 8u << 20;

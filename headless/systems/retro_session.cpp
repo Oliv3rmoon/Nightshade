@@ -8,6 +8,7 @@
 #include "disc_media.h"
 #include "catalog.h"
 #include "directory_fd.h"
+#include "homebrew_psp.h"
 #include "homebrew_vita.h"
 #include "rom_archive.h"
 #include "../update_check/self_update_sha256.h"
@@ -412,19 +413,22 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool genesis = blastem && !sega_cd;
     const bool read_regular_file = gamewatch || gearsystem || genesis || neogeo || dreamcast || psp || homebrew_vita;
     bool streamed_disc = playstation;
+    std::size_t psp_payload_offset = 0;
     if (!inspect_options) {
         const std::filesystem::path game_path(launch.game_path);
         std::size_t rom_limit = kMaxRom;
         if (launch.core_id == "melondsds") rom_limit = 512u << 20;
         if (genesis) rom_limit = kBlastEmMaxCartridge;
         if (dreamcast) rom_limit = 16u << 20;
-        if (psp || homebrew_vita) rom_limit = 8u << 20;
+        if (homebrew_vita) rom_limit = 8u << 20;
         const auto extension = LowerExtension(game_path);
+        const bool psp_pbp = psp && extension == ".pbp";
+        if (psp) rom_limit = psp_pbp ? Systems::HomebrewPsp::kMaxPbpBytes : Systems::HomebrewPsp::kMaxElfBytes;
         if (dreamcast && (system != Systems::System::dreamcast || extension != ".elf")) {
             Fail(std::string(Systems::kDreamcastMediaProblem));
             return failed();
         }
-        if (psp && (system != Systems::System::psp || extension != ".elf")) {
+        if (psp && (system != Systems::System::psp || !Systems::IsPspHomebrewExtension(extension))) {
             Fail(std::string(Systems::kPspMediaProblem));
             return failed();
         }
@@ -566,6 +570,14 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
                                                 Read(launch.game_path, rom_limit, rom_)) || rom_.empty()) {
             Fail("The game is unreadable, empty or larger than this core host supports (" + std::to_string(rom_limit >> 20) + " MiB).");
             return failed();
+        }
+        if (psp_pbp) {
+            const auto payload = Systems::HomebrewPsp::PbpElfOffset(rom_);
+            if (!payload) {
+                Fail(std::string(Systems::kPspPbpProblem));
+                return failed();
+            }
+            psp_payload_offset = *payload;
         }
         if (gearsystem && rom_.size() <= 512) {
             Fail("The Sega cartridge image is incomplete.");
@@ -713,8 +725,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
                                               (archived_ && archived_->memory_override));
     const auto& path = homebrew_vita ? vita_package : archived_ ? archived_->virtual_path : launch_.game_path;
     const auto* core_path = homebrew3ds ? "homebrew.3dsx" : (dreamcast || psp) ? "homebrew.elf" : path.c_str();
-    const retro_game_info game{core_path,
-                               use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
+    const auto bytes = std::span<const std::uint8_t>(rom_).subspan(psp_payload_offset);
+    const retro_game_info game{core_path, use_memory ? bytes.data() : nullptr, use_memory ? bytes.size() : 0, nullptr};
     if (!api_.load_game(&game)) {
         Fail((gamewatch || blastem || neogeo || saturn || dreamcast || without_game_saves) && !core_error_.empty() ?
             core_error_ : "The emulator could not load this game.");

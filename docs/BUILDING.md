@@ -421,11 +421,10 @@ with any binary that includes the core.
 
 ### Experimental PSP homebrew
 
-PPSSPP runs author-owned PSP-1000 user-mode ELF programs through its interpreter
-and software renderer. The development adapter supports normal controller input
-and the pause menu. Disc images, homebrew PBP packages, persistent saves, and
-save states are outside this adapter's current support. Physical PS5 gameplay
-is pending.
+The optional PPSSPP interpreter and software renderer run PSP-1000 user-mode
+homebrew. Use an ELF file or a bootable PBP containing a plaintext ELF and an
+empty disc-data section. The development adapter supports controller input
+and the pause menu. Physical PS5 gameplay is pending.
 
 The build pins PPSSPP v1.20.4, its submodules, and the offline homebrew patches.
 Point `--deps-dir` at the pinned local Git checkouts to build offline. The core
@@ -438,11 +437,12 @@ NIGHTSHADE_ENABLE_PPSSPP=ON tools/build-headless-native.sh --graphics
 ```
 
 For a host check, use `python3 -B tools/build-retro-core.py ppsspp`. Generate the
-original Signal Garden fixture with `python3 -B tools/write-psp-diagnostic.py PATH`
-with Clang and LLD MIPS support. Run `python3 -B tools/check-retro-session.py CORE
---core-id ppsspp --psp-elf PATH/signal-garden.elf` with the built host library and
-its adjacent receipt and archives. Include the pinned source archives and
-patches with distributed copies of the core.
+original Signal Garden files with `python3 -B tools/write-psp-diagnostic.py PATH`
+using Clang and LLD with MIPS support. Run `python3 -B tools/check-retro-session.py
+CORE --core-id ppsspp --psp-elf PATH/signal-garden.elf` with the host library
+and its adjacent receipt and archives. The check also opens the PBP beside the
+ELF, or the file supplied with `--psp-pbp`. Include the pinned source archives
+and patches with distributed copies of the core.
 
 ### PlayStation Vita homebrew host assessment
 
