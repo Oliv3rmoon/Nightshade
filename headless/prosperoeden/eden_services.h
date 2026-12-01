@@ -105,7 +105,9 @@ public:
     bool phone_transfer_available() override { return phone_transfer_configured_; }
     pe::ui::PhoneTransferSession start_phone_transfer(Nightshade::Systems::System, const std::string&) override;
     bool phone_save_transfer_available(Nightshade::Systems::System) override;
-    pe::ui::PhoneTransferSession start_phone_save_transfer(const std::string&) override;
+    pe::ui::PhoneTransferSession start_phone_save_transfer(const std::string&, bool) override;
+    bool phone_save_import_ready() override;
+    std::pair<bool, std::string> apply_phone_save_import() override;
     void stop_phone_transfer() override;
     std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System system) override;
     Nightshade::Systems::DiscoveryResult discover_game_folders(
@@ -207,6 +209,7 @@ private:
     pe::ui::PhoneTransferSession OpenPhoneTransfer(Nightshade::PhoneTransfer::ServerConfig, const std::string& label);
     std::atomic<bool> phone_transfer_finished_ = true;
     std::shared_ptr<Nightshade::PhoneTransfer::Server> phone_receiver_;
+    std::string phone_save_game_, phone_save_profile_;
     std::thread phone_transfer_thread_;
     std::mutex bridge_; // Eden's metadata reader keeps state between calls: one caller at a time
     Nightshade::Systems::ProbeCache library_probes_; // under bridge_

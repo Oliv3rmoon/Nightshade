@@ -12,3 +12,8 @@ add_executable(pulse_beacon pulse_beacon.c)
 target_link_libraries(pulse_beacon PRIVATE SceAudio_stub SceDisplay_stub SceCtrl_stub SceSysmem_stub SceProcessmgr_stub)
 vita_create_self(pulse-beacon.bin pulse_beacon)
 vita_create_vpk(pulse-beacon.vpk NSHD00035 pulse-beacon.bin NAME "Pulse Beacon" VERSION "01.00")
+
+add_executable(touch_constellation touch_constellation.c)
+target_link_libraries(touch_constellation PRIVATE SceTouch_stub SceDisplay_stub SceSysmem_stub SceProcessmgr_stub)
+vita_create_self(touch-constellation.bin touch_constellation)
+vita_create_vpk(touch-constellation.vpk NSHD00036 touch-constellation.bin NAME "Touch Constellation" VERSION "01.00")

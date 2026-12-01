@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../systems/catalog.h"
+#include "../systems/battery_snapshot.h"
 
 #include <memory>
 #include <optional>
@@ -19,6 +20,11 @@ struct SaveBackup {
     std::string game, bytes;
 };
 
+struct SaveImport {
+    std::string game;
+    Retro::BatterySnapshot::Identity identity;
+};
+
 struct ServerConfig {
     Systems::System system = Systems::System::switch1;
     std::string game_directory;
@@ -32,6 +38,8 @@ struct ServerConfig {
     std::vector<std::string> recent_frames;
     // A save pairing serves only this verified, immutable copy over TLS.
     std::optional<SaveBackup> save_backup;
+    // This pairing only stages a verified backup. It has no live save path.
+    std::optional<SaveImport> save_import;
 };
 
 class Server {
@@ -43,6 +51,8 @@ public:
     std::string Url() const;
     bool Serve();
     void Stop();
+    bool HasSaveImport() const;
+    std::string TakeSaveImport();
 
 private:
     struct Impl;

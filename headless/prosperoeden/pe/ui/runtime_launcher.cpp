@@ -728,7 +728,7 @@ struct RuntimeLauncher::Impl {
         constexpr const char* faces[]{"Cross","Circle","Square","Triangle"}; const auto binding=cached_preferences.menu_bind;
         text(std::string(faces[binding[0]])+": confirm    "+faces[binding[1]]+": back / cancel    "+faces[binding[2]]+": rollback    "+faces[binding[3]]+": check    Options: automatic checks",1000,22);
     }
-    void update(float dt) {
+    void update(float dt, float animation_dt) {
         time+=dt; poll+=dt; catalog_poll+=dt; update_packs(dt);
         if(pack && catalog_poll>=2.0f) { catalog_poll=0; const auto sources=services.sources(); if(sources.generation!=source_generation) { source_generation=sources.generation; refresh(); } }
         poll_catalog(dt);
@@ -753,7 +753,7 @@ struct RuntimeLauncher::Impl {
             if(poll_services) { UpdateOffer found; if(services.take_update(&found)) offer=found; }
             if(!call(*pack,"update",{{"dt",std::min(dt,0.05f)},{"time",time}})) fallback();
             if(!next_id.empty()) { const auto next=next_id; next_id.clear(); select(next); }
-        } else if(builtin) builtin->update(dt);
+        } else if(builtin) builtin->update(dt, animation_dt);
     }
     void draw(gfx::DrawList& list) {
         if(updates_page || commit_started) { if(!draw_update_view(list)) draw_updates(list); return; }
@@ -804,7 +804,7 @@ void RuntimeLauncher::press(Key key) {
     if(h.pack) { if(!h.call(*h.pack,"input",{{"key",key_name(key)}})) h.fallback(); }
     else if(h.builtin) { h.builtin->press(key); if(h.builtin->take_launcher_picker()) open_picker(); }
 }
-void RuntimeLauncher::update(float dt){impl_->update(dt);}
+void RuntimeLauncher::update(float dt, float animation_dt){impl_->update(dt, animation_dt);}
 void RuntimeLauncher::draw(gfx::DrawList& list){impl_->draw(list);}
 std::vector<audio::Cue> RuntimeLauncher::take_cues(){return impl_->builtin?impl_->builtin->take_cues():std::vector<audio::Cue>{};}
 int RuntimeLauncher::menu_volume()const{return impl_->cached_preferences.menu_volume;}

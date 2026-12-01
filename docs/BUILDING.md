@@ -492,11 +492,13 @@ includes this adapter.
 
 ### PlayStation Vita homebrew
 
-The Linux x86_64 assessment runs the original Ripple Lights application through
-the Nightshade libretro session. It checks the 960×544 OpenGL frame, Cross input,
-cleanup, and preservation of the frontend's graphics state. Ripple Lights needs
-no Vita firmware. The opt-in Vita3K adapter passed the PS5 SDK build and link
-checks. Console playback remains in development.
+The Linux x86_64 assessment opens the original Ripple Lights application by its
+Vita Library key, then runs it through the Nightshade libretro session. It checks
+the 960×544 OpenGL frame, Cross input, cleanup, and return to the same Library
+entry with the original media intact. The optional Pulse Beacon run also checks
+the samples Nightshade receives from Vita3K. These diagnostics need no Vita
+firmware. The opt-in Vita3K adapter passed the PS5 SDK build and link checks.
+Console playback remains in development.
 
 The optional adapter opens compatible homebrew VPKs and unpacked application
 folders from the PlayStation Vita Library. Both forms require `eboot.bin` and
@@ -504,6 +506,11 @@ folders from the PlayStation Vita Library. Both forms require `eboot.bin` and
 its own copy for each run and removes that copy at exit. The VPK limit is 8 MiB
 with up to 32 MiB of uncompressed contents. Persistent game saves and save
 states are unavailable in this adapter.
+
+The DualSense touchpad sends up to two simultaneous front-screen contacts.
+Hold the controller button mapped to Vita3K's L2 input while touching to send
+the contacts to the rear touch panel. Touchpad click plus L1 opens the Nightshade
+pause menu.
 
 Build the diagnostic with [VitaSDK](https://docs.vitasdk.org/) and CMake.
 
@@ -526,8 +533,11 @@ same backend. [Pinned CPU backend](https://github.com/WizzardSK/vita3k-libretro/
 [upstream CPU selection](https://github.com/Vita3K/Vita3K/blob/7e6959e42ff02081bf865ff8f2b151ffe67e73c5/vita3k/cpu/src/cpu.cpp).
 
 ```sh
+mkdir -p build/vita-diagnostic/apps/ripple-lights
+unzip -q build/vita-diagnostic/ripple-lights.vpk -d build/vita-diagnostic/apps/ripple-lights
 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-session.py \
-  /path/to/vita3k_libretro.so --core-id vita3k --vita-vpk build/vita-diagnostic/ripple-lights.vpk
+  /path/to/vita3k_libretro.so --core-id vita3k --vita-vpk build/vita-diagnostic/ripple-lights.vpk \
+  --vita-folder build/vita-diagnostic/apps/ripple-lights
 ```
 
 #### Portable CPU evaluation
@@ -543,8 +553,12 @@ uses Vita3K's flat guest memory. Host component checks cover thread state,
 service calls, stop requests, and the guest-return sentinel. The bridge-enabled
 Linux x86-64 libretro core booted the original VPK through Nightshade with
 firmware absent. It passed mapped Cross input, framebuffer change, storage
-isolation, close and reopen, and frontend graphics state restoration. Native
-PS5 playback remains in development.
+isolation, close and reopen, and frontend graphics state restoration. To check
+audio with the bridge build, also pass
+`--vita-audio-vpk build/vita-diagnostic/pulse-beacon.vpk`. The optional
+`--vita-touch-vpk build/vita-diagnostic/touch-constellation.vpk` check observes
+front and rear contacts through the original Touch Constellation application.
+Native PS5 playback remains in development.
 
 [Reproduce the guest run, bridge checks, host build, and PS5 SDK link](../tools/vita-interpreter-probe/README.md).
 
@@ -628,8 +642,8 @@ original RPX, SHA-256 `24839d6a8eb02062704fb167bf786c78a524655628f3af3a5ff529883
 With the four Vulkan inputs, the same check uploads every actual TV and GamePad
 flip to Vulkan and compares every GPU readback byte with guest memory. The
 native link includes TV presentation through the Belladonna VideoOut swapchain.
-The GamePad buffer is also uploaded and checked. Physical PS5 playback and a
-launch path from the Nightshade Library remain pending.
+The GamePad buffer is also uploaded and checked. Physical PS5 playback and
+launch from the PS5 Library remain pending.
 
 Use the Cemu, Boost, Vulkan-Headers and pugixml source archives listed above.
 `PS5_ZLIB_PREFIX` contains the native `include/zlib.h` and `lib/libz.a`. The
@@ -644,6 +658,23 @@ bash tools/wiiu-diagnostic/check-cemu-homebrew-sdk.sh "$CEMU_SOURCE_ARCHIVES" \
 
 Omit the four Vulkan inputs to run the standalone CPU and guest framebuffer
 check. The combined Linux test uses the Mesa lavapipe ICD, `libvulkan_lvp.so`.
+
+On Linux, the host Library check can start that standalone build from a Wii U
+Library selection. Put the original RPX or WUHB in an existing Library folder.
+`--list` finds candidate homebrew entries with Nightshade's shared catalog.
+Use the game's stable key from the list to select it for playback. Only the
+audited Prism Crossing RPX is run. For WUHB the launcher reads the bounded
+`code/root.rpx` entry. It stages the verified executable in a temporary folder,
+starts Cemu with that folder as its working directory, and refreshes the
+Library when the runtime exits. Set `JSON_INCLUDE` if the host JSON header is
+outside the compiler's normal include directories.
+
+```sh
+python3 -B tools/check-wiiu-library.py --library /path/to/wiiu --list
+python3 -B tools/check-wiiu-library.py --library /path/to/wiiu \
+  --game-key nightshade-system:wiiu:local:prism-crossing.wuhb \
+  --runtime build/wiiu-cemu-homebrew/cemu-homebrew-host --require-vulkan
+```
 
 ### GameCube and Wii homebrew host assessment
 
@@ -703,22 +734,30 @@ python3 -B tools/check-retro-session.py /path/to/play_libretro.dylib --core-id p
   --ps2-elf build/ps2-diagnostic/harbor-lights.elf
 ```
 
-### iQue Player development prerequisite
+### iQue Player controller diagnostic
 
-iQue Player playback remains planned. The pinned Mupen64Plus-Next build opens
-Nintendo 64 cartridge images through the Nintendo 64 machine. A `.z64` with an
-iQue destination code still uses that cartridge path. [Pinned ROM loader](https://github.com/libretro/mupen64plus-libretro-nx/blob/15bada85906593376e8fd697f1b0b3af3a20f512/mupen64plus-core/src/main/rom.c).
+iQue Player playback remains planned. Nightshade lists a distinct ares iQue engine target.
+The in-development ares model exposes the iQue Player CPU, Serial Interface and Joybus
+controller path. Its full boot expects console-specific NAND, spare data and keystore inputs.
+[ares iQue Player pull request](https://github.com/ares-emulator/ares/pull/1731).
 
-Libdragon can build original iQue-aware ROMs. Its ROM builder prepares the load
-address for software that the iQue operating system has already agreed to run.
-Testing on a stock device therefore requires an authorized iQue development
-environment or an authorized test title. A firmware-independent host assessment
-requires an emulator with an explicit iQue machine and a supported way to start
-original software in that model. [Libdragon ROM builder](https://github.com/DragonMinded/libdragon/blob/e356bf3f56f7afbf7e5246329562f145965cfdfc/tools/n64tool.c).
+The host diagnostic starts an original MIPS guest in the iQue model's emulated RAM. The
+guest submits a Joybus request through the Serial Interface, waits for both DMA transfers
+and records the reply header, buttons and stick data in RAM. The runner checks neutral,
+A with full right stick, and release. It also confirms that the ordinary Nintendo 64
+model has no iQue Power input. The diagnostic uses empty in-memory media and covers
+controller polling only. Nightshade launch, video, audio and console playback still need
+verification.
 
-An original diagnostic can check the iQue console type and verify the menu's
-built-in controller port swap with two distinct inputs. Run the same diagnostic
-in Nintendo 64 mode as a control. [Libdragon controller interface](https://libdragon.dev/ref/group__joypad.html).
+Run with Python 3.12, Clang and `llvm-objcopy`. The pinned revision uses x86-64 intrinsics.
+On Apple Silicon, the host probe runs under Rosetta. Download the
+[pinned ares source archive](https://codeload.github.com/Jhynjhiruu/ares/tar.gz/9afe45c7ab28ae0f29489c3cb249308e72887240)
+and run the diagnostic from the checkout. The runner checks the archive's SHA-256 before
+building the probe in a temporary directory.
+
+```sh
+python3.12 -B tools/check-ique-controller.py /path/to/ares-source.tar.gz
+```
 
 ## Host tools
 

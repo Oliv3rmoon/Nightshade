@@ -49,11 +49,8 @@ struct Region {
 class Reader {
 public:
     explicit Reader(const std::filesystem::path& path)
-        : fd_(::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)) {
-        struct stat status{};
-        if (fd_ >= 0 && ::fstat(fd_, &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 0)
-            size_ = static_cast<std::uint64_t>(status.st_size);
-    }
+        : Reader(::open(path.c_str(), kFileFlags)) {}
+    Reader(int directory, const char* leaf) : Reader(::openat(directory, leaf, kFileFlags)) {}
     Reader(const Reader&) = delete;
     Reader& operator=(const Reader&) = delete;
     ~Reader() { if (fd_ >= 0) ::close(fd_); }
@@ -69,8 +66,15 @@ public:
         return true;
     }
     bool Contains(const Region& region) const { return Region{0, size_}.Contains(region.start, region.size); }
+    std::uint64_t Size() const { return size_; }
 
 private:
+    static constexpr int kFileFlags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC;
+    explicit Reader(int descriptor) : fd_(descriptor) {
+        struct stat status{};
+        if (fd_ >= 0 && ::fstat(fd_, &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 0)
+            size_ = static_cast<std::uint64_t>(status.st_size);
+    }
     int fd_;
     std::uint64_t size_ = 0;
 };
@@ -151,10 +155,12 @@ inline std::string DisplayTitle(std::string_view ini) {
     return Eden::PlainName(short_name.empty() ? long_name : short_name);
 }
 
-// A name is optional. An absent return means the container's header, tables or
-// required executable could not be verified for catalog browsing.
-inline std::optional<std::string> ReadTitle(const std::filesystem::path& path, bool validate_rpx = false) {
-    const Reader input(path);
+struct Package {
+    Region directories, files, data, executable;
+    Entry root;
+};
+
+inline std::optional<Package> ReadPackage(const Reader& input) {
     std::array<std::uint8_t, 80> header{};
     if (!input.Read(0, header) || std::memcmp(header.data(), "WUHB", 4) ||
         BigEndian(std::span{header}.subspan(4, 4)) != header.size()) return {};
@@ -177,19 +183,29 @@ inline std::optional<std::string> ReadTitle(const std::filesystem::path& path, b
     constexpr std::array<std::uint8_t, 9> rpx{0x7f, 'E', 'L', 'F', 1, 2, 1, 0xca, 0xfe};
     std::array<std::uint8_t, rpx.size()> actual{};
     if (executable->payload.size < 32 || !input.Read(data.start + executable->payload.start, actual) || actual != rpx) return {};
+    return Package{directories, files, data, {data.start + executable->payload.start, executable->payload.size}, *root};
+}
 
-    if (validate_rpx) {
-        if (executable->payload.size > (8u << 20)) return {};
-        std::vector<std::uint8_t> image(static_cast<std::size_t>(executable->payload.size));
-        if (!input.Read(data.start + executable->payload.start, image) || !IsDiagnosticRpx(image)) return {};
-    }
-    const auto meta = Find<false>(input, directories, *root, "meta");
+inline std::vector<std::uint8_t> ReadDiagnosticRpx(const Reader& input, const Region& region, std::size_t limit) {
+    if (region.size < 52 || region.size > limit || !input.Contains(region)) return {};
+    std::vector<std::uint8_t> image(static_cast<std::size_t>(region.size));
+    if (!input.Read(region.start, image) || !IsDiagnosticRpx(image)) return {};
+    return image;
+}
+
+// A name is optional. An absent return means the container's header, tables or
+// required executable could not be verified for catalog browsing.
+inline std::optional<std::string> ReadTitle(const std::filesystem::path& path, bool validate_rpx = false) {
+    const Reader input(path);
+    const auto package = ReadPackage(input);
+    if (!package || (validate_rpx && ReadDiagnosticRpx(input, package->executable, 8u << 20).empty())) return {};
+    const auto meta = Find<false>(input, package->directories, package->root, "meta");
     if (!meta) return std::string{};
-    const auto ini = Find<true>(input, files, *meta, "meta.ini");
-    if (!ini || ini->payload.size > 4096 || !data.Contains(ini->payload.start, ini->payload.size)) return std::string{};
+    const auto ini = Find<true>(input, package->files, *meta, "meta.ini");
+    if (!ini || ini->payload.size > 4096 || !package->data.Contains(ini->payload.start, ini->payload.size)) return std::string{};
     std::string metadata(static_cast<std::size_t>(ini->payload.size), '\0');
     auto buffer = std::span{reinterpret_cast<std::uint8_t*>(metadata.data()), metadata.size()};
-    if (!input.Read(data.start + ini->payload.start, buffer)) return std::string{};
+    if (!input.Read(package->data.start + ini->payload.start, buffer)) return std::string{};
     return DisplayTitle(metadata);
 }
 

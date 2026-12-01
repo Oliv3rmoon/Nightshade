@@ -287,21 +287,21 @@ void Launcher::close_notes()
     cue(Cue::back);
 }
 
-void Launcher::update_install(float dt)
+void Launcher::update_install(float dt, float animation_dt)
 {
     update_choice_x_.target = static_cast<float>(update_choice_);
-    update_choice_x_.update(dt, th().cursor_spring);
+    advance_position(update_choice_x_, animation_dt, th().cursor_spring);
     if (modal_shown_ != Modal::update)
         return;
     const bool buttons = update_stage_ == UpdateStage::offer || update_stage_ == UpdateStage::failed;
     update_height_.target = update_stage_ == UpdateStage::notes ? kNotesHeight : buttons ? kPanel.h : kWorkingHeight;
-    update_height_.update(dt, 13.0f);
+    advance_position(update_height_, animation_dt, 13.0f);
     update_stage_time_ += dt;
-    update_spin_ += dt;
+    update_spin_ += animation_dt * motion();
     notes_scroll_.target = notes_target_;
-    notes_scroll_.update(dt, look().reduce_motion ? 60.0f : 15.0f);
+    advance_position(notes_scroll_, animation_dt, 15.0f);
     notes_bounce_.target = 0.0f;
-    notes_bounce_.update(dt, 16.0f);
+    advance_position(notes_bounce_, animation_dt, 16.0f);
 
     if (update_stage_ == UpdateStage::working || update_stage_ == UpdateStage::cancelling)
     {
@@ -364,7 +364,7 @@ void Launcher::update_install(float dt)
             update_rate_wait_ = 0.0f;
         }
     }
-    update_fraction_.update(dt, 9.0f);
+    advance_position(update_fraction_, animation_dt, 9.0f);
 
     // Closing: once the message has been read, the app ends; the helper finishes the update.
     if (update_stage_ == UpdateStage::closing && update_stage_time_ >= kClosingSeconds)
@@ -656,6 +656,7 @@ void Launcher::draw_update(Canvas &c, float open)
         const UpdatePhase phase = update_status_.phase;
         const bool measured = phase == UpdatePhase::downloading && update_status_.total > 0 &&
                               update_stage_ == UpdateStage::working;
+        const bool animate = !look().reduce_motion;
         const float share = tween::clamp01(update_fraction_.value);
         if (measured)
         {
@@ -671,14 +672,15 @@ void Launcher::draw_update(Canvas &c, float open)
         else
         {
             // Waiting without a share: an arc that turns and breathes, and three dots.
-            const float turn = update_spin_ * 4.2f;
-            const float sweep = kPi * (0.55f + 0.45f * std::sin(update_spin_ * 2.1f));
+            const float spin = animate ? update_spin_ : 0.0f;
+            const float turn = spin * 4.2f;
+            const float sweep = kPi * (0.55f + 0.45f * std::sin(spin * 2.1f));
             arc(list, kCenterX, kRingY, kRingRadius, kRingWidth, turn, sweep,
                 update_stage_ == UpdateStage::cancelling ? th().warning : accent);
             for (int i = 0; i < 3; ++i)
             {
-                const float wave = 0.5f + 0.5f * std::sin(update_spin_ * 6.0f - static_cast<float>(i) * 0.9f);
-                list.circle(kCenterX - 26.0f + 26.0f * static_cast<float>(i), kRingY - wave * 8.0f * motion(), 7.0f,
+                const float wave = animate ? 0.5f + 0.5f * std::sin(spin * 6.0f - static_cast<float>(i) * 0.9f) : 0.5f;
+                list.circle(kCenterX - 26.0f + 26.0f * static_cast<float>(i), kRingY - (animate ? wave * 8.0f : 0.0f), 7.0f,
                             th().accent_pale.with_alpha(0.35f + 0.6f * wave));
             }
         }
@@ -696,14 +698,16 @@ void Launcher::draw_update(Canvas &c, float open)
         if (measured || phase == UpdatePhase::unpacking)
         {
             list.rounded_rect({bar.x, bar.y, std::max(bar.h, bar.w * share), bar.h}, 4.0f, accent);
-            // A sheen sliding over the filled part.
-            const float sheen = std::fmod(update_spin_ * 0.6f, 1.0f);
-            const float sx = bar.x + bar.w * share * sheen;
-            list.push_clip({bar.x, bar.y, bar.w * share, bar.h});
-            list.rounded_rect({sx - 40.0f, bar.y, 80.0f, bar.h}, 4.0f, th().accent_pale.with_alpha(0.45f));
-            list.pop_clip();
+            if (animate)
+            {
+                const float sheen = std::fmod(update_spin_ * 0.6f, 1.0f);
+                const float sx = bar.x + bar.w * share * sheen;
+                list.push_clip({bar.x, bar.y, bar.w * share, bar.h});
+                list.rounded_rect({sx - 40.0f, bar.y, 80.0f, bar.h}, 4.0f, th().accent_pale.with_alpha(0.45f));
+                list.pop_clip();
+            }
         }
-        else
+        else if (animate)
         {
             const float run = std::fmod(update_spin_ * 0.8f, 1.4f) - 0.2f;
             list.push_clip(bar);

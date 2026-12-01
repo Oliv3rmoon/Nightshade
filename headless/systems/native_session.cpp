@@ -699,6 +699,7 @@ public:
         vibration_percent = preferences.vibration_strength;
         if (!Eden::AudioOutReady() || !audio.start(mixer)) return Fail("The game audio output could not open.");
         ReadPad(); previous_buttons = blocked_buttons = pad.buttons;
+        if (system == System::psvita) blocked_touch = pad.touch.count != 0;
         return true;
     }
     void LoadCover(const std::string& path) {
@@ -765,6 +766,9 @@ public:
         if (device == RETRO_DEVICE_ANALOG) return Retro::Analog(sample, index, id);
         if (!port && device == RETRO_DEVICE_POINTER && !index && system == System::nds && !blocked_touch)
             return Retro::DSPointer(game_pad, touch_info, width, height, id);
+        // Vita3K uses the mapped L2 button to direct these contacts to the rear panel.
+        if (!port && device == RETRO_DEVICE_POINTER && system == System::psvita && !blocked_touch)
+            return Retro::VitaPointer(game_pad, touch_info, index, id);
         if (index || device != RETRO_DEVICE_JOYPAD) return 0;
         auto filtered = sample;
         if (!port) filtered.buttons &= ~blocked_buttons;
@@ -1182,8 +1186,13 @@ public:
             text(label, 1508, 1018, 26, 0xffffff, 300);
         } else if (Clock::now() < hint_until) {
             list.rounded_rect({515, 980, 890, 65}, 12, Color::rgb(0x101018, menu_access.PanelAlpha(.85f)));
-            text(system == System::vs ? CoinHint() + "    Touchpad + L1 to pause" :
-                 "Your Nightshade button mapping applies. Touchpad + L1: pause", 550, 1022, 22, 0xffffff, 820);
+            if (system == System::psvita) {
+                text(std::string("Touchpad: front    ") + MappedButtonName(Eden::game_zl) +
+                     " + touch: rear    Touchpad + L1: pause", 550, 1022, 22, 0xffffff, 820);
+            } else {
+                text(system == System::vs ? CoinHint() + "    Touchpad + L1 to pause" :
+                     "Your Nightshade button mapping applies. Touchpad + L1: pause", 550, 1022, 22, 0xffffff, 820);
+            }
         }
         if (cover_texture && paused && !launch_failed && !settings_only && !settings && !snapshots && !achievements_menu) {
             const float cover_width = std::min(242.0f, 324.0f * cover_aspect);
@@ -1333,7 +1342,8 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
     std::optional<unsigned> mapping_row;
     std::optional<SnapshotMenu> snapshot_menu;
     std::optional<AchievementMenu> achievement_menu;
-    bool snapshot_shortcut = settings_only && game.system != System::psp && game.system != System::n3ds && !launch.save_profile_key.empty();
+    bool snapshot_shortcut = settings_only && game.system != System::psp && game.system != System::n3ds &&
+        game.system != System::psvita && !launch.save_profile_key.empty();
     bool achievement_shortcut = snapshot_shortcut && Retro::AchievementConsole(game.system) != 0;
     bool options_open = settings_only, reset_confirmation = false;
     auto options = session.Options();
@@ -1703,7 +1713,7 @@ bool HasNativeFrameResume(System system, std::string_view profile_key, std::stri
         Retro::FrameResume::Exists(Retro::SaveBaseFor(ProfileDirectory(system, profile_key) + "/saves", game_key));
 }
 
-std::string ReadNativeSaveBackup(const Game& game, std::string_view profile_key, std::size_t max_bytes) {
+std::optional<NativeSaveTarget> InspectNativeSaveTarget(const Game& game, std::string_view profile_key) {
     const auto& descriptor = Describe(game.system);
     if (descriptor.engine != Engine::libretro || !NativeCoreIncluded(game.system) || game.folder) return {};
     const auto profiles = Eden::Profiles::Read();
@@ -1723,7 +1733,13 @@ std::string ReadNativeSaveBackup(const Game& game, std::string_view profile_key,
     } host;
     Retro::Session probe(host);
     const auto identity = probe.InspectSnapshotIdentity(CoreApi(launch.core_id), launch);
-    return identity ? Retro::BatterySnapshot::ReadLastSaveBackup(probe.SaveBase(), *identity, max_bytes) : std::string{};
+    if (!identity) return {};
+    return NativeSaveTarget{probe.SaveBase(), *identity};
+}
+
+std::string ReadNativeSaveBackup(const Game& game, std::string_view profile_key, std::size_t max_bytes) {
+    const auto target = InspectNativeSaveTarget(game, profile_key);
+    return target ? Retro::BatterySnapshot::ReadLastSaveBackup(target->base, target->identity, max_bytes) : std::string{};
 }
 
 std::string RunNativeSession(const std::string& key, bool settings_only, std::optional<Compatibility::Draft>* report,

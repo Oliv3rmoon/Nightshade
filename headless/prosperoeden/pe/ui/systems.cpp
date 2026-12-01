@@ -184,9 +184,10 @@ void Launcher::press_system_game(Key key) {
     const int actions = game.system == Nightshade::Systems::System::switch1 ? 4 : 5;
     switch (key) {
     case Key::circle: close_modal(); return;
+    case Key::square:
     case Key::triangle:
         if (services_.phone_save_transfer_available(game.system)) {
-            phone_transfer_ = services_.start_phone_save_transfer(game.file);
+            phone_transfer_ = services_.start_phone_save_transfer(game.file, key == Key::square);
             if (phone_transfer_.url.empty()) {
                 say(phone_transfer_.error.empty() ? tr("Connection failed") : phone_transfer_.error, true);
                 cue(Cue::error);
@@ -248,8 +249,8 @@ void Launcher::draw_system_game(Canvas& c, float opened) {
         text_fit(c, label, row.x + 28.0f, baseline(row.y, row.h, 30.0f), 30.0f, t.title, row.w - 56.0f);
     }
     static constexpr Hint hints[] = {{Pad::cross, TR("Select")}, {Pad::circle, TR("Back")},
-                                    {Pad::triangle, TR("Export a copy")}};
-    draw_menu_hints(c, hints, services_.phone_save_transfer_available(game.system) ? 3 : 2,
+                                    {Pad::triangle, TR("Export a copy")}, {Pad::square, TR("Import")}};
+    draw_menu_hints(c, hints, services_.phone_save_transfer_available(game.system) ? 4 : 2,
                     350.0f, 848.0f, t.copy, 1200.0f);
     c.list.pop_opacity();
 }

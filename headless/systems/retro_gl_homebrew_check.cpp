@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "hardware_gl.h"
-#include "retro_session.h"
+#include "homebrew_vita_folder.h"
+#include "presentation.h"
 
 #include <algorithm>
 #include <array>
@@ -46,6 +47,9 @@ constexpr Diagnostic vita{"vita3k", "5ca83a84", "nightshade-system:psvita:test:r
                           960, 544, RETRO_DEVICE_ID_JOYPAD_B, {30, 88, 189}, {239, 184, 32}};
 constexpr Diagnostic vita_audio{"vita3k", "5ca83a84", "nightshade-system:psvita:test:pulse-beacon.vpk", ".vpk",
                                 960, 544, RETRO_DEVICE_ID_JOYPAD_B, {59, 99, 197}, {237, 215, 99}};
+constexpr Diagnostic vita_touch{"vita3k", "5ca83a84", "nightshade-system:psvita:test:touch-constellation.vpk", ".vpk",
+                                960, 544, RETRO_DEVICE_ID_JOYPAD_L2, {34, 113, 169}, {232, 191, 61}};
+constexpr std::array vita_touch_rear_color{218, 78, 166};
 constexpr Diagnostic wiiu{"cemu", "58c6bf77", "nightshade-system:wiiu:test:prism-crossing.rpx", ".rpx",
                           1280, 720, RETRO_DEVICE_ID_JOYPAD_A, {35, 108, 210}, {244, 153, 50}};
 constexpr Diagnostic gamecube{"dolphin", "09b3ef04d0", "nightshade-system:gamecube:test:lumen-ferry.dol", ".dol",
@@ -61,7 +65,7 @@ struct TestHost final : Host {
     bool button_pressed = false;
     bool booted_expected_dolphin_mode = false;
     std::atomic<bool> ran_vita_interpreter = false;
-    unsigned frames = 0, polls = 0, idle = 0, pressed = 0, released = 0;
+    unsigned frames = 0, polls = 0, idle = 0, pressed = 0, released = 0, rear_touch = 0;
     unsigned audio_frames = 0;
     bool audio_contiguous = true;
 
@@ -85,6 +89,19 @@ struct TestHost final : Host {
     }
     void PollInput() override { ++polls; }
     std::int16_t Input(unsigned port, unsigned device, unsigned index, unsigned id) override {
+        if (&fixture == &vita_touch) {
+            if (port || idle < 2 || rear_touch >= 2) return 0;
+            auto pad = ps5::pad::neutral_data();
+            pad.connected = 1;
+            pad.touch.count = 2;
+            pad.touch.points[0] = {0, 0, 0, {}};
+            pad.touch.points[1] = {1919, 941, 1, {}};
+            if (device == RETRO_DEVICE_POINTER) return VitaPointer(pad, {0, 1920, 942}, index, id);
+            if (pressed >= 2) pad.buttons = ps5::pad::kButtonL2;
+            if (index || device != RETRO_DEVICE_JOYPAD) return 0;
+            const auto buttons = Joypad(pad);
+            return id == RETRO_DEVICE_ID_JOYPAD_MASK ? buttons : id < 16 && ((buttons >> id) & 1);
+        }
         if (!button_pressed || port || index || device != RETRO_DEVICE_JOYPAD) return 0;
         if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return 1u << fixture.button;
         return id == fixture.button;
@@ -109,7 +126,7 @@ struct TestHost final : Host {
         glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previous_pack);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, graphics.Framebuffer());
-        unsigned idle_pixels = 0, pressed_pixels = 0;
+        unsigned idle_pixels = 0, pressed_pixels = 0, rear_pixels = 0;
         const bool split = fixture.second_idle_color.has_value();
         for (const unsigned y : {height / (split ? 4 : 3), split ? height * 3 / 4 : height * 2 / 3}) {
             std::array<unsigned char, 4> pixel{};
@@ -123,14 +140,16 @@ struct TestHost final : Host {
                                      *fixture.second_idle_color : fixture.idle_color;
             if (near(idle_color)) ++idle_pixels;
             if (near(fixture.pressed_color)) ++pressed_pixels;
+            if (&fixture == &vita_touch && near(vita_touch_rear_color)) ++rear_pixels;
         }
         if (fixture.second_idle_color) {
             idle_pixels = idle_pixels == 2;
             pressed_pixels = pressed_pixels == 2;
         }
-        if (pressed) released += idle_pixels;
+        if (&fixture == &vita_touch ? rear_touch : pressed) released += idle_pixels;
         else idle += idle_pixels;
         pressed += pressed_pixels;
+        rear_touch += rear_pixels;
         glBindFramebuffer(GL_READ_FRAMEBUFFER, previous);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, previous_pack);
         assert(glGetError() == GL_NO_ERROR);
@@ -142,21 +161,32 @@ std::string Read(const fs::path& path) {
     assert(file);
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 }
+
+std::string ReadVitaFolder(const fs::path& path) {
+    std::vector<std::uint8_t> bytes;
+    assert(Nightshade::Systems::HomebrewVita::FolderPackage(bytes).Write(path));
+    return {bytes.begin(), bytes.end()};
+}
 }
 
 int main(int argc, char** argv) {
     assert(argc == 5 || argc == 6);
     const std::string_view core(argv[4]);
     const bool check_vita_audio = core == "vita3k-audio";
+    const bool check_vita_touch = core == "vita3k-touch";
     const bool expect_vita_interpreter = argc == 6;
-    assert(!expect_vita_interpreter || ((core == vita.core || check_vita_audio) &&
+    assert(!expect_vita_interpreter || ((core == vita.core || check_vita_audio || check_vita_touch) &&
         std::string_view(argv[5]) == "--expect-vita-interpreter"));
     const bool wii_dol = core == "wii";
-    const auto& fixture = check_vita_audio ? vita_audio : core == vita.core ? vita :
+    const auto& fixture = check_vita_touch ? vita_touch : check_vita_audio ? vita_audio : core == vita.core ? vita :
         core == wiiu.core ? wiiu : wii_dol ? wii : gamecube;
-    assert(wii_dol || check_vita_audio || fixture.core == core);
-    const fs::path base = argv[2], original = argv[3];
-    const auto original_bytes = Read(original);
+    assert(wii_dol || check_vita_audio || check_vita_touch || fixture.core == core);
+    const fs::path base = argv[2], original = fs::absolute(argv[3]);
+    using namespace Nightshade::Systems;
+    const bool check_vita = fixture.core == vita.core;
+    const bool vita_folder = check_vita && fs::is_directory(fs::symlink_status(original));
+    const auto read_original = [&] { return vita_folder ? ReadVitaFolder(original) : Read(original); };
+    const auto original_bytes = read_original();
     const auto bios = base / "bios";
     const auto saves = base / "saves";
     fs::create_directories(bios);
@@ -204,8 +234,25 @@ int main(int argc, char** argv) {
 #undef BIND
 #undef RETRO_GL_CHECK_API
 
-    const std::string key = wiiu_bundle ? "nightshade-system:wiiu:test:prism-crossing.wuhb" : std::string(fixture.key);
-    Launch launch{original.string(), key, std::string(fixture.core),
+    std::string key = wiiu_bundle ? "nightshade-system:wiiu:test:prism-crossing.wuhb" : std::string(fixture.key);
+    auto launch_path = original.string();
+    std::vector<Root> roots;
+    if (check_vita) {
+        roots.push_back({System::psvita, "test", original.parent_path().string()});
+        key = Key({System::psvita, "test", original.filename().string()});
+        const auto scan = Scan(roots);
+        const auto selected = std::find_if(scan.games.begin(), scan.games.end(),
+            [&](const auto& game) { return game.key == key; });
+        assert(selected != scan.games.end());
+        const auto resolved = Resolve(selected->key, roots);
+        assert(resolved && resolved->path == selected->path && resolved->folder == vita_folder);
+        const auto title = check_vita_touch ? "Touch Constellation" : check_vita_audio ? "Pulse Beacon" : "Ripple Lights";
+        assert(resolved->name == title);
+        assert(resolved->format == (vita_folder ? "Folder" : "VPK"));
+        assert(!Resolve(Key({System::psp, "test", original.filename().string()}), roots));
+        launch_path = resolved->path;
+    }
+    Launch launch{launch_path, key, std::string(fixture.core),
                   std::string(fixture.revision), bios.string(), saves.string(), {}};
     if (expect_vita_interpreter)
         launch.options.emplace("vita3k_memory_mapping", "disabled");
@@ -253,6 +300,10 @@ int main(int argc, char** argv) {
         std::cerr << core << " audio frames=" << host.audio_frames << " contiguous=" << host.audio_contiguous << '\n';
         assert(host.audio_frames >= required_audio && host.audio_contiguous);
     }
+    if (check_vita_touch) {
+        std::cerr << core << " both front and rear endpoints matched, rear observations=" << host.rear_touch << '\n';
+        assert(host.rear_touch >= observations);
+    }
     if (fixture.core == "dolphin") assert(host.booted_expected_dolphin_mode);
     if (expect_vita_interpreter) {
         if (!host.ran_vita_interpreter) {
@@ -274,7 +325,13 @@ int main(int argc, char** argv) {
     check_frontend();
     assert(!host.graphics.Texture());
     assert(std::distance(fs::directory_iterator(saves), fs::directory_iterator()) == 1);
-    assert(Read(original) == original_bytes);
+    assert(read_original() == original_bytes);
+    if (check_vita) {
+        const auto returned = Resolve(key, roots);
+        assert(returned && returned->path == launch.game_path && returned->folder == vita_folder);
+        std::cout << "PASS: Vita Library selected and returned to " << returned->name << " ("
+                  << returned->format << ") using " << key << ".\n";
+    }
 
 #ifndef NIGHTSHADE_CHECK_VITA_STATIC
     dlclose(library);

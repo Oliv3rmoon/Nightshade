@@ -50,7 +50,7 @@ constexpr System kSystemOrder[]{System::switch1, System::switch2, System::wiiu, 
     System::mastersystem, System::gamegear, System::segacd, System::saturn, System::dreamcast,
     System::pcengine, System::neogeo, System::psvita};
 constexpr Engine kEngineOrder[]{Engine::eden, Engine::cemu, Engine::azahar, Engine::melonds, Engine::dolphin,
-    Engine::libretro, Engine::pcsx2, Engine::rpcs3, Engine::vita3k};
+    Engine::libretro, Engine::pcsx2, Engine::rpcs3, Engine::vita3k, Engine::ares};
 template <typename T, std::size_t N> constexpr bool Sequential(const T (&values)[N]) {
     for (std::size_t i = 0; i < N; ++i) if (static_cast<std::size_t>(values[i]) != i) return false;
     return true;
@@ -81,6 +81,11 @@ static std::map<std::string, std::string> Tree(const fs::path& root) {
 // reason comes from EdenServices::system_settings_problem: a resolvable game whose engine
 // NativeCoreIncluded rejects gets "<short name> engine is not included ...".
 static void PlannedSystems(const fs::path& base) {
+    const auto& ique = Describe(System::ique);
+    assert(ique.id == "ique" && ique.engine == Engine::ares && ique.core == "ares-ique");
+    assert(ique.status == Status::planned && !NativeCoreIncluded(System::ique));
+    const auto& n64 = Describe(System::n64);
+    assert(n64.engine == Engine::libretro && n64.core == "mupen64plus_next" && NativeCoreIncluded(System::n64));
     const auto& ps2 = Describe(System::ps2);
     assert(ps2.system == System::ps2 && ps2.id == "ps2" && ps2.name == "PlayStation 2" && ps2.short_name == "PS2");
     assert(ps2.engine == Engine::pcsx2 && ps2.core == "pcsx2" && ps2.status == Status::planned);
@@ -91,6 +96,7 @@ static void PlannedSystems(const fs::path& base) {
         assert((d.engine == Engine::pcsx2) == (d.system == System::ps2));
         assert((d.engine == Engine::rpcs3) == (d.system == System::ps3));
         assert((d.engine == Engine::vita3k) == (d.system == System::psvita));
+        assert((d.engine == Engine::ares) == (d.system == System::ique));
     }
     // Existing systems keep their IDs and picker positions (the launcher walkthrough selects
     // Game Boy by position); the planned systems are appended.

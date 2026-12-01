@@ -111,16 +111,24 @@ inline std::int16_t Analog(const ps5::pad::Data& pad, unsigned index, unsigned i
     return static_cast<std::int16_t>(value * 32767 / (value < 0 ? 128 : 127));
 }
 inline std::int16_t TouchPointer(const ps5::pad::Data& pad, const ps5::pad::TouchpadInformation& info,
-                                 unsigned id, bool right_half = false, bool bottom_half = false) {
+                                 unsigned id, bool right_half = false, bool bottom_half = false,
+                                 unsigned index = 0, unsigned max_contacts = 1) {
     if (!ps5::pad::is_usable(pad) || !pad.touch.count || pad.touch.count > pad.touch.points.size() ||
         info.resolution_x < 2 || info.resolution_y < 2) return 0;
-    if (id == RETRO_DEVICE_ID_POINTER_PRESSED || id == RETRO_DEVICE_ID_POINTER_COUNT) return 1;
+    const auto count = std::min<unsigned>(pad.touch.count, max_contacts);
+    if (index >= count) return 0;
+    if (id == RETRO_DEVICE_ID_POINTER_PRESSED) return 1;
+    if (id == RETRO_DEVICE_ID_POINTER_COUNT) return index ? 0 : static_cast<std::int16_t>(count);
     if (id != RETRO_DEVICE_ID_POINTER_X && id != RETRO_DEVICE_ID_POINTER_Y) return 0;
     const bool x = id == RETRO_DEVICE_ID_POINTER_X;
     const auto limit = static_cast<unsigned>(x ? info.resolution_x : info.resolution_y) - 1;
-    const auto coordinate = std::min<unsigned>(x ? pad.touch.points[0].x : pad.touch.points[0].y, limit);
+    const auto coordinate = std::min<unsigned>(x ? pad.touch.points[index].x : pad.touch.points[index].y, limit);
     const bool half = x ? right_half : bottom_half;
     return static_cast<std::int16_t>(static_cast<int>(coordinate * (half ? 32767u : 65534u) / limit) - (half ? 0 : 32767));
+}
+inline std::int16_t VitaPointer(const ps5::pad::Data& pad, const ps5::pad::TouchpadInformation& info,
+                               unsigned index, unsigned id) {
+    return TouchPointer(pad, info, id, false, false, index, pad.touch.points.size());
 }
 // Map the whole physical touchpad onto the DS lower screen in either of the
 // two native layouts. The core receives coordinates over its full frame.

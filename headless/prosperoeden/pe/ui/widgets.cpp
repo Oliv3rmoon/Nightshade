@@ -1106,8 +1106,8 @@ bool ListView::select(int row)
 
 void ListView::update(float dt)
 {
-    scroll_.update(dt, th().scroll_spring);
-    cursor_.update(dt, th().cursor_spring);
+    advance_position(scroll_, dt, th().scroll_spring);
+    advance_position(cursor_, dt, th().cursor_spring);
 }
 
 int ListView::first_row() const

@@ -13,6 +13,7 @@
 #include <vector>
 #include <atomic>
 #include <optional>
+#include <utility>
 #include "../../../game_collections.h"
 #include "../../../graphics_recovery.h"
 #include "../../../multiplayer.h"
@@ -216,6 +217,7 @@ struct Game
 
 struct PhoneTransferSession {
     std::string url, label, error;
+    bool receives_save = false;
 };
 
 struct CoverEntry { std::string name, path; bool directory = false; };
@@ -768,7 +770,9 @@ class Services
     virtual bool phone_transfer_available() { return false; }
     virtual PhoneTransferSession start_phone_transfer(Nightshade::Systems::System, const std::string&) { return {}; }
     virtual bool phone_save_transfer_available(Nightshade::Systems::System) { return false; }
-    virtual PhoneTransferSession start_phone_save_transfer(const std::string&) { return {}; }
+    virtual PhoneTransferSession start_phone_save_transfer(const std::string&, bool) { return {}; }
+    virtual bool phone_save_import_ready() { return false; }
+    virtual std::pair<bool, std::string> apply_phone_save_import() { return {}; }
     virtual void stop_phone_transfer() {}
     virtual std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System) { return {}; }
     virtual Nightshade::Systems::DiscoveryResult discover_game_folders(

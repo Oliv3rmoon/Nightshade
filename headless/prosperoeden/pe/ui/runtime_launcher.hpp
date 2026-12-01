@@ -16,7 +16,7 @@ public:
     RuntimeLauncher(const RuntimeLauncher&) = delete;
     RuntimeLauncher& operator=(const RuntimeLauncher&) = delete;
     void press(Key);
-    void update(float);
+    void update(float dt, float animation_dt = -1.0f);
     void draw(gfx::DrawList&);
     std::vector<audio::Cue> take_cues();
     int menu_volume() const;

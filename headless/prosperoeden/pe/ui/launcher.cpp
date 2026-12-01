@@ -164,6 +164,7 @@ void Launcher::close_modal()
     if (!phone_transfer_.url.empty()) {
         services_.stop_phone_transfer();
         phone_transfer_ = {};
+        phone_save_confirm_ = false;
         phone_transfer_qr_ = {};
         library_refresh_pending_ = true;
     }
@@ -374,13 +375,17 @@ void Launcher::press(Key key)
     }
 }
 
-void Launcher::update(float dt)
+void Launcher::update(float dt, float animation_dt)
 {
-    time_ += dt;
-    intro_ += dt;
+    // The runtime's service cache may be between polls when the player just
+    // changed an accessibility setting. Apply the built-in launcher's choice now.
+    apply_look();
+    if (animation_dt < 0.0f) animation_dt = dt;
+    time_ += animation_dt;
+    intro_ += animation_dt;
     if (opening_on_)
     {
-        opening_ += dt;
+        opening_ += animation_dt;
         // The menu's parts arrive as the launch picture leaves, a moment after the mark set off.
         if (opening_ < opening_reveal() + (look().reduce_motion ? 0.0f : 0.14f))
             intro_ = 0.0f;
@@ -390,9 +395,9 @@ void Launcher::update(float dt)
             textures_.drop_splash();
         }
     }
-    screen_time_ += dt;
+    screen_time_ += animation_dt;
     message_age_ += dt;
-    backdrop_.update(dt);
+    backdrop_.update(animation_dt);
     // The wallpaper (Settings > Appearance > Wallpaper): the same call with the same file does
     // nothing, so the choice is only read when it changed. Which folder has it (the game files
     // folder's or the data folder's) is looked up when the choice changes.
@@ -449,100 +454,101 @@ void Launcher::update(float dt)
     update_multiplayer();
     update_game_options();
     update_controllers(dt);
-    transition_.update(dt);
-    press_ = std::max(0.0f, press_ - dt / 0.18f);
+    transition_.update(animation_dt);
+    press_ = std::max(0.0f, press_ - animation_dt / 0.18f);
 
     modal_open_.target = modal_ != Modal::none ? 1.0f : 0.0f;
-    modal_open_.update(dt, 20.0f);
+    modal_open_.update(animation_dt, 20.0f);
     if (modal_ == Modal::none && modal_open_.value < 0.01f)
         modal_shown_ = Modal::none;
     const bool home_dim = screen_ == Screen::home ||
                          (th().top_nav && (screen_ == Screen::library || screen_ == Screen::settings));
     dim_.target = home_dim ? 0.0f : 1.0f;
-    dim_.update(dt, 8.0f);
+    dim_.update(animation_dt, 8.0f);
 
     const Theme &t = th();
+    constexpr float focus_damping = 0.84f;
     for (std::size_t i = 0; i < home_springs_.size(); ++i)
     {
         home_springs_[i].target = static_cast<int>(i) == home_focus_ && !rail_focus_ && !home_on_grid_ && !home_on_recents_ ? 1.0f : 0.0f;
-        home_springs_[i].update(dt, t.focus_spring);
+        advance_position(home_springs_[i], animation_dt, t.focus_spring, focus_damping);
     }
     for (std::size_t i = 0; i < settings_springs_.size(); ++i)
     {
         settings_springs_[i].target = static_cast<int>(i) == settings_.selected && !rail_focus_ ? 1.0f : 0.0f;
-        settings_springs_[i].update(dt, t.focus_spring);
+        advance_position(settings_springs_[i], animation_dt, t.focus_spring, focus_damping);
     }
     rail_open_.target = rail_focus_ ? 1.0f : 0.0f;
-    rail_open_.update(dt, 18.0f);
+    advance_position(rail_open_, animation_dt, 18.0f);
     for (int i = 0; i < kSections; ++i)
     {
         const std::size_t index = static_cast<std::size_t>(i);
         rail_springs_[index].target = rail_focus_ && rail_index_ == i ? 1.0f : 0.0f;
-        rail_springs_[index].update(dt, t.focus_spring);
+        advance_position(rail_springs_[index], animation_dt, t.focus_spring, focus_damping);
         rail_active_[index].target = section() == i ? 1.0f : 0.0f;
-        rail_active_[index].update(dt, 14.0f);
+        advance_position(rail_active_[index], animation_dt, 14.0f);
     }
     rail_active_[kContinueSection].target = screen_ == Screen::continue_wall ? 1.0f : 0.0f;
-    rail_active_[kContinueSection].update(dt, 14.0f);
-    library_.update(dt);
-    grid_rows_.update(dt);
-    shelf_.update(dt);
+    advance_position(rail_active_[kContinueSection], animation_dt, 14.0f);
+    library_.update(animation_dt);
+    grid_rows_.update(animation_dt);
+    shelf_.update(animation_dt);
     if (th().showcase)
         keep_showcase_selection();
-    grid_x_.update(dt, t.cursor_spring);
-    grid_y_.update(dt, t.cursor_spring);
+    advance_position(grid_x_, animation_dt, t.cursor_spring);
+    advance_position(grid_y_, animation_dt, t.cursor_spring);
     pane_.target = modal_ == Modal::game_options || modal_ == Modal::mods || modal_ == Modal::cheats ||
                            (modal_ == Modal::mapping && mapping_for_game_) ? 1.0f : 0.0f;
-    pane_.update(dt, 18.0f);
-    settings_.update(dt);
-    files_.update(dt);
-    folder_rows_.update(dt);
-    system_setup_rows_.update(dt);
-    language_.update(dt);
-    video_rows_.update(dt);
-    performance_rows_.update(dt);
-    controls_rows_.update(dt);
-    accent_rows_.update(dt);
-    wallpaper_rows_.update(dt);
-    diagnostics_rows_.update(dt);
-    game_rows_.update(dt);
-    mod_rows_.update(dt);
-    cheat_rows_.update(dt);
-    option_rows_.update(dt);
-    mapping_rows_.update(dt);
-    menu_mapping_rows_.update(dt);
-    room_rows_.update(dt);
-    hud_rows_.update(dt);
-    profile_rows_.update(dt);
-    source_rows_.update(dt);
-    app_rows_.update(dt);
-    backup_rows_.update(dt);
-    choice_rows_.update(dt);
-    sync_rows_.update(dt);
-    sync_setup_rows_.update(dt);
-    quick_rows_.update(dt);
-    home_recent_y_.update(dt, t.cursor_spring);
+    advance_position(pane_, animation_dt, 18.0f);
+    settings_.update(animation_dt);
+    files_.update(animation_dt);
+    folder_rows_.update(animation_dt);
+    system_setup_rows_.update(animation_dt);
+    language_.update(animation_dt);
+    video_rows_.update(animation_dt);
+    performance_rows_.update(animation_dt);
+    controls_rows_.update(animation_dt);
+    accent_rows_.update(animation_dt);
+    wallpaper_rows_.update(animation_dt);
+    diagnostics_rows_.update(animation_dt);
+    game_rows_.update(animation_dt);
+    mod_rows_.update(animation_dt);
+    cheat_rows_.update(animation_dt);
+    option_rows_.update(animation_dt);
+    mapping_rows_.update(animation_dt);
+    menu_mapping_rows_.update(animation_dt);
+    room_rows_.update(animation_dt);
+    hud_rows_.update(animation_dt);
+    profile_rows_.update(animation_dt);
+    source_rows_.update(animation_dt);
+    app_rows_.update(animation_dt);
+    backup_rows_.update(animation_dt);
+    choice_rows_.update(animation_dt);
+    sync_rows_.update(animation_dt);
+    sync_setup_rows_.update(animation_dt);
+    quick_rows_.update(animation_dt);
+    advance_position(home_recent_y_, animation_dt, t.cursor_spring);
     mode_.target = selected_docked_ ? 0.0f : 1.0f;
-    mode_.update(dt, 22.0f);
+    advance_position(mode_, animation_dt, 22.0f);
     const bool mods_on = library_.selected >= 0 && library_.selected < static_cast<int>(games_.size()) &&
                          games_[static_cast<std::size_t>(library_.selected)].mods_enabled;
     mods_switch_.target = mods_on ? 1.0f : 0.0f;
-    mods_switch_.update(dt, 22.0f);
+    advance_position(mods_switch_, animation_dt, 22.0f);
     detail_.target = 1.0f;
-    detail_.update(dt, 14.0f);
+    detail_.update(animation_dt, 14.0f);
     if (!selected_read_ && (screen_ == Screen::library || (screen_ == Screen::home && th().minimal_home)) &&
         detail_.value > 0.5f)
         read_selected_details();
     section_.target = 1.0f;
-    section_.update(dt, 14.0f);
+    section_.update(animation_dt, 14.0f);
     if (modal_ != Modal::none)
         option_cursor_.target = dialog_row_top(modal_, option_);
-    option_cursor_.update(dt, t.cursor_spring);
+    advance_position(option_cursor_, animation_dt, t.cursor_spring);
     const std::array<bool, 8> states = switch_states(modal_shown_);
     for (std::size_t i = 0; i < states.size(); ++i)
     {
         switches_[i].target = states[i] ? 1.0f : 0.0f;
-        switches_[i].update(dt, 22.0f);
+        advance_position(switches_[i], animation_dt, 22.0f);
     }
 
     // Games removed from the game files folder while the menu is open leave it within a moment.
@@ -555,14 +561,14 @@ void Launcher::update(float dt)
 
     // A newer release: the update dialog, or a notification when the app cannot install it.
     update_offer(dt);
-    update_install(dt);
+    update_install(dt, animation_dt);
     // The community's card, once, when nothing else wants the screen.
     offer_community();
     if (update_notice_left_ > 0.0f)
         update_notice_left_ = std::max(0.0f, update_notice_left_ - dt);
     // It slides away over its last moments.
     update_notice_in_.target = update_notice_left_ > 0.4f ? 1.0f : 0.0f;
-    update_notice_in_.update(dt, 14.0f);
+    update_notice_in_.update(animation_dt, 14.0f);
 
     clock_wait_ += dt;
     if (clock_wait_ >= 1.0f)
@@ -573,7 +579,7 @@ void Launcher::update(float dt)
 
     if (!selected_game_.empty())
     {
-        launch_.update(dt);
+        launch_.update(animation_dt);
         if (!launch_.running)
             done_ = true;
     }

@@ -249,6 +249,12 @@ void secondary_button(Canvas &c, const Rect &r, std::string_view label, Pad butt
 // "3 OF 12" under a list.
 std::string list_position(int selected, int count);
 
+inline void advance_position(tween::Spring& spring, float dt, float omega, float damping = 1.0f)
+{
+    if (look().reduce_motion) spring.snap(spring.target);
+    else spring.update(dt, omega, damping);
+}
+
 // ---- lists ----
 // A scrolling list of equal rows: the selection keeps inside the window, the
 // scroll and the highlight follow it on springs.
