@@ -10,6 +10,7 @@
 #include <thread>
 #include <vector>
 #include "diagnostics.h"
+#include "common/string_util.h"
 
 namespace {
 // The text entry dialog's parameter and result as the system library takes them.
@@ -154,10 +155,23 @@ TextAnswer AskSystemKeyboard(const TextRequest& request, const std::atomic<bool>
     }
     // The system owns the dialog until it has let go of it.
     for (int tries = 0; tries < 100 && sceImeDialogTerm() < 0; ++tries) std::this_thread::sleep_for(50ms);
+    if (request.password) {
+        for (volatile std::uint16_t* at = text.data(); at != text.data() + text.size(); ++at) *at = 0;
+    }
     Report("keyboard", answer.outcome == TextOutcome::accepted ? "The PS5 keyboard closed: text entered" :
                        answer.outcome == TextOutcome::cancelled ? "The PS5 keyboard closed: cancelled" :
                                                                   "The PS5 keyboard closed");
     return answer;
+}
+
+std::optional<std::string> AskSystemKeyboardUtf8(const TextRequest& request, const std::atomic<bool>& stop) {
+    auto answer = AskSystemKeyboard(request, stop);
+    if (answer.outcome != TextOutcome::accepted || answer.text.empty()) return {};
+    auto value = Common::UTF16ToUTF8(answer.text);
+    if (request.password) {
+        for (volatile char16_t* at = answer.text.data(); at != answer.text.data() + answer.text.size(); ++at) *at = 0;
+    }
+    return value;
 }
 }  // namespace Eden
 
@@ -169,6 +183,9 @@ int PrepareSystemKeyboard() {
 }
 
 TextAnswer AskSystemKeyboard(const TextRequest&, const std::atomic<bool>&) {
+    return {};
+}
+std::optional<std::string> AskSystemKeyboardUtf8(const TextRequest&, const std::atomic<bool>&) {
     return {};
 }
 }  // namespace Eden

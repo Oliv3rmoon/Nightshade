@@ -377,6 +377,19 @@ emulated firmware and interprets the guest CPU. It offers two controller
 ports and save states per game and profile. Disc images and VMU saves are
 planned.
 
+### Classic achievement development builds
+
+Prepare the pinned rcheevos checkout with `python3 -B
+tools/prepare-classic-achievements.py --checkout .deps/rcheevos --output
+build/rcheevos-inputs --fetch`, then set `NIGHTSHADE_ENABLE_ACHIEVEMENTS=ON`
+for the native OpenGL build. `NIGHTSHADE_RCHEEVOS_CHECKOUT` selects another
+local checkout at the same pin. Configure verifies the Git source and patch
+and keeps a matching archive in the native build's `rcheevos-inputs` directory.
+
+Run `python3 -B tools/check-classic-achievements.py .deps/rcheevos` for the
+local service fixture. Add `--fceumm PATH` for the real NES state check, or
+pass `--achievement-source .deps/rcheevos` to the NES native presenter check.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "../button_mapping.h"
+#include "achievement_session.h"
 #include "battery_snapshot.h"
 #include "catalog.h"
 #include "libretro/libretro.h"
@@ -10,6 +11,7 @@
 #include <atomic>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -96,6 +98,21 @@ struct Launch {
     std::string settings_directory{}; // separate per-system/player configuration, not game media
     std::string save_profile_key{}; // persisted player identity required for snapshot capture
 };
+// The caller owns the evaluator until the game has closed. The set revision
+// identifies the exact definitions and provider progress format for this game.
+struct AchievementLaunch {
+    Achievements::Evaluator& evaluator;
+    unsigned console;
+    Achievements::Mode mode;
+    Achievements::Digest set_revision;
+    std::optional<Achievements::Digest> expected_content{};
+};
+struct AchievementCartridge {
+    unsigned console{};
+    std::string service_hash;
+    Achievements::Digest content{};
+};
+unsigned AchievementConsole(Systems::System system);
 struct CoreOptionValue { std::string value, label; };
 struct CoreOption {
     std::string key, label, description, category, default_value, selected, next_launch;
@@ -111,7 +128,7 @@ public:
     ~Session();
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
-    bool Open(const Api& api, const Launch& launch);
+    bool Open(const Api& api, const Launch& launch, const AchievementLaunch* achievements = nullptr);
     // Read core option metadata without loading media, running frames or opening saves.
     // The core is deinitialized before returning; SaveOption/ResetOptions remain usable.
     bool InspectOptions(const Api& api, const Launch& launch);
@@ -119,14 +136,17 @@ public:
     // Ordinary media hashing needs no core. Only audited firmware-selecting cores are
     // loaded temporarily, without live saves, restore replay, or frontend output.
     std::optional<BatterySnapshot::Identity> InspectSnapshotIdentity(const Api& api, const Launch& launch);
+    std::optional<AchievementCartridge> InspectAchievementCartridge(const Api& api, const Launch& launch);
     bool Run();
+    void IdleAchievements();
     bool Close(); // reports a save failure, even though the core is always unloaded
     bool SaveRam();
     bool SaveRamForExit(); // A failed save leaves the live session available for retry.
     SaveReadiness SaveStatus() const;
     bool SaveState(unsigned slot);
     bool LoadState(unsigned slot);
-    bool CanUndoLoadState() const { return loaded_ && !shutdown_ && undo_load_state_.has_value(); }
+    bool AllowsSaveStates() const;
+    bool CanUndoLoadState() const { return loaded_ && !shutdown_ && AllowsSaveStates() && undo_load_state_.has_value(); }
     bool UndoLoadState();
     bool SetOption(const std::string& key, const std::string& value);
     std::vector<CoreOption> Options(OptionScope scope = OptionScope::game) const;
@@ -146,7 +166,8 @@ public:
     const std::string& SaveBase() const { return save_base_; }
 private:
     enum class PrepareMode { play, options, snapshot_identity };
-    bool Prepare(const Api& api, const Launch& launch, PrepareMode mode);
+    bool Prepare(const Api& api, const Launch& launch, PrepareMode mode, const AchievementLaunch* achievements = nullptr,
+                 AchievementCartridge* cartridge = nullptr);
     BatterySnapshot::Identity SnapshotIdentity() const;
     bool RegisterOptions(std::vector<CoreOption> options);
     std::string FactoryOption(const CoreOption& option) const;
@@ -174,7 +195,10 @@ private:
     void CaptureBatterySnapshot(BatterySnapshot::Phase phase, const BatterySnapshot::Members& members);
     bool Serialize(void*, std::size_t);
     bool Unserialize(const void*, std::size_t);
-    bool RestoreState(std::span<const std::uint8_t> state, std::vector<std::uint8_t>& previous);
+    struct SavedState {
+        std::vector<std::uint8_t> core, progress;
+    };
+    bool RestoreState(std::span<const std::uint8_t> state, std::span<const std::uint8_t> progress, SavedState& previous);
     bool Fail(const std::string& message);
     bool ValidAV(const retro_system_av_info&) const;
     Host& host_;
@@ -191,7 +215,10 @@ private:
     };
     std::optional<ArchivedContent> archived_;
     std::vector<std::uint8_t> rom_;
-    std::optional<std::vector<std::uint8_t>> undo_load_state_;
+    std::optional<SavedState> undo_load_state_;
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    std::unique_ptr<Achievements::Session> achievements_;
+#endif
     std::array<std::uint8_t, 32> game_digest_{}, core_digest_{};
     std::map<std::string, CoreOption> options_;
     std::vector<std::string> option_order_;

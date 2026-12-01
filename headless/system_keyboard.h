@@ -5,6 +5,7 @@
 #pragma once
 #include <atomic>
 #include <cstddef>
+#include <optional>
 #include <string>
 
 namespace Eden {
@@ -36,4 +37,5 @@ int PrepareSystemKeyboard();
 // Opens the keyboard and waits until the player closes it or `stop` is set (it is then closed).
 // One keyboard at a time: a second call waits for the first. Unavailable on the PC builds.
 TextAnswer AskSystemKeyboard(const TextRequest& request, const std::atomic<bool>& stop);
+std::optional<std::string> AskSystemKeyboardUtf8(const TextRequest& request, const std::atomic<bool>& stop);
 }  // namespace Eden

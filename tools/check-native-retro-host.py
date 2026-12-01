@@ -27,12 +27,15 @@ parser.add_argument("--system", choices=[system for supported in systems.values(
 parser.add_argument("--ui-build", type=Path, required=True)
 parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--pce-disc", action="store_true", help="use an original PC Engine CUE and test firmware as the fixture")
+parser.add_argument("--achievement-source", type=Path, help="check classic achievement menus with a pinned rcheevos checkout and local responses")
 args = parser.parse_args()
 system = args.system or systems[args.core_id][0]
 if system not in systems[args.core_id]:
     parser.error("The selected system must belong to the selected core")
 if args.pce_disc and args.core_id != "mednafen_pce":
     parser.error("--pce-disc requires the mednafen_pce core")
+if args.achievement_source and (args.core_id != "fceumm" or system != "nes"):
+    parser.error("--achievement-source requires the real FCEUmm NES fixture")
 graphics = ["bidi", "draw_list", "font", "gl_batch", "gl_program", "harfbuzz", "system_fonts", "image"]
 objects = [args.ui_build / "obj" / ("pe_gfx_" + name + ".cpp.o") for name in graphics]
 if not args.core.is_file() or not all(p.is_file() for p in objects):
@@ -48,12 +51,20 @@ with tempfile.TemporaryDirectory(prefix="nightshade-native-host-") as temp:
                "-DGL_GLEXT_PROTOTYPES=1", "-DNIGHTSHADE_CORE_" + args.core_id.upper() + "=1"]
     command += ["-D" + args.core_id + "_retro_" + name + "=retro_" + name for name in bindings]
     command += ["-I" + str(root/p) for p in ["headless", "headless/prosperoeden", "third_party", "tools/launcher/stb"]]
+    linked_achievements = []
+    if args.achievement_source:
+        from achievement_host import achievement_objects
+
+        include, linked_achievements = achievement_objects(root, temp, args.achievement_source)
+        command += ["-DNIGHTSHADE_ENABLE_ACHIEVEMENTS=1", *include]
+        command += [str(root / "headless/systems" / name) for name in
+                    ("achievement_session.cpp", "achievement_client.cpp", "achievement_http.cpp")]
     command += [str(root/p) for p in ["headless/systems/native_session_check.cpp", "headless/systems/catalog.cpp",
         "headless/systems/discovery.cpp", "headless/systems/library_roots.cpp",
         "headless/systems/retro_session.cpp", "headless/prosperoeden/pe/audio/mixer.cpp",
         "headless/prosperoeden/pe/platform/audio_out.cpp", "headless/update_check/self_update_sha256.c"]]
     command += [str(root / "headless/systems/rom_zip.cpp"), str(root / "headless/systems/rom_7z.cpp"), "-x", "none", *archive_objects(root, temp)]
-    command += [*map(str, objects), str(args.core.resolve()),
+    command += [*linked_achievements, *map(str, objects), str(args.core.resolve()),
                 "-Wl,-rpath," + str(args.core.resolve().parent), "-lGL", "-lEGL", "-pthread", "-o", str(binary)]
     subprocess.run(command, check=True)
     args.output.mkdir(parents=True, exist_ok=True)

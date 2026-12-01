@@ -51,6 +51,8 @@ extern "C"
         void *user;
         const char *api_version;   /* NULL: no API-version header */
         int https_only;            /* disallow HTTP, including redirects, for public services */
+        int no_redirects;          /* keep a credential-bearing request on its original endpoint */
+        const char *user_agent;   /* NULL: use the common client identifier */
     } remote_http_request;
 
     typedef struct remote_http_result
