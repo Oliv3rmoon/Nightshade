@@ -105,22 +105,26 @@ inline std::int16_t Analog(const ps5::pad::Data& pad, unsigned index, unsigned i
     const int value = (id == RETRO_DEVICE_ID_ANALOG_X ? stick.x : stick.y) - 128;
     return static_cast<std::int16_t>(value * 32767 / (value < 0 ? 128 : 127));
 }
-// Map the whole physical touchpad onto the DS lower screen in either of the
-// two native layouts. The core receives coordinates over its full frame.
-inline std::int16_t DSPointer(const ps5::pad::Data& pad, const ps5::pad::TouchpadInformation& info,
-                              unsigned width, unsigned height, unsigned id) {
+inline std::int16_t TouchPointer(const ps5::pad::Data& pad, const ps5::pad::TouchpadInformation& info,
+                                 unsigned id, bool right_half = false, bool bottom_half = false) {
     if (!ps5::pad::is_usable(pad) || !pad.touch.count || pad.touch.count > pad.touch.points.size() ||
         info.resolution_x < 2 || info.resolution_y < 2) return 0;
-    const bool vertical = width == 256 && height == 384;
-    const bool horizontal = width == 512 && height == 192;
-    if (!vertical && !horizontal) return 0;
     if (id == RETRO_DEVICE_ID_POINTER_PRESSED || id == RETRO_DEVICE_ID_POINTER_COUNT) return 1;
     if (id != RETRO_DEVICE_ID_POINTER_X && id != RETRO_DEVICE_ID_POINTER_Y) return 0;
     const bool x = id == RETRO_DEVICE_ID_POINTER_X;
     const auto limit = static_cast<unsigned>(x ? info.resolution_x : info.resolution_y) - 1;
     const auto coordinate = std::min<unsigned>(x ? pad.touch.points[0].x : pad.touch.points[0].y, limit);
-    const bool half = (x && horizontal) || (!x && vertical);
+    const bool half = x ? right_half : bottom_half;
     return static_cast<std::int16_t>(static_cast<int>(coordinate * (half ? 32767u : 65534u) / limit) - (half ? 0 : 32767));
+}
+// Map the whole physical touchpad onto the DS lower screen in either of the
+// two native layouts. The core receives coordinates over its full frame.
+inline std::int16_t DSPointer(const ps5::pad::Data& pad, const ps5::pad::TouchpadInformation& info,
+                              unsigned width, unsigned height, unsigned id) {
+    const bool vertical = width == 256 && height == 384;
+    const bool horizontal = width == 512 && height == 192;
+    if (!vertical && !horizontal) return 0;
+    return TouchPointer(pad, info, id, horizontal, vertical);
 }
 inline std::uint16_t Joypad(const ps5::pad::Data& pad, const Eden::ButtonMapping& mapping = Eden::kDefaultMapping) {
     using namespace ps5::pad;

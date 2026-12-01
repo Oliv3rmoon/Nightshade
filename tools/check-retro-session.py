@@ -4,6 +4,7 @@
 """Run Nightshade's libretro session against a real host core and original diagnostic ROMs."""
 from pathlib import Path
 import argparse
+import bz2
 import hashlib
 import json
 import os
@@ -20,7 +21,7 @@ parser.add_argument("core", type=Path, help="path to the built libretro shared l
 checks = {"fceumm": "retro_nes_check.cpp", "bsnes": "retro_snes_check.cpp", "mgba": "retro_session_check.cpp",
           "melondsds": "retro_ds_check.cpp", "mesen": "retro_vs_check.cpp", "mesens": "retro_satellaview_check.cpp",
           "swanstation": "retro_ps1_check.cpp", "gearsystem": "retro_gearsystem_check.cpp",
-          "mednafen_pce": "retro_pce_check.cpp"}
+          "mednafen_pce": "retro_pce_check.cpp", "gw": "retro_gw_check.cpp"}
 parser.add_argument("--core-id", choices=checks, default="mgba")
 parser.add_argument("--host-architecture", choices=["arm64", "x86_64"],
                     help="Compile the macOS session check for this core architecture")
@@ -41,7 +42,7 @@ if args.chdman and (args.core_id not in {"swanstation", "mednafen_pce"} or not a
     parser.error("--chdman needs an existing executable and a supported CD core")
 if not args.core.is_file():
     parser.error("build the host core with tools/build-retro-core.py first")
-receipt_bound = args.core_id in {"mesen", "mesens", "swanstation", "gearsystem", "mednafen_pce"}
+receipt_bound = args.core_id in {"mesen", "mesens", "swanstation", "gearsystem", "mednafen_pce", "gw"}
 if receipt_bound:
     receipt_path = args.core.resolve().parent.parent / "build-receipt.json"
     if not receipt_path.is_file():
@@ -85,6 +86,12 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
         run.append(args.ds_jit)
     if receipt_bound:
         run.append(identity)
+    if args.core_id == "gw":
+        raw_dir = Path(temp) / "gw-raw"
+        packed = Path(temp) / "compressed.mgw"
+        subprocess.run([binary, "--write-archive-fixtures", raw_dir], check=True)
+        packed.write_bytes(bz2.compress((raw_dir / "orbital-survey.mgw").read_bytes()))
+        run.append(str(packed))
     if args.chdman:
         disc_directory = Path(temp) / "chd-input"
         chd = disc_directory / "diagnostic.chd"

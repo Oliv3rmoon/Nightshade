@@ -178,16 +178,19 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     const auto failed = [&] { const auto reason = error_; Close(); error_ = reason; return false; };
     const bool playstation = launch.core_id == "swanstation";
     const bool pc_engine = launch.core_id == "mednafen_pce";
+    const bool gamewatch = launch.core_id == "gw";
+    const bool gearsystem = launch.core_id == "gearsystem";
+    const bool only_memory = gamewatch || gearsystem;
     bool streamed_disc = playstation;
     if (load_game) {
         const std::filesystem::path game_path(launch.game_path);
         const std::size_t rom_limit = launch.core_id == "melondsds" ? 512u << 20 : kMaxRom;
         const auto extension = LowerExtension(game_path);
-        const bool gearsystem = launch.core_id == "gearsystem";
-        if ((gearsystem || pc_engine) && (Systems::Describe(system).core != launch.core_id ||
+        if ((only_memory || pc_engine) && (Systems::Describe(system).core != launch.core_id ||
                                            !Systems::Accepts(system, game_path.filename().string()))) {
-            Fail(gearsystem ? "Choose a Master System or Game Gear cartridge from its matching library." :
-                             "Choose a supported PC Engine cartridge or CD image from the PC Engine library.");
+            if (gamewatch) Fail("Choose an MGW simulator from the Game & Watch library.");
+            else if (gearsystem) Fail("Choose a Master System or Game Gear cartridge from its matching library.");
+            else Fail("Choose a supported PC Engine cartridge or CD image from the PC Engine library.");
             return failed();
         }
         const bool pc_engine_cd = pc_engine && Systems::IsCdImageExtension(extension);
@@ -270,7 +273,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
                 Fail("There is not enough memory to open this game archive.");
                 return failed();
             }
-        } else if (!((gearsystem || pc_engine) ? ReadGameFile(launch.game_path, rom_limit, rom_) :
+        } else if (!((only_memory || pc_engine) ? ReadGameFile(launch.game_path, rom_limit, rom_) :
                                                 Read(launch.game_path, rom_limit, rom_)) || rom_.empty()) {
             Fail("The game is unreadable, empty or larger than this core host supports (" + std::to_string(rom_limit >> 20) + " MiB).");
             return failed();
@@ -330,8 +333,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         Fail("The emulator core does not support streamed disc images.");
         return failed();
     }
-    if (launch.core_id == "gearsystem" && info.need_fullpath) {
-        Fail("The Sega core does not support in-memory cartridges.");
+    if (only_memory && info.need_fullpath) {
+        Fail("This emulator core must load games from memory.");
         return failed();
     }
     const std::string core_identity = launch.core_id + ":" + launch.core_revision + ":" +
@@ -346,7 +349,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     const bool use_memory = !streamed_disc && (pc_engine || !info.need_fullpath || (archived_ && archived_->memory_override));
     const auto& path = archived_ ? archived_->virtual_path : launch_.game_path;
     const retro_game_info game{path.c_str(), use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
-    if (!api_.load_game(&game)) { Fail("The emulator could not load this game."); return failed(); }
+    if (!api_.load_game(&game)) {
+        Fail(gamewatch && !core_error_.empty() ? core_error_ : "The emulator could not load this game.");
+        return failed();
+    }
     loaded_ = true;
     if (launch.core_id == "swanstation" && (api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != (128u << 10) ||
                                            !api_.get_memory_data(RETRO_MEMORY_SAVE_RAM))) {
@@ -400,6 +406,8 @@ bool Session::Run() {
         shutdown_ = true; return Fail("The game display could not be restored.");
     }
     has_run_ = true;
+    if (shutdown_ && launch_.core_id == "gw")
+        return Fail(core_error_.empty() ? "The Game & Watch simulator stopped." : core_error_);
     return !shutdown_;
 }
 bool Session::Close() {
@@ -896,7 +904,10 @@ std::size_t Session::AudioBatch(const std::int16_t* samples, std::size_t frames)
 void Session::PollInput() { if (auto* self = active_.load()) self->host_.PollInput(); }
 std::int16_t Session::Input(unsigned port, unsigned device, unsigned index, unsigned id) {
     auto* self = active_.load();
-    if (!self || port >= self->joypad_ports_) return 0;
+    if (!self) return 0;
+    // GW numbers its pointer after both digital controllers.
+    const bool gw_pointer = self->launch_.core_id == "gw" && port == 2 && device == RETRO_DEVICE_POINTER;
+    if (!gw_pointer && port >= self->joypad_ports_) return 0;
     return self->host_.Input(port, device, index, id);
 }
 bool Session::Rumble(unsigned port, retro_rumble_effect effect, std::uint16_t strength) {

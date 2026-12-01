@@ -199,6 +199,18 @@ CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_D
 #undef CORE_DECL
 }
 #endif
+#ifdef NIGHTSHADE_CORE_GW
+extern "C" {
+#define CORE_DECL(name) decltype(retro_##name) gw_retro_##name
+CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
+CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
+CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
+CORE_DECL(get_system_av_info); CORE_DECL(set_controller_port_device); CORE_DECL(load_game);
+CORE_DECL(unload_game); CORE_DECL(run); CORE_DECL(reset); CORE_DECL(serialize_size);
+CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_DECL(get_memory_size);
+#undef CORE_DECL
+}
+#endif
 Retro::Api CoreApi(std::string_view id) {
     Retro::Api api;
     (void)id;
@@ -349,6 +361,18 @@ Retro::Api CoreApi(std::string_view id) {
 #undef BIND
     }
 #endif
+#ifdef NIGHTSHADE_CORE_GW
+    if (id == "gw") {
+#define BIND(name) api.name = &gw_retro_##name
+    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
+    BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
+    BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
+    BIND(get_system_av_info); BIND(set_controller_port_device); BIND(load_game);
+    BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size);
+    BIND(serialize); BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#undef BIND
+    }
+#endif
     return api;
 }
 
@@ -470,7 +494,10 @@ public:
             "    Right coin " + MappedButtonName(Eden::game_zr);
     }
     std::int16_t Input(unsigned port, unsigned device, unsigned index, unsigned id) override {
-        if (paused || port >= joypad_ports) return 0;
+        if (paused) return 0;
+        if (system == System::gamewatch && port == 2 && device == RETRO_DEVICE_POINTER && !index && !blocked_touch)
+            return Retro::TouchPointer(game_pad, touch_info, id);
+        if (port >= joypad_ports) return 0;
         const auto& sample = port ? guest_pads[port - 1].sample : game_pad;
         if (device == RETRO_DEVICE_ANALOG) return Retro::Analog(sample, index, id);
         if (!port && device == RETRO_DEVICE_POINTER && !index && system == System::nds && !blocked_touch)
@@ -593,6 +620,7 @@ public:
         for (auto& guest : guest_pads) guest.StopVibration();
         if (!paused && !audio.start(mixer)) Fail("The game audio output could not resume.");
     }
+    bool SupportsSaveStates() const { return system != System::gamewatch; }
     bool Present(const Retro::Session& session, const std::string& name, const std::string& notice, unsigned selection, unsigned slot,
                  const std::vector<Retro::CoreOption>* settings = nullptr, bool launch_failed = false,
                  bool settings_only = false) {
@@ -689,21 +717,31 @@ public:
             panel({400, 155, 1120, 770}, 24);
             text("NIGHTSHADE", 470, 220, 22, 0xef5275);
             text(name, 470, 280, 32, 0xffffff, 980);
-            std::vector<std::string> labels{"Resume game", "Save state - slot " + std::to_string(slot + 1),
-                "Load state - slot " + std::to_string(slot + 1), "Save and return to Library"};
+            const bool save_states = SupportsSaveStates();
+            std::vector<std::string> labels;
             if (launch_failed) labels = {"Retry launch", "Game settings", "Return to Library"};
-            else if (system == System::fds) {
-                labels.push_back("Insert / eject disk"); labels.push_back("Select next disk side (eject first)");
+            else {
+                labels.push_back("Resume game");
+                if (save_states) {
+                    labels.push_back("Save state - slot " + std::to_string(slot + 1));
+                    labels.push_back("Load state - slot " + std::to_string(slot + 1));
+                }
+                labels.push_back("Save and return to Library");
+                if (system == System::fds) {
+                    labels.push_back("Insert / eject disk");
+                    labels.push_back("Select next disk side (eject first)");
+                }
+                labels.push_back("Game settings");
             }
-            if (!launch_failed) labels.push_back("Game settings");
             const float row_height = labels.size() > 5 ? 58 : 72;
             for (unsigned i = 0; i < labels.size(); ++i) {
                 const float y = 330 + i * row_height;
                 if (selection == i) focus({460, y, 1000, row_height - 12}, 12);
                 text(labels[i], 490, y + (row_height - 12) / 2 + menu_access.Grown(10), 28, 0xffffff, 940);
             }
-            text(launch_failed ? "Select: choose    Back: return to Library" :
-                "Left / Right: state slot    Select: choose    Back: resume", 470, 785, 22, 0xc9c3d1, 980);
+            text(launch_failed ? "Select: choose    Back: return to Library" : save_states ?
+                "Left / Right: state slot    Select: choose    Back: resume" : "Select: choose    Back: resume",
+                470, 785, 22, 0xc9c3d1, 980);
             if (system == System::nds && !launch_failed) {
                 const auto hint = std::string("Stylus: touchpad / right stick + ") + MappedButtonName(Eden::game_zr) +
                     "    Layout: " + MappedButtonName(Eden::game_right_stick);
@@ -711,12 +749,12 @@ public:
             } else if (system == System::vs && !launch_failed) {
                 text(CoinHint(), 470, 750, 20, 0xc9c3d1, 980);
             }
-            if (!launch_failed) {
+            if (!launch_failed && save_states) {
                 const bool can_undo_load = session.CanUndoLoadState();
                 text(can_undo_load ? std::string("Press ") + menu_undo_name + " to undo the last load." : "Load a save state to enable Undo.",
                      470, 817, 20, can_undo_load ? 0xffffff : 0xc9c3d1, 980);
             }
-            const float notice_y = launch_failed ? 835 : 855;
+            const float notice_y = !launch_failed && save_states ? 855 : 835;
             if (!pad.connected)
                 text("Controller disconnected. Reconnect to continue.", 470, notice_y, 22, 0xffb46c, 980);
             else if (!notice.empty())
@@ -910,17 +948,19 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
             }
             if (!options_open) notice = launch_problem;
         } else if (host.paused) {
-            const unsigned count = game.system == System::fds ? 7 : 5;
+            const bool save_states = host.SupportsSaveStates();
+            const unsigned save_and_return = save_states ? 3 : 1;
+            const unsigned count = save_and_return + (game.system == System::fds ? 4 : 2);
             if (pressed & kButtonUp) selection = (selection + count - 1) % count;
             if (pressed & kButtonDown) selection = (selection + 1) % count;
-            if (pressed & kButtonLeft) slot = (slot + 9) % 10;
-            if (pressed & kButtonRight) slot = (slot + 1) % 10;
+            if (save_states && (pressed & kButtonLeft)) slot = (slot + 9) % 10;
+            if (save_states && (pressed & kButtonRight)) slot = (slot + 1) % 10;
             if (pressed & host.menu_back) host.Pause(false);
             if (pressed & host.menu_select) {
                 if (selection == 0) host.Pause(false);
-                else if (selection == 1) notice = session.SaveState(slot) ? "State saved." : session.Error();
-                else if (selection == 2) notice = session.LoadState(slot) ? "State restored." : session.Error();
-                else if (selection == 3) {
+                else if (save_states && selection == 1) notice = session.SaveState(slot) ? "State saved." : session.Error();
+                else if (save_states && selection == 2) notice = session.LoadState(slot) ? "State restored." : session.Error();
+                else if (selection == save_and_return) {
                     if (session.SaveRamForExit()) break;
                     notice = session.Error(); // retain the live session so the player can retry
                 } else if (selection == count - 1) {
@@ -930,7 +970,7 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                     host.pulse_buttons = 1u << (selection == 4 ? RETRO_DEVICE_ID_JOYPAD_R : RETRO_DEVICE_ID_JOYPAD_L);
                     host.Pause(false);
                 }
-            } else if (host.paused && (pressed & host.menu_undo)) {
+            } else if (save_states && host.paused && (pressed & host.menu_undo)) {
                 notice = session.UndoLoadState() ? "Restored the game from before the last load." : session.Error();
             }
             if (session.ShutdownRequested()) { host.error = session.Error(); break; }
@@ -1012,6 +1052,9 @@ std::string RunNativeSession(const std::string& key, bool settings_only) {
 #endif
 #ifdef NIGHTSHADE_CORE_MEDNAFEN_PCE_REVISION
     if (launch.core_id == "mednafen_pce") launch.core_revision = NIGHTSHADE_CORE_MEDNAFEN_PCE_REVISION;
+#endif
+#ifdef NIGHTSHADE_CORE_GW_REVISION
+    if (launch.core_id == "gw") launch.core_revision = NIGHTSHADE_CORE_GW_REVISION;
 #endif
     const std::string system_dir = std::string(Eden::kDataDir) + "/systems/" + std::string(Describe(game->system).id);
     launch.system_directory = system_dir + "/bios";

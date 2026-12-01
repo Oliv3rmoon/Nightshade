@@ -1,0 +1,167 @@
+diff --git a/Makefile.libretro b/Makefile.libretro
+index e6c189b516d982c7017ee70a97d9a728f0bafbcb..1297360c02707837bbfa0735bb22184df0620715 100644
+--- a/Makefile.libretro
++++ b/Makefile.libretro
+@@ -524,6 +524,10 @@ endif
+ 
+ DEFINES := -D__LIBRETRO__ $(PLATFORM_DEFINES) -Drl_malloc=malloc -Drl_free=free -Dgwlua_malloc=malloc -Dgwlua_realloc=realloc -Dgwlua_free=free -Dgwrom_malloc=malloc -Dgwrom_free=free -DBZ_NO_STDIO
+ 
++ifeq ($(NIGHTSHADE_GW),1)
++DEFINES := $(filter-out -Drl_malloc=malloc -Drl_free=free,$(DEFINES)) -DNIGHTSHADE_GW
++endif
++
+ CFLAGS   += $(fpic) $(DEFINES)
+ CFLAGS   += -Wall
+ 
+diff --git a/build/Makefile.common b/build/Makefile.common
+index 36a00d9ff7a8b09ab252955f8049d0e1ba703e08..9831a6ff4e613361546fac58186d7400af0f00d4 100644
+--- a/build/Makefile.common
++++ b/build/Makefile.common
+@@ -1,9 +1,18 @@
++ifeq ($(NIGHTSHADE_GW),1)
++ifeq ($(NIGHTSHADE_DEPENDENCY_LUA),)
++$(error NIGHTSHADE_DEPENDENCY_LUA must reference the verified Lua source)
++endif
++LUA_DIR := $(NIGHTSHADE_DEPENDENCY_LUA)
++else
++LUA_DIR := $(CORE_DIR)/lua/src
++endif
++
+ INCLUDES += -I$(CORE_DIR) \
+             -I$(CORE_DIR)/src \
+             -I$(CORE_DIR)/gwrom \
+             -I$(CORE_DIR)/gwlua \
+             -I$(CORE_DIR)/bzip2 \
+-            -I$(CORE_DIR)/lua/src \
++            -I$(LUA_DIR) \
+             -I$(CORE_DIR)/retroluxury/src
+ 
+ SOURCES_C += $(CORE_DIR)/src/libretro.c
+@@ -37,36 +46,40 @@ SOURCES_C += $(CORE_DIR)/bzip2/compress.c
+ SOURCES_C += $(CORE_DIR)/bzip2/decompress.c
+ SOURCES_C += $(CORE_DIR)/bzip2/bzlib.c
+ 
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lapi.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lcode.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lctype.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/ldebug.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/ldo.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/ldump.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lfunc.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lgc.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/llex.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lmem.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lobject.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lopcodes.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lparser.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lstate.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lstring.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/ltable.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/ltm.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lundump.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lvm.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lzio.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lauxlib.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lbaselib.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lbitlib.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lcorolib.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/ldblib.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lmathlib.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lstrlib.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/ltablib.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/lutf8lib.c
+-SOURCES_LUA_C += $(CORE_DIR)/lua/src/loadlib.c
++SOURCES_LUA_C += $(LUA_DIR)/lapi.c
++SOURCES_LUA_C += $(LUA_DIR)/lcode.c
++SOURCES_LUA_C += $(LUA_DIR)/lctype.c
++SOURCES_LUA_C += $(LUA_DIR)/ldebug.c
++SOURCES_LUA_C += $(LUA_DIR)/ldo.c
++SOURCES_LUA_C += $(LUA_DIR)/ldump.c
++SOURCES_LUA_C += $(LUA_DIR)/lfunc.c
++SOURCES_LUA_C += $(LUA_DIR)/lgc.c
++SOURCES_LUA_C += $(LUA_DIR)/llex.c
++SOURCES_LUA_C += $(LUA_DIR)/lmem.c
++SOURCES_LUA_C += $(LUA_DIR)/lobject.c
++SOURCES_LUA_C += $(LUA_DIR)/lopcodes.c
++SOURCES_LUA_C += $(LUA_DIR)/lparser.c
++SOURCES_LUA_C += $(LUA_DIR)/lstate.c
++SOURCES_LUA_C += $(LUA_DIR)/lstring.c
++SOURCES_LUA_C += $(LUA_DIR)/ltable.c
++SOURCES_LUA_C += $(LUA_DIR)/ltm.c
++SOURCES_LUA_C += $(LUA_DIR)/lundump.c
++SOURCES_LUA_C += $(LUA_DIR)/lvm.c
++SOURCES_LUA_C += $(LUA_DIR)/lzio.c
++SOURCES_LUA_C += $(LUA_DIR)/lauxlib.c
++SOURCES_LUA_C += $(LUA_DIR)/lbaselib.c
++SOURCES_LUA_C += $(LUA_DIR)/lbitlib.c
++ifneq ($(NIGHTSHADE_GW),1)
++SOURCES_LUA_C += $(LUA_DIR)/lcorolib.c
++SOURCES_LUA_C += $(LUA_DIR)/ldblib.c
++SOURCES_LUA_C += $(LUA_DIR)/loadlib.c
++else
++SOURCES_C += $(CORE_DIR)/src/nightshade_memory.c
++endif
++SOURCES_LUA_C += $(LUA_DIR)/lmathlib.c
++SOURCES_LUA_C += $(LUA_DIR)/lstrlib.c
++SOURCES_LUA_C += $(LUA_DIR)/ltablib.c
++SOURCES_LUA_C += $(LUA_DIR)/lutf8lib.c
+ 
+ LUA_FILES += $(CORE_DIR)/gwlua/lua/class.lua
+ LUA_FILES += $(CORE_DIR)/gwlua/lua/classes.lua
+diff --git a/retroluxury/src/rl_config.h b/retroluxury/src/rl_config.h
+index 68929259937da355d7940d2786fb8537ce8a04da..bdbfbb11624c404dd38079ebfecbc690f131918d 100644
+--- a/retroluxury/src/rl_config.h
++++ b/retroluxury/src/rl_config.h
+@@ -38,8 +38,10 @@ value must be used when rle-encoding images with rlrle.lua.
+ #endif
+ 
+ /* Undef to use custom memory functions. */
++#ifndef NIGHTSHADE_GW
+ #define rl_malloc  malloc
+ #define rl_realloc realloc
+ #define rl_free    free
++#endif
+ 
+ #endif /* RL_CONFIG_H */
+diff --git a/src/nightshade_memory.c b/src/nightshade_memory.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..a992174958d4341e156bff53a41c08cf04b53b98
+--- /dev/null
++++ b/src/nightshade_memory.c
+@@ -0,0 +1,36 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include <rl_memory.h>
++#include <stdlib.h>
++
++static const size_t limit = 32u * 1024u * 1024u;
++static size_t used;
++
++union allocation_header
++{
++  size_t size;
++  long double alignment;
++  void *pointer_alignment;
++};
++
++void* rl_malloc( size_t size )
++{
++  union allocation_header* block;
++  if ( size > limit - used )
++    return NULL;
++  block = malloc( sizeof( *block ) + size );
++  if ( !block )
++    return NULL;
++  block->size = size;
++  used += size;
++  return block + 1;
++}
++
++void rl_free( void* ptr )
++{
++  union allocation_header* block;
++  if ( !ptr )
++    return;
++  block = (union allocation_header*)ptr - 1;
++  used -= block->size;
++  free( block );
++}

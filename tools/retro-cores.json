@@ -1,6 +1,42 @@
 {
   "version": 1,
   "cores": {
+    "gw": {
+      "repository": "https://github.com/libretro/gw-libretro.git",
+      "revision": "91d599b951e7bfe7e040347f58667cba20074adc",
+      "license": "Zlib",
+      "license_file": "LICENSE",
+      "systems": [
+        "gamewatch"
+      ],
+      "target": "gw_libretro",
+      "build_system": "make",
+      "makefile": "Makefile.libretro",
+      "excluded_source_paths": [
+        "games"
+      ],
+      "make_options": {
+        "NIGHTSHADE_GW": "1"
+      },
+      "dependencies": {
+        "lua": {
+          "repository": "https://github.com/lua/lua.git",
+          "revision": "75ea9ccbea7c4886f30da147fb67b693b2624c26",
+          "license": "MIT",
+          "license_file": "lua.h"
+        }
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/gw-portable-build.patch",
+          "sha256": "585ee22a9a8084cc1994ad38fc68625ef31f06bdf38cf55e1dcb354259f2bc59"
+        },
+        {
+          "path": "tools/retro-patches/gw-nightshade-runtime.patch",
+          "sha256": "aef0780c637637e3b29b1fcb5130f38ca982b353732e11a303eb4a5c62163967"
+        }
+      ]
+    },
     "mednafen_pce": {
       "repository": "https://github.com/libretro/beetle-pce-libretro.git",
       "revision": "974fe085a9842be2069afc95beaf469a90e9ae44",

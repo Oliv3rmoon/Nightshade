@@ -51,7 +51,7 @@ inline constexpr std::array<Descriptor, 33> kSystems{{
     {System::sgb, "sgb", "Super Game Boy", "Super Game Boy", Engine::libretro, "|gb|gbc|", "mgba", Status::development},
     {System::virtualboy, "virtualboy", "Virtual Boy", "Virtual Boy", Engine::libretro, "|vb|vboy|", "mednafen_vb", Status::development},
     {System::pokemini, "pokemini", "Pokemon mini", "Pokemon mini", Engine::libretro, "|min|", "pokemini", Status::development},
-    {System::gamewatch, "gamewatch", "Game & Watch", "Game & Watch", Engine::libretro, "|mgw|", "gw"},
+    {System::gamewatch, "gamewatch", "Game & Watch", "Game & Watch", Engine::libretro, "|mgw|zip|7z|", "gw", Status::development},
     {System::ique, "ique", "iQue Player", "iQue Player", Engine::libretro, "|z64|n64|v64|", "mupen64plus_next"},
     // Planned: listed and refused at launch until their engines exist (NativeCoreIncluded).
     // Single-file images only; a .cue/.mds companion is not listed, so a single-track .bin/.cue

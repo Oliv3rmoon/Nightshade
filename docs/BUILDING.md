@@ -293,6 +293,21 @@ user-provided 256 KiB System Card 3 image named `syscard3.pce` in
 bytes used at launch. Battery saves stay with the game and profile. The core
 reads disc and firmware files without modifying them.
 
+### Game & Watch development builds
+
+Build the pinned GW core with `tools/build-retro-core.py gw`. For a native
+build, pass `--platform ps5 --toolchain tools/retro-ps5.cmake` and set
+`NIGHTSHADE_ENABLE_GW=ON` for the OpenGL build. Set `NIGHTSHADE_GW_BUILD` to
+select another verified native build directory.
+
+Put `.mgw` simulator packages in `systems/gamewatch/games` or a registered
+Game & Watch folder. A ZIP or 7z archive can contain one `.mgw`. Nightshade
+loads the simulator and its assets from memory. The simulator uses the bundled
+assets and the core's limited Lua libraries. The adapter passes two digital
+controllers and the first controller's touchpad to compatible simulators.
+Persistent game values are saved per game and profile. GW's pause menu offers
+resume, game settings, and saving on return to the library.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

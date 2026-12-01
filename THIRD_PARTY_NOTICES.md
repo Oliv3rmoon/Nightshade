@@ -76,6 +76,13 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   `COPYING` and the bundled libretro-common, libchdr, LZMA, zstd, zlib and Tremor
   license notices. Distribute the matching core source archive and build inputs
   with builds that include the core.
+- **[GW Libretro](https://github.com/libretro/gw-libretro)** by André Leiradella
+  and contributors, zlib. The optional Game & Watch simulator adapter uses
+  the pin and patches in `tools/retro-cores.json`. Keep `LICENSE` and the
+  bundled gwlua, gwrom, RetroLuxury, and bzip2 notices. The compiled interpreter
+  uses the separately pinned [Lua 5.3.6](https://www.lua.org/versions.html#5.3)
+  sources under the MIT license in `lua.h`. Keep both pins' matching source and
+  build inputs. Nightshade includes its own diagnostic game in the test sources.
 - **[Mesen-S](https://github.com/libretro/Mesen-S)** by M. Bibaud (Sour) and
   contributors, GPL-3.0-or-later. The optional Satellaview adapter uses the
   pinned revision and Nightshade patches in `tools/retro-cores.json`. Keep its
