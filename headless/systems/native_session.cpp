@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "native_session.h"
 #include "battery_restore.h"
+#include "classic_mapping_view.h"
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
 #include "achievement_http.h"
 #include "../system_keyboard.h"
@@ -1068,27 +1069,9 @@ public:
                 text(std::string(menu_back_name) + " goes back", 970, 770, 22, 0xc9c3d1, 500);
             }
         } else if (paused && mapping_row) {
-            constexpr const char* game_buttons[]{"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Plus", "Minus",
-                                                  "Left stick press", "Right stick press"};
-            static_assert(std::size(game_buttons) == Eden::kGameButtons);
-            list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.88f)));
-            panel({300, 95, 1320, 900}, 24);
-            text("Button mapping", 360, 166, 32, 0xffffff, 1190);
-            text(name, 360, 220, 28, 0xffffff, 1190);
-            text("Player 1 in this game. Changes apply when you resume.", 360, 258, 22, 0xc9c3d1, 1190);
-            constexpr unsigned visible = 6;
-            const auto first = *mapping_row < 3 ? 0u : std::min(*mapping_row - 3, unsigned{Eden::kGameButtons} - visible);
-            for (unsigned row = first; row < first + visible; ++row) {
-                const float y = 289 + (row - first) * 68;
-                if (row == *mapping_row) focus({350, y, 1220, 60}, 10);
-                text(game_buttons[row], 375, y + 39, 25, 0xffffff, 660);
-                text(Retro::PadButtonName(mapping[row]), 1065, y + 39, 24, 0xa4e1c8, 465);
-            }
-            text("Left or Right to change", 360, 782, 22, 0xc9c3d1, 290);
-            text(std::string(menu_undo_name) + " restores profile defaults", 670, 782, 22, 0xc9c3d1, 600);
-            text(std::string(menu_back_name) + " goes back", 1310, 782, 22, 0xc9c3d1, 230);
             const auto& feedback = notice.empty() ? session.PlayerOneMappingWarning() : notice;
-            if (!feedback.empty()) paragraph(feedback, 360, 845, 1190, 25, 0xffb46c);
+            DrawClassicMappingView(list, font, font_texture, menu_access, name, mapping, *mapping_row,
+                                   menu_undo_name, menu_back_name, feedback);
         } else if (paused && settings) {
             list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.88f)));
             panel({300, 95, 1320, 900}, 24);
@@ -1718,6 +1701,29 @@ bool HasNativeFrameResume(System system, std::string_view profile_key, std::stri
     return system != System::psp && system != System::n3ds && system != System::psvita &&
         !profile_key.empty() && NativeCoreIncluded(system) &&
         Retro::FrameResume::Exists(Retro::SaveBaseFor(ProfileDirectory(system, profile_key) + "/saves", game_key));
+}
+
+std::string ReadNativeSaveBackup(const Game& game, std::string_view profile_key, std::size_t max_bytes) {
+    const auto& descriptor = Describe(game.system);
+    if (descriptor.engine != Engine::libretro || !NativeCoreIncluded(game.system) || game.folder) return {};
+    const auto profiles = Eden::Profiles::Read();
+    if (Eden::Profiles::IndexOf(profiles, profile_key) < 0) return {};
+    Retro::Launch launch;
+    launch.game_path = game.path;
+    launch.game_key = game.key;
+    launch.core_id = descriptor.core;
+    launch.save_profile_key = profile_key;
+    launch.system_directory = SystemDirectory(game.system) + "/bios";
+    launch.save_directory = ProfileDirectory(game.system, profile_key) + "/saves";
+    class ProbeHost final : public Retro::Host {
+        void Video(const Retro::Frame&) override {}
+        void Audio(std::span<const std::int16_t>, double) override {}
+        void PollInput() override {}
+        std::int16_t Input(unsigned, unsigned, unsigned, unsigned) override { return 0; }
+    } host;
+    Retro::Session probe(host);
+    const auto identity = probe.InspectSnapshotIdentity(CoreApi(launch.core_id), launch);
+    return identity ? Retro::BatterySnapshot::ReadLastSaveBackup(probe.SaveBase(), *identity, max_bytes) : std::string{};
 }
 
 std::string RunNativeSession(const std::string& key, bool settings_only, std::optional<Compatibility::Draft>* report,

@@ -14,6 +14,7 @@
 #include <atomic>
 #include <optional>
 #include "../../../game_collections.h"
+#include "../../../graphics_recovery.h"
 #include "../../../multiplayer.h"
 #include "../../../multiplayer_directory.h"
 #include "../../../systems/catalog.h"
@@ -214,7 +215,7 @@ struct Game
 };
 
 struct PhoneTransferSession {
-    std::string url, directory, error;
+    std::string url, label, error;
 };
 
 struct CoverEntry { std::string name, path; bool directory = false; };
@@ -375,6 +376,8 @@ struct Home
     bool setup_ready = false;
     std::string status;    // a setup or launch problem; empty when there is none
     bool launch_failed = false; // the status is about the game that just failed to start
+    std::string safe_launch_file;
+    Eden::GraphicsRecovery::Mode graphics_retry = Eden::GraphicsRecovery::Mode::none;
     std::string last_file; // the last game played; empty before the first one
     bool last_exists = false;
     std::string last_title;
@@ -764,6 +767,8 @@ class Services
     virtual SystemSetup system_setup(Nightshade::Systems::System) { return {}; }
     virtual bool phone_transfer_available() { return false; }
     virtual PhoneTransferSession start_phone_transfer(Nightshade::Systems::System, const std::string&) { return {}; }
+    virtual bool phone_save_transfer_available(Nightshade::Systems::System) { return false; }
+    virtual PhoneTransferSession start_phone_save_transfer(const std::string&) { return {}; }
     virtual void stop_phone_transfer() {}
     virtual std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System) { return {}; }
     virtual Nightshade::Systems::DiscoveryResult discover_game_folders(
@@ -1026,7 +1031,7 @@ class Services
     virtual std::string system_settings_problem(const std::string& file) { return game_launch_problem(file); }
     // Safe Launch: the next start of this game (title ID) runs once with conservative settings and
     // its mods and cheats off; nothing saved changes (settings_store.h, SafeLaunch). 0 takes it back.
-    virtual void arm_safe_launch(std::uint64_t title_id)
+    virtual void arm_safe_launch(std::uint64_t title_id, const std::string&)
     {
         (void)title_id;
     }

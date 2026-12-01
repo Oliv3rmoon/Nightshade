@@ -529,6 +529,32 @@ int main() {
         assert(!speed.fast_gpu && !speed.unsafe_cpu && !speed.async_shaders && !speed.compact_memory &&
                speed.reactive_flushing && speed.memory_layout == 0 && speed.speed_limit == 0);
         assert(!speed.background_shader_cache);  // the file's own choice for the cache build stays
+
+        using Eden::GraphicsBackend;
+        using namespace Eden::GraphicsRecovery;
+        constexpr std::string_view path = "/roms/local/Game.nsp";
+        const Offer recover{"local/Game.nsp", racer, Choose(Failure::renderer_init, GraphicsBackend::Vulkan, true, Mode::none), true};
+        assert(recover.For("local/Game.nsp", racer) == Mode::use_opengl);
+        assert(recover.For("different/Game.nsp", racer) == Mode::none && recover.For("local/Game.nsp", quest) == Mode::none);
+        Safe::Arm(racer, recover.mode, std::string(path));
+        assert(!Safe::Begin(quest, path) && Safe::Recovery() == Mode::none);
+        assert(!Safe::Begin(racer, path) && Safe::Recovery() == Mode::none);
+        Safe::Arm(racer, recover.mode, std::string(path));
+        assert(!Safe::Begin(racer, "/roms/other/Game.nsp") && Safe::Recovery() == Mode::none);
+        Safe::Arm(racer, recover.mode, std::string(path));
+        assert(Safe::Begin(racer, path) && Renderer(GraphicsBackend::Vulkan, Safe::Recovery()) == GraphicsBackend::OpenGL);
+        assert(Choose(Failure::renderer_init, GraphicsBackend::OpenGL, true, Safe::Recovery()) == Mode::none);
+        assert(Choose(Failure::renderer_init, GraphicsBackend::OpenGL, false, Mode::none) == Mode::none);
+        assert(Choose(Failure::renderer_init, GraphicsBackend::OpenGL, true, Mode::none) == Mode::use_vulkan);
+        assert(!Safe::Begin(racer) && Renderer(GraphicsBackend::Vulkan, Safe::Recovery()) == GraphicsBackend::Vulkan);
+        const auto memory = Choose(Failure::memory, GraphicsBackend::Vulkan, false, Mode::none);
+        assert(IsMemoryError("vk::Error: VK_ERROR_OUT_OF_DEVICE_MEMORY") && !IsMemoryError("VK_ERROR_DEVICE_LOST"));
+        Safe::Arm(racer, memory, std::string(path));
+        assert(Safe::Begin(racer, path) && Renderer(video.backend, Safe::Recovery()) == video.backend);
+        Safe::Apply(video);
+        assert(video.resolution == kLowResolution && video.volume == 30);
+        assert(!Safe::Begin(racer, path));
+        std::puts("PASS: graphics recovery is bound to the failing game and consumed once");
     }
     // Speed limit ("performance/speed_limit"): 100% without a file, a game's own before the general
     // one, a value that is not one of the steps read as 100%, and both kinds of write keep it.

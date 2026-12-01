@@ -65,7 +65,7 @@ Launcher::Launcher(Services &services, Textures &textures, const Fonts &fonts, b
 
 Launcher::~Launcher()
 {
-    if (!folder_phone_.url.empty()) services_.stop_phone_transfer();
+    if (!phone_transfer_.url.empty()) services_.stop_phone_transfer();
     folder_stop_ = true;
     if (folder_scan_.valid()) folder_scan_.wait();
     cover_stop_ = true;
@@ -161,10 +161,10 @@ std::array<bool, 8> Launcher::switch_states(Modal modal) const
 
 void Launcher::close_modal()
 {
-    if (!folder_phone_.url.empty()) {
+    if (!phone_transfer_.url.empty()) {
         services_.stop_phone_transfer();
-        folder_phone_ = {};
-        folder_phone_qr_ = {};
+        phone_transfer_ = {};
+        phone_transfer_qr_ = {};
         library_refresh_pending_ = true;
     }
     modal_ = Modal::none;
@@ -241,16 +241,16 @@ void Launcher::start_game(const std::string &file, const std::string &title, con
         cue(Cue::error);
         return;
     }
-    // Safe Launch: armed for this start of this game, or taken back (0) for any other start.
-    services_.arm_safe_launch(safe_title);
     selected_game_ = commit_launch(services_, file);
     if (selected_game_.empty())
     {
-        services_.arm_safe_launch(0);
+        services_.arm_safe_launch(0, {});
         say(tr("Game cannot start now."), true);
         cue(Cue::error);
         return;
     }
+    // Safe Launch is armed only after the selected file has been committed.
+    services_.arm_safe_launch(safe_title, file);
     frame_resume_requested_ = resume_frame;
     launch_safe_ = safe_title != 0;
     launch_title_ = title;

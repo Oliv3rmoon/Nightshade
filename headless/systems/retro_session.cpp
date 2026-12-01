@@ -412,7 +412,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         if (probe_firmware && api.save_files)
             return Fail("This emulator does not provide a read-only firmware identity check.");
     }
-    if (!Systems::ValidRootId(launch.core_id) || launch.core_revision.empty() || launch.game_key.empty() || launch.save_directory.empty() ||
+    if (!Systems::ValidRootId(launch.core_id) || (!inspect_identity && launch.core_revision.empty()) ||
+        launch.game_key.empty() || launch.save_directory.empty() ||
         (!transient_homebrew && launch.system_directory.empty()))
         return Fail("The emulator's game, save or BIOS configuration is incomplete.");
     Session* empty = nullptr;

@@ -1790,6 +1790,129 @@ void check_vita_catalog(Stage& stage) {
         std::puts("PASS: actual VPK scanner, rendered PS Vita picker and setup, Vita-only filter and refused launch");
 }
 
+void check_graphics_recovery(Stage& stage) {
+    using Eden::GraphicsRecovery::Mode;
+    auto& services = stage.services;
+    const auto games = services.games();
+    const auto previous = services.home().last_file;
+    const auto game = std::find_if(games.begin(), games.end(), [&](const pe::ui::Game& item) {
+        return !item.remote && item.title_id != 0 && item.file != previous;
+    });
+    const auto expect = [&](bool correct, const char* failure) {
+        if (!correct) { std::fprintf(stderr, "error: graphics recovery: %s\n", failure); stage.ok = false; }
+        return correct;
+    };
+    if (!expect(game != games.end(), "no distinct recovery game")) return;
+    services.launch_error = "Graphics backend initialization failed.";
+    for (const auto mode : {Mode::use_opengl, Mode::lower_resolution}) {
+        services.graphics_retry = {game->file, game->title_id, mode, true};
+        services.arm_safe_launch(0, {});
+        stage.restart();
+        stage.wait(2.0f);
+        stage.press({Key::options});
+        stage.wait(0.8f);
+        if (!expect(stage.launcher->selected_game().empty() && services.safe_armed == 0,
+                    "offering recovery launched a game")) return;
+        stage.shoot(mode == Mode::use_opengl ? "recovery-renderer" : "recovery-memory");
+        stage.press({Key::cross});
+        stage.wait(0.6f);
+        if (!expect(stage.launcher->selected_game() == services.game_path(game->file) &&
+                    services.safe_armed == game->title_id && services.recovery_armed == mode,
+                    "confirming recovery used the wrong game or settings")) return;
+    }
+    services.graphics_retry = {{}, 0, Mode::none, true};
+    if (!expect(services.home().safe_launch_file.empty(), "an ineligible graphics error offered another game")) return;
+    services.graphics_retry = {game->file, game->title_id, Mode::use_opengl, true};
+    services.removed.push_back(game->file);
+    if (expect(services.home().safe_launch_file.empty(), "a removed game left an offer for another title"))
+        std::puts("PASS: the launcher offers the correct failed game, waits for confirmation, and selects the requested safe settings");
+}
+
+void check_controller_mapping(Stage &stage)
+{
+    stage.restart();
+    stage.wait(1.5f);
+    if (pe::ui::th().showcase)
+        stage.press({Key::r1, Key::r1, Key::r1});
+    else
+        stage.settings();
+    stage.wait(0.8f);
+    stage.walk_settings(0, 4);
+    stage.press({Key::cross, Key::down, Key::down, Key::cross});
+    stage.wait(1.0f);
+    stage.shoot("mapping-default");
+
+    const auto viewport = pe::gfx::fit_viewport(stage.width, stage.height);
+    const auto focus = stage.services.preferences().high_contrast ? pe::ui::th().title : pe::ui::th().accent_pale;
+    const auto ring_pixels = [&](float x, float y) {
+        int matching = 0;
+        const int x0 = static_cast<int>(viewport.offset_x + (x - 20.0f) * viewport.scale);
+        const int x1 = static_cast<int>(viewport.offset_x + (x + 20.0f) * viewport.scale);
+        const int y0 = stage.height - 1 - static_cast<int>(viewport.offset_y + (y + 20.0f) * viewport.scale);
+        const int y1 = stage.height - 1 - static_cast<int>(viewport.offset_y + (y - 20.0f) * viewport.scale);
+        for (int py = y0; py <= y1; ++py)
+        {
+            for (int px = x0; px <= x1; ++px)
+            {
+                const float local_x = (px + 0.5f - viewport.offset_x) / viewport.scale - x;
+                const float local_y = (stage.height - py - 0.5f - viewport.offset_y) / viewport.scale - y;
+                const float radius_sq = local_x * local_x + local_y * local_y;
+                if (radius_sq < 17.0f * 17.0f || radius_sq > 21.0f * 21.0f)
+                    continue;
+                const auto at = (static_cast<std::size_t>(py) * stage.width + px) * 4;
+                const float delta = std::abs(stage.pixels[at] - 255.0f * focus.r) +
+                                    std::abs(stage.pixels[at + 1] - 255.0f * focus.g) +
+                                    std::abs(stage.pixels[at + 2] - 255.0f * focus.b);
+                if (delta < 30.0f)
+                    ++matching;
+            }
+        }
+        return matching;
+    };
+    const int circle_before = ring_pixels(1502.0f, 553.0f);
+    const int square_before = ring_pixels(1448.0f, 553.0f);
+    stage.press({Key::right});
+    stage.wait(0.8f);
+    stage.shoot("mapping-reassigned");
+    const auto moved = stage.services.preferences().mapping;
+    const int circle_after = ring_pixels(1502.0f, 553.0f);
+    const int square_after = ring_pixels(1448.0f, 553.0f);
+    stage.press({Key::square});
+    stage.wait(0.6f);
+    stage.shoot("mapping-restored");
+    if (moved[0] != 2 || moved[3] != 1 || circle_before < circle_after + 20 || square_after < square_before + 20 ||
+        stage.services.preferences().mapping != pe::ui::kDefaultMapping)
+    {
+        std::fprintf(stderr, "error: controller assignment and ring did not follow remap (Circle %d to %d, Square %d to %d)\n",
+                     circle_before, circle_after, square_before, square_after);
+        stage.ok = false;
+        return;
+    }
+
+    stage.restart();
+    for (int tries = 0; tries < 400 && stage.launcher->library_shown() == 0; ++tries)
+    {
+        stage.frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    stage.wait(1.0f);
+    stage.press({Key::triangle, Key::down, Key::down, Key::down, Key::down, Key::cross,
+                 Key::down, Key::right, Key::cross, Key::right});
+    stage.wait(0.8f);
+    stage.shoot("mapping-game");
+    const auto game = stage.services.game_settings(stage.services.saved_title);
+    if (!game.own_mapping || game.mapping[0] != 2 || game.mapping[3] != 1 ||
+        ring_pixels(1448.0f, 553.0f) < square_before + 20 ||
+        stage.services.preferences().mapping != pe::ui::kDefaultMapping)
+    {
+        std::fprintf(stderr, "error: per-game controller focus or profile isolation failed\n");
+        stage.ok = false;
+        return;
+    }
+    std::printf("PASS: global and per-game mapping highlight the physical assignment (Circle %d to %d, Square %d to %d)\n",
+                circle_before, circle_after, square_before, square_after);
+}
+
 void check_continue(Stage& stage) {
     auto& services = stage.services;
     services.has_server = false;
@@ -2410,6 +2533,7 @@ int main(int argc, char **argv)
     // walks and checks follow Canopy's layout, whichever theme a new install starts with.
     {
         const char *theme = std::getenv("PE_CHECK_COLLECTIONS") || std::getenv("PE_CHECK_CONTINUE") ||
+                            std::getenv("PE_CHECK_RECOVERY") ||
                             std::getenv("PE_CHECK_VITA") ? "nightly" : std::getenv("PE_THEME");
         pe::ui::Preferences preferences = services.preferences();
         preferences.theme = theme != nullptr && theme[0] != 0 ? theme : "canopy";
@@ -2516,8 +2640,16 @@ int main(int argc, char **argv)
         check_vita_catalog(stage);
         return stage.ok ? 0 : 1;
     }
+    if (std::getenv("PE_CHECK_MAPPING")) {
+        check_controller_mapping(stage);
+        return stage.ok ? 0 : 1;
+    }
     if (std::getenv("PE_CHECK_CONTINUE")) {
         check_continue(stage);
+        return stage.ok ? 0 : 1;
+    }
+    if (std::getenv("PE_CHECK_RECOVERY")) {
+        check_graphics_recovery(stage);
         return stage.ok ? 0 : 1;
     }
     const char *which_tour = std::getenv("PE_TOUR");

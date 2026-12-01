@@ -15,9 +15,13 @@
 #include "Cafe/OS/libs/vpad/vpad.h"
 #include "config/ActiveSettings.h"
 #include "../../headless/update_check/self_update_sha256.h"
+#ifdef NIGHTSHADE_CEMU_GUEST_VIDEO
+#include "cemu-guest-video.h"
+#endif
 
 #include <bit>
 #include <cstdio>
+#include <functional>
 #include <sys/mman.h>
 
 uint8* memory_base;
@@ -35,6 +39,8 @@ constexpr uint32 kSysBlock = 0x0e000000;
 constexpr uint32 kSystemInfo = 0x0c000100;
 constexpr std::array<uint32, 3> kBackground{0x236cd2ff, 0xf49932ff, 0x236cd2ff};
 constexpr std::array<uint32, 3> kGlyphPixels{1488, 1116, 1488};
+constexpr std::array<uint32, 2> kWidth{1280, 896};
+constexpr std::array<uint32, 2> kHeight{720, 480};
 
 unsigned frame{};
 unsigned polls{};
@@ -130,22 +136,24 @@ void RegisterServices() {
     }
 }
 
-bool VerifyScreenFlips() {
-    constexpr std::array<uint32, 2> kPixels{1280 * 720, 896 * 480};
-    for (unsigned display = 0; display < kPixels.size(); ++display) {
+using FrameSink = std::function<void(unsigned, std::span<const std::byte>, uint32, uint32)>;
+
+bool VerifyScreenFlips(const FrameSink& submit) {
+    for (unsigned display = 0; display < kWidth.size(); ++display) {
         const auto& screen = LatteGPUState.osScreen.screen[display];
         const auto count = screen.flipRequestCount.load();
         if (count == flips[display]) continue;
         const uint32 bytes = coreinit::OSScreenGetBufferSizeEx(display) / 2;
+        const uint32 pixel_count = kWidth[display] * kHeight[display];
         if (frame >= kBackground.size() || count != flips[display] + 1 || count != frame + 1 ||
-            !screen.isEnabled || bytes != kPixels[display] * sizeof(uint32) ||
+            !screen.isEnabled || bytes != pixel_count * sizeof(uint32) ||
             screen.physPtr < kHeapStart || screen.physPtr > kHeapEnd - bytes * 2)
             return false;
         flips[display] = count;
         const auto* pixels = reinterpret_cast<const uint32be*>(
             memory_base + screen.physPtr + ((count - 1) & 1) * bytes);
         unsigned glyphs = 0;
-        for (unsigned index = 0; index < kPixels[display]; ++index) {
+        for (unsigned index = 0; index < pixel_count; ++index) {
             const uint32 pixel = pixels[index];
             if (pixel == 0xffffffff) ++glyphs;
             else if (pixel != kBackground[frame]) return false;
@@ -153,11 +161,23 @@ bool VerifyScreenFlips() {
         if (glyphs != kGlyphPixels[frame]) return false;
         std::printf("Frame %u %s %08x, %u glyph pixels\n", frame, display ? "DRC" : "TV",
                     kBackground[frame], glyphs);
+        if (submit) {
+            try {
+                static_assert(sizeof(uint32be) == 4);
+                const auto rgba = std::as_bytes(std::span{pixels, pixel_count});
+                submit(display, rgba, kWidth[display], kHeight[display]);
+            } catch (const std::exception& error) {
+                std::fprintf(stderr, "Guest video: %s\n", error.what());
+                return false;
+            }
+            std::printf("Vulkan readback matched frame %u %s, %u RGBA pixels\n",
+                        frame, display ? "DRC" : "TV", pixel_count);
+        }
     }
     return true;
 }
 
-bool RunPrismCrossing(std::span<uint8> image) {
+bool RunPrismCrossing(std::span<uint8> image, const FrameSink& submit) {
     RPLLoader_InitState();
     RegisterServices();
     RPLLoader_AddDependency("prism-crossing.rpx", true);
@@ -192,7 +212,7 @@ bool RunPrismCrossing(std::span<uint8> image) {
         }
         PPCInterpreterSlim_executeInstruction(&cpu);
         ++instructions;
-        if (!VerifyScreenFlips()) { frames_valid = false; break; }
+        if (!VerifyScreenFlips(submit)) { frames_valid = false; break; }
     }
     PPCInterpreter_setCurrentInstance(nullptr);
     RPLLoader_UnloadAll();
@@ -252,7 +272,19 @@ int main(int argc, char** argv) {
     auto* mapping = mmap(nullptr, kGuestBytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (mapping == MAP_FAILED) return 4;
     memory_base = static_cast<uint8*>(mapping);
-    const bool passed = RunPrismCrossing(image);
+    bool passed = false;
+    try {
+#ifdef NIGHTSHADE_CEMU_GUEST_VIDEO
+        Nightshade::WiiU::GuestVideo video;
+        passed = RunPrismCrossing(image, [&](unsigned display, auto rgba, uint32 width, uint32 height) {
+            video.Submit(display, rgba, width, height);
+        });
+#else
+        passed = RunPrismCrossing(image, {});
+#endif
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "Cemu homebrew check: %s\n", error.what());
+    }
     if (munmap(mapping, kGuestBytes) || !passed) return 1;
     std::puts("PASS: standalone Cemu loaded, linked, stepped, drew, and unloaded the original Prism Crossing RPX");
 }

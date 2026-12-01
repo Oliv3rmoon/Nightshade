@@ -369,6 +369,14 @@ ui::Home FakeServices::home()
                 home.recents.push_back({game.file, game.name, Nightshade::CoverArt::Display(cover_test_root + "/manual", game.file, game.cover)});
         }
     }
+    if (home.launch_failed) {
+        if (!graphics_retry.graphics_failure) {
+            if (home.last_exists && home.last_title_id != 0) home.safe_launch_file = home.last_file;
+        } else if (graphics_retry.mode != Eden::GraphicsRecovery::Mode::none && game_exists(graphics_retry.file)) {
+            home.safe_launch_file = graphics_retry.file;
+            home.graphics_retry = graphics_retry.mode;
+        }
+    }
     home.system_status = fill(tr("{0} games installed"), {std::to_string(games_.size())}) + "  /  " +
                          (setup_ready ? tr("Firmware ready") : tr("Setup required"));
     return home;

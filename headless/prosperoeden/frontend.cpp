@@ -177,7 +177,7 @@ int SaveCapture(const std::string& path, int width, int height) {
 
 std::string RunApp(const std::string& launch_error, bool first_start, Eden::Multiplayer::RoomClient& rooms,
                    bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report, bool* resume_frame,
-                   std::string* selected_cover) {
+                   std::string* selected_cover, const Eden::GraphicsRecovery::Offer& graphics_retry) {
     const auto opened = Clock::now();
     // What Settings > Video asks for, and what opened.
     int output = std::clamp(Eden::LoadPreferences().output, 0, static_cast<int>(std::size(Eden::kOutputKeys)) - 1);
@@ -225,7 +225,7 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
         pe::ui::Fonts fonts{&font, font_texture};
 
         Eden::Report("setup", "Checking supplied keys and firmware");
-        EdenServices services(launch_error, rooms);
+        EdenServices services(launch_error, rooms, graphics_retry);
         pe::ui::Textures textures(batch, services);
         // The look the player chose names the artwork (pe/ui/theme.hpp).
         pe::ui::use_theme(services.preferences().theme);
@@ -483,11 +483,12 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
 
 std::string SelectProsperoEdenGame(Eden::Multiplayer::RoomClient& rooms, const std::string& launch_error,
                                  bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report, bool* resume_frame,
-                                 std::string* selected_cover) {
+                                 std::string* selected_cover, const Eden::GraphicsRecovery::Offer& graphics_retry) {
     if (system_settings) *system_settings = false;
     if (resume_frame) *resume_frame = false;
     if (selected_cover) selected_cover->clear();
     // The first time is the app opening; afterwards the launcher returns from a game.
     static bool first_start = true;
-    return RunApp(launch_error, std::exchange(first_start, false), rooms, system_settings, report, resume_frame, selected_cover);
+    return RunApp(launch_error, std::exchange(first_start, false), rooms, system_settings, report, resume_frame,
+                  selected_cover, graphics_retry);
 }

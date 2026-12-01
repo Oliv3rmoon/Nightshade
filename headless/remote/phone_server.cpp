@@ -31,6 +31,7 @@
 #include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 namespace Nightshade::PhoneTransfer {
 namespace {
@@ -171,9 +172,10 @@ bool HeaderIs(const httplib::Request& request, const char* name, std::string_vie
     return request.get_header_value_count(name) == 1 && request.get_header_value(name) == value;
 }
 
-std::string Session(const Systems::Descriptor& system, const std::vector<Download>& downloads) {
+std::string Session(const Systems::Descriptor& system, const std::vector<Download>& downloads,
+                    bool accept_uploads, const std::string& game) {
     auto labels = Json::array();
-    auto remaining = system.extensions;
+    auto remaining = accept_uploads ? system.extensions : std::string_view{};
     while (!remaining.empty()) {
         remaining.remove_prefix(1);
         const auto end = remaining.find('|');
@@ -185,23 +187,29 @@ std::string Session(const Systems::Descriptor& system, const std::vector<Downloa
     for (std::size_t i = 0; i < downloads.size(); ++i)
         files.push_back({{"id", i}, {"label", downloads[i].label}, {"name", downloads[i].filename}});
     return Json{{"system", system.name}, {"extensions", std::move(labels)}, {"max_bytes", kMaxGame},
-                {"chunk_bytes", kChunkBytes}, {"downloads", std::move(files)}}.dump();
+                {"chunk_bytes", kChunkBytes}, {"downloads", std::move(files)},
+                {"accept_uploads", accept_uploads}, {"game", game}}.dump();
 }
 } // namespace
 
 struct Server::Impl {
-    explicit Impl(const ServerConfig& config)
-        : directory(config.game_directory), system(Systems::Describe(config.system)) {
+    explicit Impl(ServerConfig config)
+        : directory(config.game_directory), system(Systems::Describe(config.system)), accept_uploads(!config.save_backup) {
         if (system.system != config.system || !LocalAddress(config.address))
             throw std::runtime_error("Choose a local IPv4 address and a supported game system.");
-        int error = 0;
-        const int root = Systems::OpenDirectoryNoLinks(config.game_directory, error,
-                                                        Systems::DirectoryRootAliases::darwin_temporary);
-        if (root < 0) throw std::runtime_error("The selected game directory is unavailable.");
-        ::close(root);
+        if (accept_uploads) {
+            int error = 0;
+            const int root = Systems::OpenDirectoryNoLinks(config.game_directory, error,
+                                                            Systems::DirectoryRootAliases::darwin_temporary);
+            if (root < 0) throw std::runtime_error("The selected game directory is unavailable.");
+            ::close(root);
+        }
         const bool tls = !config.certificate.empty() && !config.private_key.empty();
         if (config.certificate.empty() != config.private_key.empty() || (!tls && config.address != "127.0.0.1"))
             throw std::runtime_error("Local network transfers require a certificate and private key.");
+        if (!accept_uploads && (!tls || config.save_backup->bytes.empty() ||
+            config.save_backup->bytes.size() > kMaxSaveBackup))
+            throw std::runtime_error("Save backups require HTTPS and a verified backup within the size limit.");
         const auto host = config.hostname.empty() ? config.address : config.hostname;
         if (host.find(':') != host.npos || host.find('/') != host.npos ||
             Network::HttpsOrigin("https://" + host).empty())
@@ -226,7 +234,13 @@ struct Server::Impl {
         index = LoadPage(config.page_directory, "index.html");
         script = LoadPage(config.page_directory, "transfer.js");
         style = LoadPage(config.page_directory, "transfer.css");
-        if (tls) downloads = CaptureDownloads(config);
+        if (config.save_backup) {
+            game = std::move(config.save_backup->game);
+            downloads.push_back({"Save backup", "nightshade-save.nsbackup", "application/octet-stream",
+                                 std::move(config.save_backup->bytes)});
+        } else if (tls) {
+            downloads = CaptureDownloads(config);
+        }
         ConfigureRoutes();
         int port = config.port;
         if (port == 0) port = network->bind_to_any_port(config.address);
@@ -280,7 +294,7 @@ struct Server::Impl {
             response.set_content(style, "text/css; charset=utf-8");
         });
         network->Get(kSessionPath, [this](const httplib::Request&, httplib::Response& response) {
-            response.set_content(Session(system, downloads), "application/json");
+            response.set_content(Session(system, downloads, accept_uploads, game), "application/json");
         });
         network->Get("/v1/download/([0-9])", [this](const httplib::Request& request, httplib::Response& response) {
             const auto index = static_cast<std::size_t>(*request.matches[1].first - '0');
@@ -290,8 +304,15 @@ struct Server::Impl {
             }
             const auto& file = downloads[index];
             response.set_header("Content-Disposition", "attachment; filename=\"" + file.filename + "\"");
-            response.set_content(file.body, file.content_type);
+            response.set_content_provider(file.body.size(), file.content_type,
+                [this, index](std::size_t offset, std::size_t length, httplib::DataSink& sink) {
+                    const auto& body = downloads[index].body;
+                    if (offset > body.size() || length > body.size() - offset) return false;
+                    const auto chunk = std::min<std::size_t>(length, 64u << 10);
+                    return !stopped.load() && sink.write(body.data() + offset, chunk);
+                });
         });
+        if (!accept_uploads) return;
         const std::string prefix = std::string(kRoute) + "([a-f0-9]{32})";
         network->Get(prefix, [this](const httplib::Request& request, httplib::Response& response) {
             Reply(response, directory.Status(request.matches[1]));
@@ -352,13 +373,14 @@ struct Server::Impl {
     std::atomic<bool> stop_sent = false;
     Store directory;
     Systems::Descriptor system;
+    const bool accept_uploads;
     std::unique_ptr<Http> network;
     std::string authority, origin, authorization;
-    std::string index, script, style;
+    std::string index, script, style, game;
     std::vector<Download> downloads;
 };
 
-Server::Server(const ServerConfig& config) : impl_(std::make_unique<Impl>(config)) {}
+Server::Server(ServerConfig config) : impl_(std::make_unique<Impl>(std::move(config))) {}
 Server::~Server() {
     Stop();
     // A bound socket still needs the library's request-loop teardown when an

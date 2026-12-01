@@ -178,11 +178,25 @@ void Launcher::open_system_game(int index) {
     cue(Cue::modal_open);
 }
 void Launcher::press_system_game(Key key) {
+    if (press_phone_transfer(key)) return;
     if (system_game_ < 0 || system_game_ >= static_cast<int>(games_.size())) { close_modal(); return; }
     const Game game = games_[static_cast<std::size_t>(system_game_)];
     const int actions = game.system == Nightshade::Systems::System::switch1 ? 4 : 5;
     switch (key) {
     case Key::circle: close_modal(); return;
+    case Key::triangle:
+        if (services_.phone_save_transfer_available(game.system)) {
+            phone_transfer_ = services_.start_phone_save_transfer(game.file);
+            if (phone_transfer_.url.empty()) {
+                say(phone_transfer_.error.empty() ? tr("Connection failed") : phone_transfer_.error, true);
+                cue(Cue::error);
+            } else {
+                phone_transfer_system_ = game.system;
+                phone_transfer_qr_ = make_qr_code(phone_transfer_.url);
+                cue(Cue::open);
+            }
+        }
+        return;
     case Key::up: case Key::down:
         system_game_action_ = (system_game_action_ + (key == Key::down ? 1 : actions-1)) % actions;
         cue(Cue::focus); return;
@@ -206,6 +220,7 @@ void Launcher::press_system_game(Key key) {
     }
 }
 void Launcher::draw_system_game(Canvas& c, float opened) {
+    if (draw_phone_transfer(c, opened)) return;
     if (system_game_ < 0 || system_game_ >= static_cast<int>(games_.size())) return;
     const Game& game = games_[static_cast<std::size_t>(system_game_)];
     const Theme& t = th();
@@ -232,8 +247,10 @@ void Launcher::draw_system_game(Canvas& c, float opened) {
             is_favorite(game.file) ? tr("Remove from favorites") : tr("Add to favorites");
         text_fit(c, label, row.x + 28.0f, baseline(row.y, row.h, 30.0f), 30.0f, t.title, row.w - 56.0f);
     }
-    static constexpr Hint hints[] = {{Pad::cross, TR("Select")}, {Pad::circle, TR("Back")}};
-    draw_menu_hints(c, hints, 2, 350.0f, 848.0f, t.copy, 1200.0f);
+    static constexpr Hint hints[] = {{Pad::cross, TR("Select")}, {Pad::circle, TR("Back")},
+                                    {Pad::triangle, TR("Export a copy")}};
+    draw_menu_hints(c, hints, services_.phone_save_transfer_available(game.system) ? 3 : 2,
+                    350.0f, 848.0f, t.copy, 1200.0f);
     c.list.pop_opacity();
 }
 } // namespace pe::ui

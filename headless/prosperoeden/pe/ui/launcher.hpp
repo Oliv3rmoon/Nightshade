@@ -317,6 +317,8 @@ class Launcher
     void refresh_game_folders();
     void press_game_folders(Key key);
     void draw_game_folders(Canvas& c, float opened);
+    bool press_phone_transfer(Key key);
+    bool draw_phone_transfer(Canvas& c, float opened);
     void poll_game_folders();
     // A game's settings as a page of three parts: its kinds of setting at the left, the one chosen
     // in the middle (`middle` draws it), what it means at the right.
@@ -894,8 +896,9 @@ class Launcher
     Nightshade::Systems::System folder_system_ = Nightshade::Systems::System::switch1;
     ListView folder_rows_;
     std::string folder_directory_, folder_notice_;
-    PhoneTransferSession folder_phone_;
-    QrCode folder_phone_qr_;
+    PhoneTransferSession phone_transfer_;
+    QrCode phone_transfer_qr_;
+    Nightshade::Systems::System phone_transfer_system_ = Nightshade::Systems::System::switch1;
     std::vector<std::string> folder_entries_;
     std::vector<Nightshade::Systems::Root> managed_folders_;
     Nightshade::Systems::DiscoveryResult folder_results_;

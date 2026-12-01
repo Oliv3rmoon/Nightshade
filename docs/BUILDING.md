@@ -622,10 +622,14 @@ interpreter. The check supplies single-threaded input and exit events and
 reads both guest framebuffers after each flip. The Linux test expects the
 idle, A press, and release colors and the text drawn by Cemu's OSScreen.
 It then checks exit status and unloads the RPX. The SDK link retains the same
-loader, interpreter and screen routines. This diagnostic only accepts the
-audited original RPX, SHA-256 `24839d6a8eb02062704fb167bf786c78a524655628f3af3a5ff52988311e1220`.
-The standalone launcher, VideoOut presentation of these frames, and physical
-PS5 playback are separate work.
+loader, interpreter and screen routines. This diagnostic accepts the audited
+original RPX, SHA-256 `24839d6a8eb02062704fb167bf786c78a524655628f3af3a5ff52988311e1220`.
+
+With the four Vulkan inputs, the same check uploads every actual TV and GamePad
+flip to Vulkan and compares every GPU readback byte with guest memory. The
+native link includes TV presentation through the Belladonna VideoOut swapchain.
+The GamePad buffer is also uploaded and checked. Physical PS5 playback and a
+launch path from the Nightshade Library remain pending.
 
 Use the Cemu, Boost, Vulkan-Headers and pugixml source archives listed above.
 `PS5_ZLIB_PREFIX` contains the native `include/zlib.h` and `lib/libz.a`. The
@@ -634,8 +638,12 @@ Linux test links the host zlib development library.
 ```sh
 bash tools/wiiu-diagnostic/check-cemu-homebrew-sdk.sh "$CEMU_SOURCE_ARCHIVES" \
   "$PACBREW_PREFIX" "$PS5_ZLIB_PREFIX" "$PS5_PAYLOAD_SDK" "$PS5_APPLICATION_PIE" \
-  build/wiiu-diagnostic/prism-crossing.rpx build/wiiu-cemu-homebrew
+  build/wiiu-diagnostic/prism-crossing.rpx build/wiiu-cemu-homebrew \
+  "$RADV_TOOLS" "$RADV_SDK" "$ISOLATED_RADV" "$PS5_GL_SDK"
 ```
+
+Omit the four Vulkan inputs to run the standalone CPU and guest framebuffer
+check. The combined Linux test uses the Mesa lavapipe ICD, `libvulkan_lvp.so`.
 
 ### GameCube and Wii homebrew host assessment
 

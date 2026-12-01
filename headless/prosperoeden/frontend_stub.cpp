@@ -6,7 +6,7 @@
 
 std::string SelectProsperoEdenGame(Eden::Multiplayer::RoomClient&, const std::string&, bool* system_settings,
                                  std::optional<Nightshade::Compatibility::Draft>, bool* resume_frame,
-                                 std::string* selected_cover) {
+                                 std::string* selected_cover, const Eden::GraphicsRecovery::Offer&) {
     if (resume_frame) *resume_frame = false;
     if (system_settings) *system_settings = false;
     if (selected_cover) selected_cover->clear();

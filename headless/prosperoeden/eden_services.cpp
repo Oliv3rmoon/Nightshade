@@ -656,7 +656,10 @@ bool EdenServices::can_launch_game() {
     return phase == Eden::Multiplayer::Phase::Idle || phase == Eden::Multiplayer::Phase::Connected;
 }
 // The session that starts next takes it (headless/main.cpp, Eden::SafeLaunch::Begin).
-void EdenServices::arm_safe_launch(std::uint64_t title_id) { Eden::SafeLaunch::Arm(title_id); }
+void EdenServices::arm_safe_launch(std::uint64_t title_id, const std::string& file) {
+    const auto mode = graphics_retry_.For(file, title_id);
+    Eden::SafeLaunch::Arm(title_id, mode, mode == Eden::GraphicsRecovery::Mode::none ? std::string{} : game_path(file));
+}
 std::optional<std::string> EdenServices::room_text(int field, const std::string& initial,
                                                 const std::atomic<bool>& stop) {
     if (field < 0 || field > 3) return std::nullopt;
@@ -749,8 +752,9 @@ std::optional<std::string> EdenServices::ask_collection_name(const std::atomic<b
     return Common::UTF16ToUTF8(answer.text);
 }
 
-EdenServices::EdenServices(std::string launch_error, Eden::Multiplayer::RoomClient& rooms)
-    : rooms_(rooms), launch_error_(std::move(launch_error)) {
+EdenServices::EdenServices(std::string launch_error, Eden::Multiplayer::RoomClient& rooms,
+                           Eden::GraphicsRecovery::Offer graphics_retry)
+    : rooms_(rooms), launch_error_(std::move(launch_error)), graphics_retry_(std::move(graphics_retry)) {
     (void)mkdir(Eden::ConfigDir().c_str(), 0777);
     // The folder the wallpapers are put in (docs/WALLPAPERS.md), so it exists to be filled.
     (void)mkdir(Eden::WallpapersDir().c_str(), 0777);
@@ -914,6 +918,15 @@ pe::ui::Home EdenServices::home() {
         }
     }
 
+    if (home.launch_failed && home.setup_ready && setup_.empty()) {
+        if (!graphics_retry_.graphics_failure) {
+            if (home.last_exists && home.last_title_id != 0) home.safe_launch_file = home.last_file;
+        } else if (graphics_retry_.mode != Eden::GraphicsRecovery::Mode::none && exists(graphics_retry_.file)) {
+            const auto game_path = Eden::GamesPath("roms/" + graphics_retry_.file);
+            home.graphics_retry = graphics_retry_.For(graphics_retry_.file, eden_game_title_id(game_path.c_str()));
+            if (home.graphics_retry != Eden::GraphicsRecovery::Mode::none) home.safe_launch_file = graphics_retry_.file;
+        }
+    }
     auto history = Eden::LoadRecentGames();
     if (history.empty() && home.last_exists) {
         if (!Eden::SaveRecentGame(home.last_file))
@@ -1783,7 +1796,6 @@ pe::ui::PhoneTransferSession EdenServices::start_phone_transfer(Nightshade::Syst
         return {{}, {}, tr("Not set up")};
     if (phone_receiver_ || !phone_transfer_finished_.load())
         return {{}, {}, tr("Try again")};
-    if (phone_transfer_thread_.joinable()) phone_transfer_thread_.join();
     auto folder = selected_folder;
     if (system == Nightshade::Systems::System::switch1) {
         folder = Eden::GamesPath("roms");
@@ -1795,14 +1807,51 @@ pe::ui::PhoneTransferSession EdenServices::start_phone_transfer(Nightshade::Syst
         if (match == roots.roots.end()) return {{}, {}, tr("This folder cannot be opened.")};
         folder = match->path;
     }
+    Nightshade::PhoneTransfer::ServerConfig config;
+    config.system = system;
+    config.game_directory = folder;
+    return OpenPhoneTransfer(std::move(config), folder);
+}
+
+bool EdenServices::phone_save_transfer_available(Nightshade::Systems::System system) {
+    using namespace Nightshade::Systems;
+    return phone_transfer_configured_ && Describe(system).engine == Engine::libretro && NativeCoreIncluded(system);
+}
+
+pe::ui::PhoneTransferSession EdenServices::start_phone_save_transfer(const std::string& key) {
+    using namespace Nightshade::Systems;
+    const auto identity = ParseKey(key);
+    if (!identity || !phone_save_transfer_available(identity->system) || !Eden::FilesystemAccess())
+        return {{}, {}, tr("Not set up")};
+    if (phone_receiver_ || !phone_transfer_finished_.load())
+        return {{}, {}, tr("Try again")};
+    try {
+        const auto game = Resolve(key, LibraryRootsSnapshot().roots);
+        const auto profile = Eden::Profiles::SettingsValue(Eden::Settings::LoadWhole(Eden::SettingsFile()),
+                                                           "/profiles/current");
+        if (!game || profile.empty())
+            return {{}, {}, tr("This game has no save to export yet.")};
+        auto bytes = ReadNativeSaveBackup(*game, profile, Nightshade::PhoneTransfer::kMaxSaveBackup);
+        if (bytes.empty()) return {{}, {}, tr("This game has no save to export yet.")};
+        Nightshade::PhoneTransfer::ServerConfig config;
+        config.system = game->system;
+        config.save_backup = Nightshade::PhoneTransfer::SaveBackup{game->name, std::move(bytes)};
+        return OpenPhoneTransfer(std::move(config), game->name);
+    } catch (const std::exception&) {
+        return {{}, {}, tr("Connection failed")};
+    }
+}
+
+pe::ui::PhoneTransferSession EdenServices::OpenPhoneTransfer(Nightshade::PhoneTransfer::ServerConfig config,
+                                                             const std::string& label) {
+    if (phone_receiver_ || !phone_transfer_finished_.load())
+        return {{}, {}, tr("Try again")};
+    if (phone_transfer_thread_.joinable()) phone_transfer_thread_.join();
     std::vector<std::uint8_t> config_bytes;
     if (!Nightshade::CoverArt::Read(Eden::ConfigFile("phone-transfer.json"), 2048, config_bytes))
         return {{}, {}, tr("Not set up")};
     try {
         const auto json = nlohmann::json::parse(config_bytes);
-        Nightshade::PhoneTransfer::ServerConfig config;
-        config.system = system;
-        config.game_directory = folder;
         config.page_directory = Eden::AppFile("ui/phone");
         config.address = json.at("address").get<std::string>();
         config.hostname = json.value("hostname", std::string{});
@@ -1813,14 +1862,16 @@ pe::ui::PhoneTransferSession EdenServices::start_phone_transfer(Nightshade::Syst
         }
         config.certificate = Eden::ConfigFile("phone-transfer.crt");
         config.private_key = Eden::ConfigFile("phone-transfer.key");
-        config.milestones_file = Eden::LogFile("result.tsv");
-        const auto profile = CurrentProfile(user_);
-        const auto frames = Eden::ConfigFile("recent-frames");
-        for (const auto& game : Eden::LoadRecentGames()) {
-            auto frame = Nightshade::RecentFrames::Current(frames, profile, game);
-            if (!frame.empty()) config.recent_frames.push_back(std::move(frame));
+        if (!config.save_backup) {
+            config.milestones_file = Eden::LogFile("result.tsv");
+            const auto profile = CurrentProfile(user_);
+            const auto frames = Eden::ConfigFile("recent-frames");
+            for (const auto& game : Eden::LoadRecentGames()) {
+                auto frame = Nightshade::RecentFrames::Current(frames, profile, game);
+                if (!frame.empty()) config.recent_frames.push_back(std::move(frame));
+            }
         }
-        auto receiver = std::make_shared<Nightshade::PhoneTransfer::Server>(config);
+        auto receiver = std::make_shared<Nightshade::PhoneTransfer::Server>(std::move(config));
         const auto url = receiver->Url();
         phone_transfer_finished_ = false;
         phone_transfer_thread_ = std::thread([receiver, this] {
@@ -1828,7 +1879,7 @@ pe::ui::PhoneTransferSession EdenServices::start_phone_transfer(Nightshade::Syst
             phone_transfer_finished_ = true;
         });
         phone_receiver_ = std::move(receiver);
-        return {url, folder, {}};
+        return {url, label, {}};
     } catch (const std::exception&) {
         phone_transfer_finished_ = true;
         return {{}, {}, tr("Connection failed")};

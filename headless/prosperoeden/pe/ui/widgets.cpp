@@ -903,169 +903,9 @@ void icon(Canvas &c, Icon which, float cx, float cy, float size, Color ink)
 
 float pad_width(Pad button, float size)
 {
-    switch (button)
-    {
-    case Pad::none:
-        return 0.0f;
-    case Pad::l1:
-    case Pad::r1:
-    case Pad::l2:
-    case Pad::r2:
-        return size * 1.45f;
-    case Pad::options:
-    case Pad::create:
-        return size * 1.15f;
-    case Pad::touchpad:
-        return size * 1.75f;
-    default:
-        return size;
-    }
+    return gfx::PadWidth(button, size);
 }
 
-namespace
-{
-
-// light: the colour of the light bar beside the touchpad.
-void pad_shape(Canvas &c, Pad button, float x, float cy, float size, Color ring, Color ink, Color dim, Color light)
-{
-    const float width = pad_width(button, size);
-    const float cx = x + width * 0.5f;
-    const float half = size * 0.5f;
-    const float stroke = size * 0.085f;
-    switch (button)
-    {
-    case Pad::none:
-        return;
-    case Pad::cross:
-    {
-        const float d = size * 0.17f;
-        c.list.ring(cx, cy, half - 0.5f, 1.6f, ring);
-        c.list.line(cx - d, cy - d, cx + d, cy + d, stroke, ink);
-        c.list.line(cx - d, cy + d, cx + d, cy - d, stroke, ink);
-        return;
-    }
-    case Pad::circle:
-        c.list.ring(cx, cy, half - 0.5f, 1.6f, ring);
-        c.list.ring(cx, cy, size * 0.21f, stroke, ink);
-        return;
-    case Pad::square:
-    {
-        const float side = size * 0.36f;
-        c.list.ring(cx, cy, half - 0.5f, 1.6f, ring);
-        c.list.bordered_rect({cx - side * 0.5f, cy - side * 0.5f, side, side}, 1.5f,
-                             ink.with_alpha(0.0f), stroke, ink);
-        return;
-    }
-    case Pad::triangle:
-    {
-        const float w = size * 0.46f;
-        const float h = size * 0.40f;
-        c.list.ring(cx, cy, half - 0.5f, 1.6f, ring);
-        c.list.triangle({cx - w * 0.5f, cy - h * 0.60f, w, h}, ink, stroke);
-        return;
-    }
-    case Pad::dpad:
-    case Pad::updown:
-    case Pad::leftright:
-    {
-        const float arm = size * 0.36f;
-        const float thick = size * 0.26f;
-        const Color vertical = button == Pad::leftright ? dim : ink;
-        const Color horizontal = button == Pad::updown ? dim : ink;
-        c.list.rounded_rect({cx - arm, cy - thick * 0.5f, arm * 2.0f, thick}, thick * 0.28f,
-                            horizontal);
-        c.list.rounded_rect({cx - thick * 0.5f, cy - arm, thick, arm * 2.0f}, thick * 0.28f,
-                            vertical);
-        if (button != Pad::dpad)
-        {
-            // Redraw the bright arm over the crossing so it reads as one piece.
-            if (button == Pad::updown)
-                c.list.rounded_rect({cx - thick * 0.5f, cy - arm, thick, arm * 2.0f},
-                                    thick * 0.28f, ink);
-            else
-                c.list.rounded_rect({cx - arm, cy - thick * 0.5f, arm * 2.0f, thick},
-                                    thick * 0.28f, ink);
-        }
-        return;
-    }
-    case Pad::l1:
-    case Pad::r1:
-    case Pad::l2:
-    case Pad::r2:
-    {
-        // A shoulder button as a key cap: the bumpers low and wide, the triggers taller and rounder.
-        const bool trigger = button == Pad::l2 || button == Pad::r2;
-        const float height = size * (trigger ? 0.94f : 0.78f);
-        const Rect cap{x, cy - height * 0.5f, width, height};
-        const float radius = height * (trigger ? 0.44f : 0.32f);
-        c.list.gradient_rect(cap, radius, ink.with_alpha(0.26f), ink.with_alpha(0.07f));
-        c.list.bordered_rect(cap, radius, ink.with_alpha(0.0f), 1.6f, ring);
-        // Light along its upper edge.
-        c.list.line(cap.x + radius, cap.y + 3.0f, cap.x + cap.w - radius, cap.y + 3.0f, 1.0f, ink.with_alpha(0.38f));
-        const char *name = button == Pad::l1 ? "L1" : button == Pad::r1 ? "R1" : button == Pad::l2 ? "L2" : "R2";
-        const float before = c.weight;
-        c.weight = th().weight_title;
-        draw_text(c, name, cx, cy + size * 0.165f, size * 0.46f, size * 0.46f, ink, Align::center, 0.0f);
-        c.weight = before;
-        return;
-    }
-    case Pad::l3:
-    case Pad::r3:
-    {
-        // A stick from above, pressed in: its well, its cap, its name.
-        c.list.ring(cx, cy, half - 0.5f, 1.6f, ring);
-        c.list.circle(cx, cy, size * 0.36f, ink.with_alpha(0.20f));
-        c.list.ring(cx, cy, size * 0.36f, 1.2f, ink.with_alpha(0.55f));
-        const float before = c.weight;
-        c.weight = th().weight_title;
-        draw_text(c, button == Pad::l3 ? "L3" : "R3", cx, cy + size * 0.125f, size * 0.36f, size * 0.36f, ink,
-                  Align::center, 0.0f);
-        c.weight = before;
-        return;
-    }
-    case Pad::options:
-    case Pad::create:
-    {
-        // The two small buttons beside the touchpad: a capsule with its sign.
-        const float height = size * 0.62f;
-        const Rect cap{x, cy - height * 0.5f, width, height};
-        c.list.gradient_rect(cap, height * 0.5f, ink.with_alpha(0.24f), ink.with_alpha(0.07f));
-        c.list.bordered_rect(cap, height * 0.5f, ink.with_alpha(0.0f), 1.6f, ring);
-        if (button == Pad::options)
-        {
-            // Three lines.
-            for (int row = -1; row <= 1; ++row)
-                c.list.line(cx - size * 0.20f, cy + static_cast<float>(row) * size * 0.13f, cx + size * 0.20f,
-                            cy + static_cast<float>(row) * size * 0.13f, stroke * 0.8f, ink);
-        }
-        else
-        {
-            // Three rays from a point.
-            const float foot = cy + size * 0.17f;
-            c.list.line(cx, foot, cx, cy - size * 0.19f, stroke * 0.8f, ink);
-            c.list.line(cx - size * 0.08f, foot, cx - size * 0.24f, cy - size * 0.10f, stroke * 0.8f, ink);
-            c.list.line(cx + size * 0.08f, foot, cx + size * 0.24f, cy - size * 0.10f, stroke * 0.8f, ink);
-        }
-        return;
-    }
-    case Pad::touchpad:
-    {
-        // The touchpad: a wide plate with the light bar at either side of it.
-        const float height = size * 0.86f;
-        const Rect plate{x + size * 0.14f, cy - height * 0.5f, width - size * 0.28f, height};
-        const float radius = height * 0.28f;
-        c.list.gradient_rect(plate, radius, ink.with_alpha(0.26f), ink.with_alpha(0.06f));
-        c.list.bordered_rect(plate, radius, ink.with_alpha(0.0f), 1.6f, ring);
-        c.list.line(plate.x + radius, plate.y + 3.0f, plate.x + plate.w - radius, plate.y + 3.0f, 1.0f,
-                    ink.with_alpha(0.38f));
-        for (const float side : {x + size * 0.05f, x + width - size * 0.05f})
-            c.list.line(side, cy - height * 0.24f, side, cy + height * 0.24f, std::max(2.0f, size * 0.07f), light);
-        return;
-    }
-    }
-}
-
-} // namespace
 
 void draw_pad(Canvas &c, Pad button, float x, float cy, float size, float alpha)
 {
@@ -1073,12 +913,14 @@ void draw_pad(Canvas &c, Pad button, float x, float cy, float size, float alpha)
     const Color ring = th().text.with_alpha((bold ? 0.85f : 0.40f) * alpha);
     const Color ink = th().text.with_alpha((bold ? 1.0f : 0.92f) * alpha);
     const Color dim = th().text.with_alpha((bold ? 0.45f : 0.30f) * alpha);
-    pad_shape(c, button, x, cy, size, ring, ink, dim, th().accent.with_alpha(alpha));
+    gfx::DrawPadShape(c.list, *c.fonts.font, c.fonts.texture, button, x, cy, size, ring, ink, dim,
+                      th().accent.with_alpha(alpha), text_ink(ink), th().weight_title);
 }
 
 void draw_pad_ink(Canvas &c, Pad button, float x, float cy, float size, Color ink)
 {
-    pad_shape(c, button, x, cy, size, ink.with_alpha(0.75f), ink, ink.with_alpha(0.4f), ink);
+    gfx::DrawPadShape(c.list, *c.fonts.font, c.fonts.texture, button, x, cy, size,
+                      ink.with_alpha(0.75f), ink, ink.with_alpha(0.4f), ink, text_ink(ink), th().weight_title);
 }
 
 float draw_hints(Canvas &c, const Hint *hints, int count, float x, float cy, Color color,

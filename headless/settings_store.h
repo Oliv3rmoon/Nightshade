@@ -52,11 +52,13 @@
 #include <cctype>
 #include <cinttypes>
 #include <cstdint>
+#include <mutex>
 #include <cstdio>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -64,14 +66,11 @@
 #include "button_mapping.h"
 #include "storage_paths.h"
 #include "game_files.h"
+#include "graphics_recovery.h"
 #include "systems/catalog.h"
 #include "multiplayer.h"
 
 namespace Eden {
-enum class GraphicsBackend { OpenGL, Vulkan };
-inline const char* BackendName(GraphicsBackend backend) {
-    return backend == GraphicsBackend::OpenGL ? "OpenGL" : "Vulkan";
-}
 // Settings > Video: the internal rendering resolution (a scale of the game's own 720p handheld
 // or 1080p docked output) and the filter that scales the result to the TV output. 3x and 4x draw
 // nine and sixteen times the game's own pixels: they need the graphics memory for it.
@@ -1000,24 +999,49 @@ inline bool SavePerformance(uint64_t title_id, const PerformanceSettings& value,
 // its default (the exact settings), the console's own 4 GiB, a 100% speed limit; mods and cheats
 // off. What it keeps: the renderer, the console mode, the controls, the language, the audio, the
 // overlay, and the settings file's own per-game workarounds (gpu_debug, adaptive_clock,
-// vertex_input_dynamic), which a player sets for a game that needs them.
+// vertex_input_dynamic), which a player sets for a game that needs them. A selected graphics
+// recovery can also change the renderer or lower the resolution for that session.
 namespace SafeLaunch {
-inline std::atomic<uint64_t> armed{0};   // the title the next session is safe for (0: none)
-inline std::atomic<uint64_t> active{0};  // the title of the safe session running (0: none)
-// The launcher: the next start of this title is safe (0 takes it back).
-inline void Arm(uint64_t title_id) { armed.store(title_id); }
+struct Request {
+    uint64_t title = 0;
+    GraphicsRecovery::Mode mode = GraphicsRecovery::Mode::none;
+    std::string path;
+};
+inline std::mutex mutex;
+inline Request armed;
+inline Request active;
+
+// Graphics recovery also pins the resolved game path before the launcher closes.
+inline void Arm(uint64_t title_id, GraphicsRecovery::Mode mode = GraphicsRecovery::Mode::none,
+                std::string path = {}) {
+    std::lock_guard lock(mutex);
+    armed = {title_id, mode, std::move(path)};
+}
 // A session starts: safe when it was armed for this title. The arming is used up either way.
-inline bool Begin(uint64_t title_id) {
-    const uint64_t wanted = armed.exchange(0);
-    const bool safe = title_id != 0 && wanted == title_id;
-    active.store(safe ? title_id : 0);
+inline bool Begin(uint64_t title_id, std::string_view path = {}) {
+    std::lock_guard lock(mutex);
+    auto wanted = std::exchange(armed, {});
+    const bool safe = title_id != 0 && wanted.title == title_id &&
+        (wanted.mode == GraphicsRecovery::Mode::none || (!wanted.path.empty() && wanted.path == path));
+    active = safe ? std::move(wanted) : Request{};
     return safe;
 }
 // The same game starts again on its own (a guest fault retry, main.cpp): still safe.
-inline void Again() { armed.store(active.load()); }
-inline bool On() { return active.load() != 0; }
+inline void Again() {
+    std::lock_guard lock(mutex);
+    armed = active;
+}
+inline bool On() {
+    std::lock_guard lock(mutex);
+    return active.title != 0;
+}
+inline GraphicsRecovery::Mode Recovery() {
+    std::lock_guard lock(mutex);
+    return active.mode;
+}
 inline void Apply(Preferences& video) {
-    video.resolution = kNativeResolution;
+    video.resolution = Recovery() == GraphicsRecovery::Mode::lower_resolution ? GraphicsRecovery::kLowResolution :
+                                                                               kNativeResolution;
     video.upscaling_filter = 0;  // Bilinear
     video.astc_textures = 0;     // compressed (BC3)
     video.refresh = 0;           // 60 Hz
@@ -1034,6 +1058,8 @@ inline void Apply(PerformanceSettings& speed) {
 inline constexpr const char* kReport =
     "Safe mode (this start only): 1x, Bilinear, ASTC as BC3, 1080p, 60 Hz, no frame generation or "
     "post-processing, Performance at its defaults, 4 GiB, 100% speed, mods and cheats off";
+inline constexpr const char* kLowMemoryReport =
+    "Graphics memory recovery (this start only): 0.5x and conservative Safe Launch settings";
 } // namespace SafeLaunch
 
 // Library > Game settings > Mods: the names of the game's mods that are switched off (mods.h). A

@@ -5,6 +5,7 @@
 #include "../systems/catalog.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,11 @@ namespace Nightshade::PhoneTransfer {
 
 inline constexpr std::uint64_t kMaxGame = 128ull << 30;
 inline constexpr std::uint64_t kChunkBytes = 1u << 20;
+inline constexpr std::size_t kMaxSaveBackup = 32u << 20;
+
+struct SaveBackup {
+    std::string game, bytes;
+};
 
 struct ServerConfig {
     Systems::System system = Systems::System::switch1;
@@ -24,11 +30,13 @@ struct ServerConfig {
     std::string private_key;
     std::string milestones_file;
     std::vector<std::string> recent_frames;
+    // A save pairing serves only this verified, immutable copy over TLS.
+    std::optional<SaveBackup> save_backup;
 };
 
 class Server {
 public:
-    explicit Server(const ServerConfig&);
+    explicit Server(ServerConfig);
     ~Server();
 
     // Binding is finished before the URL is returned. Serve owns the request loop.

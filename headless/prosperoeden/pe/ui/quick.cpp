@@ -303,6 +303,12 @@ void Launcher::draw_quick(Canvas &c, float open)
     const int rows = quick_rows();
     const int focused = quick_kind(std::clamp(quick_rows_.selected, 0, rows - 1), rows);
     const bool docked = game_docked_;
+    using Eden::GraphicsRecovery::Mode;
+    const auto recovery = home_.safe_launch_file == game.file ? home_.graphics_retry : Mode::none;
+    const char* fallback = recovery == Mode::use_opengl ? "OpenGL" : recovery == Mode::use_vulkan ? "Vulkan" :
+                           recovery == Mode::lower_resolution ? "0.5x" : "";
+    std::string safe_label = tr("Start in safe mode");
+    if (*fallback) safe_label += std::string("  ·  ") + fallback;
     std::string about;
     bool warning = false;
     if (!message_.empty())
@@ -323,10 +329,14 @@ void Launcher::draw_quick(Canvas &c, float open)
             break;
         case quick_safe:
             about = std::string{quick_after_failure_ ? tr("It stopped last time.") : ""} +
-                    (quick_after_failure_ ? " " : "") +
-                    tr("This start only: 1x, Bilinear, compressed ASTC, a 1080p output at 60 Hz, no frame "
-                       "generation or post-processing, Performance at its defaults, 4 GiB, mods and cheats off. "
-                       "Nothing you saved changes.");
+                    (quick_after_failure_ ? " " : "");
+            if (recovery == Mode::lower_resolution) {
+                about += fill(tr("Starts with: {0}"), {fallback});
+            } else {
+                about += tr("This start only: 1x, Bilinear, compressed ASTC, a 1080p output at 60 Hz, no frame "
+                            "generation or post-processing, Performance at its defaults, 4 GiB, mods and cheats off. "
+                            "Nothing you saved changes.");
+            }
             warning = quick_after_failure_;
             break;
         case quick_profile:
@@ -393,7 +403,7 @@ void Launcher::draw_quick(Canvas &c, float open)
             icon(c, row == quick_safe ? Icon::lock : Icon::controls, kRowsLeft + 44.0f, top + kRowHeight * 0.5f,
                  30.0f, row == quick_safe ? (quick_after_failure_ ? t.warning : t.label) : t.accent);
             const Heavy heavy(c, row == quick_play ? 0.6f : 0.0f);
-            text_shrink(c, row == quick_play ? tr("Play") : tr("Start in safe mode"), kRowsLeft + 76.0f, line,
+            text_shrink(c, row == quick_play ? tr("Play") : safe_label, kRowsLeft + 76.0f, line,
                         t.size_text, on ? t.title : t.value, kRowsWidth - 76.0f - 96.0f);
             list.pop_opacity();
             continue;
