@@ -61,6 +61,12 @@ with tempfile.TemporaryDirectory(prefix='nightshade-receipt-') as temp:
     modes = {
         'blastem': {'NIGHTSHADE_BLASTEM': '1'},
         'geolith': {'NIGHTSHADE_GEOLITH': '1'},
+        'flycast': {
+            '-DNIGHTSHADE_FLYCAST': 'ON', '-DLIBRETRO': 'ON', '-DLIBRETRO_STATIC': 'ON',
+            '-DUSE_OPENGL': 'ON', '-DUSE_VULKAN': 'OFF', '-DUSE_GLES': 'OFF',
+            '-DUSE_GLES2': 'OFF', '-DUSE_LUA': 'OFF', '-DENABLE_GDB_SERVER': 'OFF',
+            '-DUSE_LIBCDIO': 'OFF',
+        },
         'mednafen_saturn': {
             'NIGHTSHADE_SATURN': '1', 'WANT_JIT': '0', 'HAVE_OPENGL': '0',
             'HAVE_CDROM': '0', 'HAVE_CHD': '1', 'M68K_SPLIT_SWITCH': '1',
@@ -68,7 +74,8 @@ with tempfile.TemporaryDirectory(prefix='nightshade-receipt-') as temp:
     }
     for mode, value in modes.get(core, {}).items():
         expected = mode + '=' + value
-        changed_mode = mode + ('=1' if value == '0' else '=0')
+        opposite = {'0': '1', '1': '0', 'ON': 'OFF', 'OFF': 'ON'}
+        changed_mode = mode + '=' + opposite[value]
         original = receipt['configure']
         for label, configure in (
             ('missing-mode', [arg for arg in original if arg != expected]),
@@ -78,6 +85,10 @@ with tempfile.TemporaryDirectory(prefix='nightshade-receipt-') as temp:
             changed = copy.deepcopy(receipt)
             changed['configure'] = configure
             cases.append((label + '-' + mode, changed, False))
+        if mode.startswith('-D'):
+            changed=copy.deepcopy(receipt)
+            changed['configure'] = [*original, mode + ':BOOL=' + opposite[value]]
+            cases.append(('typed-override-' + mode, changed, False))
     if receipt.get('dependencies'):
         name=next(iter(receipt['dependencies']))
         for field in ('revision','repository','source_archive_sha256'):

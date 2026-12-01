@@ -100,6 +100,13 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   and the bundled libretro-common and disc-codec notices. Distribute the
   matching source archive, patches and build inputs with builds that include
   the core.
+- **[Flycast](https://github.com/flyinghead/flycast)** by the Flycast contributors,
+  GPL-2.0-or-later. The Dreamcast homebrew adapter uses the pin and patches
+  in `tools/retro-cores.json`. Preserve `LICENSE` and the notices for Flycast
+  and its bundled libraries. Preserve the separately pinned libchdr
+  `LICENSE.txt` (BSD-3-Clause) and its Zlib, Zstandard and LZMA notices.
+  Include both pinned source archives, patches and build inputs when
+  distributing builds that include this core.
 - **[Mesen-S](https://github.com/libretro/Mesen-S)** by M. Bibaud (Sour) and
   contributors, GPL-3.0-or-later. The optional Satellaview adapter uses the
   pinned revision and Nightshade patches in `tools/retro-cores.json`. Keep its

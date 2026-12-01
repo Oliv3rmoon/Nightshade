@@ -609,6 +609,63 @@
           "sha256": "ce6697f62a6e528a65c02fff21616e235a13bfe971c9ff3286fde87fc0f2a8e9"
         }
       ]
+    },
+    "flycast": {
+      "repository": "https://github.com/flyinghead/flycast.git",
+      "revision": "12a7f18b81c0c7dc2e52c29b6615c7fe0d496ee5",
+      "license": "GPL-2.0-or-later",
+      "license_file": "LICENSE",
+      "systems": [
+        "dreamcast"
+      ],
+      "target": "flycast_libretro",
+      "configure": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_POLICY_VERSION_MINIMUM": "3.10",
+        "NIGHTSHADE_FLYCAST": "ON",
+        "LIBRETRO": "ON",
+        "USE_OPENGL": "ON",
+        "USE_VULKAN": "OFF",
+        "USE_GLES": "OFF",
+        "USE_GLES2": "OFF",
+        "USE_LUA": "OFF",
+        "USE_OPENMP": "OFF",
+        "USE_HOST_LIBZIP": "OFF",
+        "USE_HOST_LIBCHDR": "OFF",
+        "ENABLE_GDB_SERVER": "OFF",
+        "USE_LIBCDIO": "OFF"
+      },
+      "dependencies": {
+        "libchdr": {
+          "repository": "https://github.com/flyinghead/libchdr.git",
+          "revision": "5f82799f2c8cad1e9cd26d39a0f8d36369a5534b"
+        }
+      },
+      "ignored_source_symlinks": [
+        "shell/apple/emulator-ios/AltKit/Sources/CAltKit/include/NSError+ALTServerError.h"
+      ],
+      "patches": [
+        {
+          "path": "tools/retro-patches/flycast-portable-interpreter.patch",
+          "sha256": "60eba32726a6d54138499c8e7be4eee6bcbebe0251700e696919e4ee4181fbea"
+        },
+        {
+          "path": "tools/retro-patches/flycast-nightshade-homebrew.patch",
+          "sha256": "f2b17558a342ec8d8789b1b354ee65d9918851f74b5a81162742a30acdfb6598"
+        }
+      ],
+      "static_link_libraries": [
+        "libchdr-static.a",
+        "liblzma.a",
+        "libnowide.a",
+        "libxxhash.a",
+        "libz.a",
+        "libzstd.a"
+      ],
+      "excluded_source_paths": [
+        "fonts",
+        "resources"
+      ]
     }
   }
 }

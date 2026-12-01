@@ -1085,9 +1085,10 @@ std::vector<pe::ui::Game> EdenServices::games() {
             game.cover = SelectedCover(entry.key, entry.cover);
             game.system = entry.system;
             game.launch_problem = SystemEngineProblem(entry.system);
+            if (game.launch_problem.empty()) game.launch_problem = Nightshade::Systems::NativeMediaProblem(entry.system, entry.path);
             if (game.launch_problem.empty() && Nightshade::Systems::NativeFirmwareRequired(entry.system, entry.path)) {
                 auto [check, inserted] = firmware_checks.try_emplace(entry.system);
-                if (inserted) check->second = Nightshade::Systems::NativeSetupProblem(entry.system, Eden::kDataDir, entry.path);
+                if (inserted) check->second = Nightshade::Systems::NativeFirmwareProblem(entry.system, Eden::kDataDir, entry.path);
                 game.launch_problem = check->second;
             }
             games.push_back(std::move(game));

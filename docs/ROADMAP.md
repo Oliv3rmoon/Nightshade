@@ -20,8 +20,8 @@ while their engines are being integrated.
 | Status | Systems |
 | --- | --- |
 | Runs on PS5 | Nintendo Switch |
-| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Sega Saturn, PC Engine / TurboGrafx-16, Neo Geo AES |
-| Planned | Wii U, Nintendo 3DS, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PSP, Dreamcast |
+| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES |
+| Planned | Wii U, Nintendo 3DS, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PSP |
 
 ### Library and launcher
 
@@ -70,6 +70,7 @@ while their engines are being integrated.
 - **Master System and Game Gear** - the optional Gearsystem core opens cartridges and single-game archives from their own libraries. It uses Nightshade's save states, per-profile battery saves and standard controller mapping. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Genesis / Mega Drive and Sega CD / Mega-CD** - the optional BlastEm interpreter opens cartridges, single-cartridge archives, and compatible CUE and CHD disc images from their own libraries. It supports two controllers, per-profile game saves and save states. A Sega CD disc requires a BIOS for its region. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Sega Saturn** - the optional Beetle Saturn interpreter opens compatible CUE and CHD discs. It uses player-supplied regional firmware, software video, two controllers, save states and internal backup RAM for each game and profile. Physical PS5 gameplay remains to be verified. *In progress.*
+- **Dreamcast** - the optional Flycast interpreter starts compatible homebrew ELF files with emulated firmware, OpenGL video, two controllers, and save states. Disc images, VMU saves and physical PS5 verification are pending. *In progress.*
 - **PC Engine / TurboGrafx-16** - the optional Beetle PCE core opens HuCards, SuperGrafx cartridges and PC Engine CD images. The library checks firmware for CD games, and saves stay with the game and profile. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Neo Geo AES** - the optional Geolith core opens `.neo` cartridges and single-cartridge ZIP and 7z archives. It uses player-supplied AES firmware, two controllers, save states and a memory card for each game and profile. Physical PS5 gameplay remains to be verified. *In progress.*
 - **PlayStation 3** - the heaviest system on the list. Whether it can run well enough on a PS5 is being researched before anything is promised. *Investigating.*

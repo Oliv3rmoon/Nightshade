@@ -69,7 +69,7 @@ inline constexpr std::array<Descriptor, 33> kSystems{{
     {System::gamegear, "gamegear", "Sega Game Gear", "Game Gear", Engine::libretro, "|gg|zip|7z|", "gearsystem", Status::development},
     {System::segacd, "segacd", "Sega CD / Mega-CD", "Sega CD / Mega-CD", Engine::libretro, "|cue|chd|", "blastem", Status::development},
     {System::saturn, "saturn", "Sega Saturn", "Saturn", Engine::libretro, "|cue|chd|ccd|mds|", "mednafen_saturn", Status::development},
-    {System::dreamcast, "dreamcast", "Sega Dreamcast", "Dreamcast", Engine::libretro, "|gdi|cdi|chd|", {}},
+    {System::dreamcast, "dreamcast", "Sega Dreamcast", "Dreamcast", Engine::libretro, "|gdi|cdi|chd|elf|", "flycast", Status::development},
     {System::pcengine, "pcengine", "PC Engine / TurboGrafx-16", "PC Engine / TG-16", Engine::libretro, "|pce|tg16|sgx|cue|chd|zip|7z|", "mednafen_pce", Status::development},
     {System::neogeo, "neogeo", "Neo Geo", "Neo Geo", Engine::libretro, "|neo|zip|7z|", "geolith", Status::development},
 }};
