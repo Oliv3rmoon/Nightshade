@@ -118,8 +118,10 @@ bool game_case(Canvas &c, const std::string &path, const Rect &face, float turn,
 
 } // namespace
 
-Launcher::Launcher(Services &services, Textures &textures, const Fonts &fonts, bool first_start)
-    : services_(services), textures_(textures), fonts_(fonts), first_start_(first_start)
+Launcher::Launcher(Services &services, Textures &textures, const Fonts &fonts, bool first_start,
+                   std::future<std::vector<Game>> previous_scan)
+    : services_(services), textures_(textures), fonts_(fonts), first_start_(first_start),
+      scan_(std::move(previous_scan))
 {
     version_ = services_.version();
     clock_ = services_.clock();
@@ -146,7 +148,8 @@ Launcher::Launcher(Services &services, Textures &textures, const Fonts &fonts, b
     detail_.snap(1.0f);
     cue(home_.launch_failed ? Cue::notify : first_start ? Cue::welcome : Cue::resume);
     opening_on_ = first_start && textures_.splash() != 0;
-    start_scan();
+    if (scan_.valid()) library_refresh_pending_ = true;
+    else start_scan();
 }
 
 Launcher::~Launcher()
@@ -504,14 +507,11 @@ void Launcher::update(float dt)
     }
     textures_.pump(dt);
     finish_scan();
-    if (library_roots_changed_ && !scan_.valid()) {
-        library_roots_changed_ = false;
-        start_scan();
-    }
     poll_game_folders();
     poll_cover_art();
     poll_search();
     poll_sources(dt);
+    poll_library_refresh(dt);
     poll_apps(dt);
     poll_backup(dt);
     poll_save_sync(dt);

@@ -3,9 +3,12 @@
 #include "catalog.h"
 #include "frontend_media.h"
 #include "optical_disc.h"
+#include "probe_cache.h"
 
 #include <algorithm>
 #include <cerrno>
+#include <charconv>
+#include <cstdio>
 #include <filesystem>
 #include <fcntl.h>
 #include <set>
@@ -16,6 +19,72 @@
 namespace Nightshade::Systems {
 namespace {
 namespace fs = std::filesystem;
+constexpr std::string_view kCacheVersion = "nightshade-probes-1\n";
+constexpr std::size_t kMaxCacheBytes = 16u << 20;
+
+std::optional<std::string> ReadCache(const std::string& path) {
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return {};
+    struct Close { int fd; ~Close() { ::close(fd); } } close{fd};
+    struct stat info{};
+    if (::fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0 ||
+        static_cast<std::uintmax_t>(info.st_size) > kMaxCacheBytes) return {};
+    std::string result;
+    result.reserve(static_cast<std::size_t>(info.st_size));
+    char buffer[4096];
+    for (;;) {
+        const auto count = ::read(fd, buffer, sizeof buffer);
+        if (count < 0 && errno == EINTR) continue;
+        if (count == 0) return result;
+        if (count < 0 || static_cast<std::size_t>(count) > kMaxCacheBytes - result.size()) return {};
+        result.append(buffer, static_cast<std::size_t>(count));
+    }
+}
+
+bool WriteCache(const std::string& path, std::string_view contents) {
+    static std::atomic<std::uint64_t> sequence{0};
+    const std::string prefix = path + ".tmp-" + std::to_string(::getpid()) + "-";
+    std::string staged;
+    int fd = -1;
+    for (int attempt = 0; attempt < 128; ++attempt) {
+        staged = prefix + std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
+        fd = ::open(staged.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+        if (fd >= 0 || errno != EEXIST) break;
+    }
+    if (fd < 0) return false;
+    while (!contents.empty()) {
+        const auto count = ::write(fd, contents.data(), contents.size());
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) break;
+        contents.remove_prefix(static_cast<std::size_t>(count));
+    }
+    const bool closed = ::close(fd) == 0;
+    if (contents.empty() && closed && std::rename(staged.c_str(), path.c_str()) == 0) return true;
+    (void)std::remove(staged.c_str());
+    return false;
+}
+
+std::string_view TakeField(std::string_view& line, char divider) {
+    const auto end = line.find(divider);
+    if (end == line.npos) return {};
+    const auto field = line.substr(0, end);
+    line.remove_prefix(end + 1);
+    return field;
+}
+
+template <typename Number>
+bool TakeNumber(std::string_view& line, Number& value) {
+    const auto field = TakeField(line, '\t');
+    if (field.empty()) return false;
+    const auto end = field.data() + field.size();
+    const auto parsed = std::from_chars(field.data(), end, value);
+    return parsed.ec == std::errc{} && parsed.ptr == end;
+}
+
+bool ValidCachePath(std::string_view path) {
+    return path.size() <= 4096 && path.starts_with('/') && ValidRelativePath(path.substr(1));
+}
+
 std::string Lower(std::string value) {
     for (char& c : value) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
     return value;
@@ -139,27 +208,32 @@ bool ValidRoot(const Root& root) {
     for (unsigned char c : root.path) if (c < 32 || c == 127 || c == '\\') return false;
     return std::any_of(kSystems.begin(), kSystems.end(), [&](const auto& d) { return d.system == root.system; });
 }
-std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::path& relative) {
+std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::path& relative,
+                            ProbeCache* cache = nullptr) {
     const auto path = base / relative;
     Game result;
     result.system = root.system;
     result.folder = GameFolder(root.system, path);
     if (!result.folder && (!Accepts(root.system, relative.filename().string()) || !Regular(path))) return {};
+    const auto path_text = path.string();
+    const bool use_cache = cache && ValidCachePath(path_text);
     // 7z and ZIPs without a definitive member hint stay
     // visible in its configured system and the launch reader validates the contents.
     if ((root.system == System::gb || root.system == System::gbc) && Extension(relative.filename().string()) == "zip") {
-        const auto first = SingleZipName(path);
         const auto other = root.system == System::gb ? System::gbc : System::gb;
-        if (AcceptsArchiveMember(other, first)) return {};
+        const auto matches = [&] { return !AcceptsArchiveMember(other, SingleZipName(path)); };
+        if (!(use_cache ? cache->matches(root.system, path_text, matches) : matches())) return {};
     }
-    if (root.system == System::gamecube || root.system == System::wii) {
-        const auto disc = ProbeOpticalDisc(path);
-        if ((disc == OpticalDisc::wii && root.system == System::gamecube) ||
-            (disc == OpticalDisc::gamecube && root.system == System::wii)) return {};
+    if (!result.folder && (root.system == System::gamecube || root.system == System::wii)) {
+        const auto matches = [&] {
+            const auto disc = ProbeOpticalDisc(path);
+            return root.system == System::gamecube ? disc != OpticalDisc::wii : disc != OpticalDisc::gamecube;
+        };
+        if (!(use_cache ? cache->matches(root.system, path_text, matches) : matches())) return {};
     }
     result.key = Key({root.system, root.id, relative.generic_string()});
     if (result.key.empty()) return {};
-    result.path = path.string();
+    result.path = path_text;
     result.name = (result.folder ? relative.filename() : relative.stem()).string();
     result.format = result.folder ? "Folder" : relative.extension().string().substr(1);
     if (!result.folder) {
@@ -176,6 +250,53 @@ std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::pa
     return result;
 }
 } // namespace
+
+bool ProbeCache::load(const std::string& path) {
+    const auto contents = ReadCache(path);
+    if (!contents || !contents->starts_with(kCacheVersion)) return false;
+    std::string_view lines(*contents);
+    lines.remove_prefix(kCacheVersion.size());
+    Records parsed;
+    // The tab-separated stamp and path follow the upstream candidate-cache
+    // layout. Version, field bounds and full consumption permit a cold scan
+    // after an incompatible or interrupted cache write.
+    while (!lines.empty()) {
+        auto line = TakeField(lines, '\n');
+        const auto* descriptor = Find(TakeField(line, '\t'));
+        if (!descriptor || parsed.size() == kMaxRecords) return false;
+        Record record;
+        auto& stamp = record.stamp;
+        int matches = 0;
+        if (!TakeNumber(line, stamp.device) || !TakeNumber(line, stamp.inode) || !TakeNumber(line, stamp.size) ||
+            !TakeNumber(line, stamp.modified) || !TakeNumber(line, stamp.modified_ns) ||
+            !TakeNumber(line, stamp.changed) || !TakeNumber(line, stamp.changed_ns) ||
+            !TakeNumber(line, matches) || (matches != 0 && matches != 1) || !ValidCachePath(line) ||
+            stamp.modified_ns < 0 || stamp.modified_ns >= 1000000000 ||
+            stamp.changed_ns < 0 || stamp.changed_ns >= 1000000000) return false;
+        record.matches = matches != 0;
+        if (!parsed.emplace(std::pair{descriptor->system, std::string(line)}, record).second) return false;
+    }
+    known_.swap(parsed);
+    dirty_ = false;
+    return true;
+}
+
+bool ProbeCache::save(const std::string& path) {
+    std::string contents(kCacheVersion);
+    for (const auto& [key, record] : known_) {
+        const auto& [system, file] = key;
+        const auto& stamp = record.stamp;
+        contents += std::string(Describe(system).id) + '\t' + std::to_string(stamp.device) + '\t' +
+                    std::to_string(stamp.inode) + '\t' + std::to_string(stamp.size) + '\t' +
+                    std::to_string(stamp.modified) + '\t' + std::to_string(stamp.modified_ns) + '\t' +
+                    std::to_string(stamp.changed) + '\t' + std::to_string(stamp.changed_ns) + '\t' +
+                    (record.matches ? "1\t" : "0\t") + file + '\n';
+        if (contents.size() > kMaxCacheBytes) return false;
+    }
+    if (!WriteCache(path, contents)) return false;
+    dirty_ = false;
+    return true;
+}
 
 bool Accepts(System system, std::string_view filename) {
     const auto& descriptor = Describe(system);
@@ -217,11 +338,14 @@ std::optional<Game> Resolve(std::string_view key, const std::vector<Root>& roots
     return Inspect(*found, base, identity->relative);
 }
 
-ScanResult Scan(const std::vector<Root>& roots, const ScanOptions& options) {
+ScanResult Scan(const std::vector<Root>& roots, const ScanOptions& options, ProbeCache* cache) {
     ScanResult result;
+    if (cache) cache->begin();
     std::size_t visited = 0;
     std::set<std::string> physical;
     bool stopped = false;
+    bool inaccessible = false;
+    bool depth_limited = false;
     const auto check_stop = [&] {
         if (options.stop && options.stop->load()) {
             if (!stopped) result.issues.push_back({Problem::cancelled, {}, "Scan cancelled"});
@@ -249,6 +373,8 @@ ScanResult Scan(const std::vector<Root>& roots, const ScanOptions& options) {
         const fs::path base = fs::canonical(root.path, error);
         if (error || !Directory(base)) {
             result.issues.push_back({Problem::inaccessible, root.path, "Games folder is not accessible"});
+            if (error && error != std::errc::no_such_file_or_directory && error != std::errc::not_a_directory)
+                inaccessible = true;
             continue;
         }
         const auto walk = [&](auto&& self, const fs::path& relative, unsigned depth) -> void {
@@ -258,6 +384,7 @@ ScanResult Scan(const std::vector<Root>& roots, const ScanOptions& options) {
             fs::directory_iterator iterator(base / relative, ec), end;
             if (ec) {
                 result.issues.push_back({Problem::inaccessible, (base / relative).string(), ec.message()});
+                inaccessible = true;
                 return;
             }
             while (iterator != end) {
@@ -268,6 +395,7 @@ ScanResult Scan(const std::vector<Root>& roots, const ScanOptions& options) {
                 iterator.increment(ec);
                 if (ec) {
                     result.issues.push_back({Problem::inaccessible, (base / relative).string(), ec.message()});
+                    inaccessible = true;
                     break;
                 }
             }
@@ -281,7 +409,7 @@ ScanResult Scan(const std::vector<Root>& roots, const ScanOptions& options) {
                 if (ec || fs::is_symlink(status)) continue;
                 const auto child = relative / name;
                 if (!ValidRelativePath(child.generic_string())) continue;
-                if (auto game = Inspect(root, base, child)) {
+                if (auto game = Inspect(root, base, child, cache)) {
                     // Overlapping roots of the same system show one copy. Different systems
                     // can intentionally use the same cartridge (GB and Super Game Boy).
                     const auto unique = std::string(Describe(root.system).id) + ":" + game->path;
@@ -295,12 +423,16 @@ ScanResult Scan(const std::vector<Root>& roots, const ScanOptions& options) {
                     // PS3_GAME) holds no games and must not use up the budget shared by all roots.
                     if (root.system == System::ps3 && Present(entry.path() / "PARAM.SFO")) continue;
                     if (depth < options.max_depth) self(self, child, depth + 1);
-                    else result.issues.push_back({Problem::limit, entry.path().string(), "Folder depth limit reached"});
+                    else {
+                        depth_limited = true;
+                        result.issues.push_back({Problem::limit, entry.path().string(), "Folder depth limit reached"});
+                    }
                 }
             }
         };
         walk(walk, {}, 0);
     }
+    if (cache) cache->finish(!check_stop() && !inaccessible, depth_limited);
     std::sort(result.games.begin(), result.games.end(), [](const Game& a, const Game& b) {
         const auto left = Lower(a.name), right = Lower(b.name);
         return left == right ? a.key < b.key : left < right;

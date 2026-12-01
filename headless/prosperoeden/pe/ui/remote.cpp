@@ -159,7 +159,7 @@ void Launcher::poll_sources(float dt)
         if (sources_.generation != sources_generation_)
         {
             sources_generation_ = sources_.generation;
-            rescan_ = true;
+            library_refresh_pending_ = true;
         }
         if (source_rows_.count != source_row_count())
             source_rows_.reset(source_row_count(), std::min(source_rows_.selected, source_row_count() - 1));
@@ -185,12 +185,6 @@ void Launcher::poll_sources(float dt)
             else
                 say(fill(tr("{0} game lists could not be read."), {std::to_string(failed.size())}), true);
         }
-    }
-    // The new list once the one being read is in.
-    if (rescan_ && games_loaded_ && !scan_.valid())
-    {
-        rescan_ = false;
-        start_scan();
     }
     const Download *shown = download_open_ ? download_of(download_game_.key) : nullptr;
     // The file it comes as: the name it has on the source it comes from.

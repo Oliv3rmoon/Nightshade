@@ -87,10 +87,42 @@ std::string changes_text(int changes)
 
 } // namespace
 
-void Launcher::start_scan()
+void Launcher::start_scan(bool automatic)
 {
-    if (!scan_.valid() && home_.setup_ready)
-        scan_ = std::async(std::launch::async, [this] { return services_.games(); });
+    if (!home_.setup_ready)
+        return;
+    if (scan_.valid())
+    {
+        if (!automatic)
+            library_refresh_pending_ = true;
+        return;
+    }
+    scan_ = std::async(std::launch::async, [services = &services_] { return services->games(); });
+    scan_automatic_ = automatic;
+    library_refresh_pending_ = false;
+}
+
+bool Launcher::automatic_scan_allowed() const
+{
+    return selected_game_.empty() && modal_shown_ == Modal::none &&
+           (screen_ == Screen::home || screen_ == Screen::library);
+}
+
+void Launcher::poll_library_refresh(float dt)
+{
+    if (scan_.valid() || !home_.setup_ready || !selected_game_.empty())
+        return;
+    if (library_refresh_pending_)
+    {
+        start_scan();
+        return;
+    }
+    const auto interval = services_.library_refresh_interval();
+    if (interval <= std::chrono::seconds::zero())
+        return;
+    library_scan_age_ += dt;
+    if (games_loaded_ && automatic_scan_allowed() && library_scan_age_ >= interval.count())
+        start_scan(true);
 }
 
 // A game's name as it is shown: with the characters a font has, the launcher's own or the
@@ -118,8 +150,12 @@ static std::string shown_name(const gfx::Font *font, const std::string &name, co
 
 void Launcher::finish_scan()
 {
+    if (scan_automatic_ && (!selected_game_.empty() || modal_shown_ != Modal::none))
+        return;
     if (!scan_.valid() || scan_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
         return;
+    scan_automatic_ = false;
+    library_scan_age_ = 0.0f;
     try
     {
         apply_games(scan_.get());

@@ -141,9 +141,10 @@ struct ScanOptions {
     unsigned max_depth = 8;
     const std::atomic<bool>* stop = nullptr;
 };
+class ProbeCache;
 // No extension guessing across systems: a .gb under sgb belongs to Super Game Boy, and
 // an .iso under gamecube cannot silently become a Wii game. Does not follow child symlinks.
-ScanResult Scan(const std::vector<Root>& roots, const ScanOptions& options = {});
+ScanResult Scan(const std::vector<Root>& roots, const ScanOptions& options = {}, ProbeCache* cache = nullptr);
 // Re-resolve immediately before launch: removed media and symlinks changed since a scan
 // must not launch a different file. Empty for unknown, ambiguous or inaccessible roots.
 std::optional<Game> Resolve(std::string_view key, const std::vector<Root>& roots);

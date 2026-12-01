@@ -7,6 +7,7 @@
 #include "pe/gfx/image.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -648,6 +649,8 @@ class Services
 
     // ---- library ----
     virtual std::vector<Game> games() = 0; // reads every game file: slow
+    // Zero leaves the usual startup and explicit library refreshes in charge.
+    virtual std::chrono::seconds library_refresh_interval() { return {}; }
     // The value the launcher hands back to start a game.
     virtual std::string game_path(const std::string &file) = 0;
     // Whether a game's file is still in the game files folder (one look at the file, no reading).

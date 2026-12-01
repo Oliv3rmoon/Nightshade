@@ -392,6 +392,9 @@ class FakeServices : public ui::Services
     std::vector<std::string> removed;
     std::vector<ui::Game> extra_games; // system integration fixtures, empty in the ordinary tour
     bool system_settings_available = false;
+    std::chrono::seconds library_refresh_period{};
+    std::atomic<unsigned> library_scan_count{0};
+    std::chrono::seconds library_refresh_interval() override { return library_refresh_period; }
     unsigned launch_commits = 0;
     void will_play(const std::string&) override { ++launch_commits; }
     std::string system_settings_problem(const std::string& file) override {
@@ -414,6 +417,7 @@ class FakeServices : public ui::Services
     }
     std::vector<ui::Game> games() override
     {
+        ++library_scan_count;
         std::vector<ui::Game> present;
         for (const ui::Game &game : games_)
             if (game_exists(game.file))

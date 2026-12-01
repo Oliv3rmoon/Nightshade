@@ -17,6 +17,9 @@ builds on the following projects, each under its own license.
   - Folder containment and registered-root precedence from
     [`port/app/found_folders.h`](https://github.com/premohq/PlayTendoh/blob/7814ac7c9fab8f8675e74f7112b3e24d67790d81/port/app/found_folders.h)
     adapted in `headless/systems/discovery.cpp`.
+  - Incremental ROM header checks and the cache record layout from
+    [`port/app/discovery.cpp`](https://github.com/premohq/PlayTendoh/blob/2da3a423ebdd353d4c7eafa3acc7822686a70722/port/app/discovery.cpp)
+    adapted in `headless/systems/probe_cache.h` and `headless/systems/catalog.cpp`.
   - Case-insensitive Wii U folder lookup from
     `patches/cemu/0053-PS5-a-game-whose-Code-Content-and-Meta-have-capitals.patch`
     in `headless/systems/catalog.cpp`.
