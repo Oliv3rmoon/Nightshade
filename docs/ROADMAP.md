@@ -81,7 +81,7 @@ while their engines are being integrated.
 - **Dreamcast** - the optional Flycast interpreter starts compatible homebrew ELF files with emulated firmware, OpenGL video, two controllers, and save states. Disc images, VMU saves and physical PS5 verification are pending. *In progress.*
 - **PC Engine / TurboGrafx-16** - the optional Beetle PCE core opens HuCards, SuperGrafx cartridges and PC Engine CD images. The library checks firmware for CD games, and saves stay with the game and profile. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Neo Geo AES** - the optional Geolith core opens `.neo` cartridges and single-cartridge ZIP and 7z archives. It uses player-supplied AES firmware, two controllers, save states and a memory card for each game and profile. Physical PS5 gameplay remains to be verified. *In progress.*
-- **PlayStation 3** - the heaviest system on the list. Whether it can run well enough on a PS5 is being researched before anything is promised. *Investigating.*
+- **PlayStation 3** - the original Copper Relay diagnostic ran on stock RPCS3 on macOS arm64. The [host check](PS3_HOMEBREW.md) verified PPU execution, guest output, and a clean exit. Nightshade runtime integration and native PS5 playback remain planned.
 
 ### Trust
 
