@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory(prefix="nightshade-switch-pause-") as temporary
         receipt.check_returncode()
         assert "EDEN_SWITCH_GUEST_TIMEOUT_CANCELLED" in receipt.stdout
         assert "EDEN_SWITCH_GUEST_SAFE_POINT_VERIFIED" in receipt.stdout
+        assert "EDEN_SWITCH_RENDERER_TIMEOUT_CANCELLED" in receipt.stdout
         for trial in (1, 2):
             assert f"EDEN_SWITCH_OWNER_PAUSED pass={trial}" in receipt.stdout
             assert f"EDEN_SWITCH_OWNER_RESUMED pass={trial}" in receipt.stdout

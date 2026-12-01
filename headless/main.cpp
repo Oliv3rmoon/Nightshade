@@ -175,6 +175,10 @@ public:
     std::unique_ptr<Core::Frontend::GraphicsContext> CreateSharedContext() const override {
         return std::make_unique<Core::Frontend::GraphicsContext>();
     }
+#if !defined(PS5_NATIVE) && !defined(EDEN_PS5_OPENGL)
+    Eden::SwitchPause::RenderFixtureHold pause_render_hold;
+    void OnFrameDisplayed() override { pause_render_hold.FrameDisplayed(); }
+#endif
 };
 
 #ifdef PS5_NATIVE
@@ -2125,7 +2129,7 @@ int main(int argc, char** argv) {
 #if !defined(PS5_NATIVE) && !defined(EDEN_PS5_OPENGL)
                 if (std::getenv("EDEN_CHECK_SWITCH_OWNER_PAUSE")) {
                     try {
-                        Eden::SwitchPause::CheckEdenOwnerPause(system);
+                        Eden::SwitchPause::CheckEdenOwnerPause(system, window.pause_render_hold);
                     } catch (...) {
                         Eden::StopLimit::Begin();
                         system.ShutdownMainProcess();
