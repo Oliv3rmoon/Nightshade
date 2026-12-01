@@ -38,6 +38,13 @@ pub struct Callbacks {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ThreadRegisters {
+    tpidrurw: u32,
+    tpidruro: u32,
+}
+
+#[repr(C)]
 pub struct Outcome {
     reason: u32,
     detail: u32,
@@ -48,6 +55,7 @@ const _: () = {
     assert!(size_of::<CpuContext>() == 328 && align_of::<CpuContext>() == 4);
     assert!(offset_of!(CpuContext, regs) == 0 && offset_of!(CpuContext, extregs) == 64);
     assert!(offset_of!(CpuContext, cpsr) == 320 && offset_of!(CpuContext, fpscr) == 324);
+    assert!(size_of::<ThreadRegisters>() == 8 && align_of::<ThreadRegisters>() == 4);
     assert!(size_of::<Outcome>() == 12 && align_of::<Outcome>() == 4);
     assert!(size_of::<Callbacks>() == 32 && align_of::<Callbacks>() == 8);
     assert!(offset_of!(Callbacks, opaque) == 0 && offset_of!(Callbacks, read) == 8);
@@ -112,6 +120,35 @@ pub unsafe extern "C" fn nightshade_vita_cpu_run_v1(
     limit: u32,
     outcome: *mut Outcome,
 ) -> u32 {
+    unsafe { run_slice(context, None, callbacks, limit, outcome) }
+}
+
+/// Run a slice preserving the Vita thread-local CP15 registers.
+///
+/// # Safety
+/// The four pointers must be live, aligned, disjoint C ABI objects. Callbacks
+/// follow the same contract as `nightshade_vita_cpu_run_v1`.
+#[no_mangle]
+pub unsafe extern "C" fn nightshade_vita_cpu_run_v2(
+    context: *mut CpuContext,
+    thread: *mut ThreadRegisters,
+    callbacks: *const Callbacks,
+    limit: u32,
+    outcome: *mut Outcome,
+) -> u32 {
+    if thread.is_null() || !thread.is_aligned() {
+        return 0;
+    }
+    unsafe { run_slice(context, Some(&mut *thread), callbacks, limit, outcome) }
+}
+
+unsafe fn run_slice(
+    context: *mut CpuContext,
+    thread: Option<&mut ThreadRegisters>,
+    callbacks: *const Callbacks,
+    limit: u32,
+    outcome: *mut Outcome,
+) -> u32 {
     if context.is_null()
         || callbacks.is_null()
         || outcome.is_null()
@@ -152,15 +189,23 @@ pub unsafe extern "C" fn nightshade_vita_cpu_run_v1(
     let mut cpu = Cpu::new_in_place(callbacks.minimum_address / 4096);
     let mut state = unsafe { context.read() };
     cpu.swap_context(&mut state);
+    if let Some(registers) = thread.as_deref() {
+        cpu.set_thread_registers(registers.tpidrurw, registers.tpidruro);
+        cpu.stop_at_wfi();
+    }
     let mut remaining = u64::from(limit);
     let (reason, detail) = match cpu.run_or_step(&mut memory, Some(&mut remaining)) {
         CpuState::Normal => (0, 0),
         CpuState::Svc(number) => (1, number),
+        CpuState::WaitForInterrupt => (5, 0),
         CpuState::Error(CpuError::MemoryError) => (2, 0),
         CpuState::Error(CpuError::UndefinedInstruction) => (3, 0),
         CpuState::Error(CpuError::Breakpoint) => (4, 0),
     };
     cpu.swap_context(&mut state);
+    if let Some(registers) = thread {
+        (registers.tpidrurw, registers.tpidruro) = cpu.thread_registers();
+    }
     unsafe {
         context.write(state);
         outcome.write(Outcome {

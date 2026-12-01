@@ -1777,6 +1777,10 @@ bool Session::Environment(unsigned command, void* data) {
             if (key == "vita3k_backend_renderer") variable->value = "opengl";
             else if (key == "vita3k_cpu_opt" || key == "vita3k_http_enable" ||
                      key == "vita3k_psn_signed_in") variable->value = "disabled";
+            else if (key == "vita3k_memory_mapping" &&
+                     self->launch_.options.contains("vita3k_memory_mapping") &&
+                     self->launch_.options.at("vita3k_memory_mapping") == "disabled")
+                variable->value = "disabled";
             else variable->value = nullptr; // Keep the diagnostic at the pinned core's defaults.
             return variable->value != nullptr;
         }

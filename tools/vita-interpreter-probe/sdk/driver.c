@@ -37,8 +37,9 @@ static int check(uint32_t instruction, uint64_t d0, uint32_t reason, uint32_t sv
     context.vfp_words[0] = d0;
     context.vfp_words[1] = d0 >> 32;
     context.cpsr = 0x10;
+    NightshadeVitaThreadRegisters thread = {0x13579bdf, 0x2468ace0};
     NightshadeVitaOutcome outcome = {0};
-    if (!nightshade_vita_cpu_run_v1(&context, &callbacks, 1, &outcome))
+    if (!nightshade_vita_cpu_run_v2(&context, &thread, &callbacks, 1, &outcome))
         return 1;
     const uint64_t result_d0 = ((uint64_t)context.vfp_words[1] << 32) | context.vfp_words[0];
     return outcome.attempted != 1 || outcome.reason != reason || outcome.detail != svc
@@ -47,6 +48,7 @@ static int check(uint32_t instruction, uint64_t d0, uint32_t reason, uint32_t sv
 
 int nightshade_vita_sdk_driver(void) {
     return check(0xe3a0002a, 0, NIGHTSHADE_VITA_QUANTUM, 0, 42, 0) // MOV r0, #42
+        || check(0xee1d0f70, 0, NIGHTSHADE_VITA_QUANTUM, 0, 0x2468ace0, 0) // MRC p15, 0, r0, c13, c0, 3
         || check(0xef000031, 0, NIGHTSHADE_VITA_SVC, 0x31, 0, 0) // SVC #0x31
         || check(0xe5900000, 0, NIGHTSHADE_VITA_MEMORY_FAULT, 0, 0, 0) // LDR r0, [r0]
         || check(0xe7f001f0, 0, NIGHTSHADE_VITA_UNDEFINED, 0, 0, 0) // UDF #0x10
