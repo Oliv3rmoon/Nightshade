@@ -8,7 +8,7 @@
 #include "disc_media.h"
 #include "catalog.h"
 #include "directory_fd.h"
-#include "homebrew_gamecube.h"
+#include "homebrew_dol.h"
 #include "homebrew_psp.h"
 #include "homebrew_vita.h"
 #include "homebrew_wiiu.h"
@@ -36,6 +36,9 @@
 namespace Nightshade::Retro {
 namespace {
 constexpr std::size_t kMaxRom = 128u << 20, kMaxState = 64u << 20;
+constexpr std::size_t kMaxRewindBytes = 16u << 20;
+constexpr std::size_t kMaxRewindPart = 1u << 20;
+constexpr std::size_t kMaxRewindPoints = 90; // Six seconds at 60 Hz, subject to the byte limit.
 // NSSTATE1 contains one core length and its payload checksum. NSSTATE2 also
 // includes a progress length, and its checksum binds the header and both parts.
 constexpr std::size_t kStateHeader = 112, kStateProgressHeader = 120;
@@ -187,6 +190,7 @@ bool Contains(const CoreOption& option, const std::string& value) {
 }
 constexpr char kPictureScaleOption[] = "nightshade_picture_scale";
 constexpr char kScreenFilterOption[] = "nightshade_screen_filter";
+constexpr char kTimeControlsOption[] = "nightshade_time_controls";
 constexpr char kFitScaling[] = "fit";
 constexpr char kIntegerScaling[] = "integer";
 const CoreOption& PictureOption() {
@@ -199,6 +203,13 @@ const CoreOption& ScreenFilterOption() {
     static const CoreOption option{kScreenFilterOption, "Screen filter",
         "Add CRT scanlines or a handheld LCD pixel grid. Both fade when the screen is too small to show the pattern.",
         "Nightshade picture", "off", "off", "off", {{"off", "Off"}, {"crt", "CRT scanlines"}, {"lcd", "LCD grid"}}};
+    return option;
+}
+const CoreOption& TimeControlsOption() {
+    static const CoreOption option{kTimeControlsOption, "Held playback controls",
+        "Hold the touchpad with R2 for 2x fast-forward, L2 for half speed, or D-pad Left to rewind recent frames. "
+        "Hardcore allows only fast-forward. Audio is muted while changing speed.",
+        "Nightshade controls", "off", "off", "off", {{"off", "Off"}, {"on", "On"}}};
     return option;
 }
 using OptionValues = std::map<std::string, std::string>;
@@ -338,8 +349,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool homebrew3ds = launch.core_id == "azahar";
     const bool homebrew_vita = launch.core_id == "vita3k";
     const bool homebrew_wiiu = launch.core_id == "cemu";
-    const bool homebrew_gamecube = launch.core_id == "dolphin";
-    const bool staged_homebrew = homebrew_vita || homebrew_wiiu || homebrew_gamecube;
+    const bool homebrew_dol = launch.core_id == "dolphin";
+    const bool staged_homebrew = homebrew_vita || homebrew_wiiu || homebrew_dol;
     const auto core_extension = homebrew_vita ? "vpk" : homebrew_wiiu ? "rpx" : "dol";
     const bool transient_homebrew = homebrew3ds || staged_homebrew;
     const bool without_game_saves = RunsWithoutGameSaves(launch.core_id);
@@ -354,9 +365,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool wiiu_bundle = wiiu_extension == ".wuhb";
     if (homebrew_wiiu && (system != Systems::System::wiiu || (!wiiu_bundle && wiiu_extension != ".rpx")))
         return Fail("Choose a Wii U diagnostic RPX program or WUHB bundle.");
-    if (homebrew_gamecube && (system != Systems::System::gamecube ||
-                             LowerExtension(std::filesystem::path(launch.game_path)) != ".dol"))
-        return Fail("Choose a GameCube diagnostic DOL program.");
+    if (homebrew_dol && ((system != Systems::System::gamecube && system != Systems::System::wii) ||
+                          LowerExtension(std::filesystem::path(launch.game_path)) != ".dol"))
+        return Fail("Choose a GameCube or Wii diagnostic DOL program from its own Library.");
     const bool probe_firmware = inspect_identity && (sega_cd || neogeo || saturn);
     if (without_game_saves && inspect_identity) return Fail("Save snapshots are unavailable in this homebrew adapter.");
     if (inspect_identity && (launch.save_profile_key.empty() || !identity ||
@@ -394,6 +405,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     player_one_mapping_warning_.clear();
     integer_scaling_ = false;
     screen_filter_ = ScreenFilter::off;
+    time_controls_supported_ = launch.core_id == "fceumm" && system == Systems::System::nes;
+    time_controls_ = rewind_failed_ = false;
+    playback_ = Playback::normal;
+    ClearRewindHistory();
     update_option_display_ = nullptr; updating_option_display_ = false;
     save_allowed_ = false;
     save_readiness_ = SaveReadiness::current;
@@ -440,7 +455,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         if (genesis) rom_limit = kBlastEmMaxCartridge;
         if (dreamcast) rom_limit = 16u << 20;
         if (staged_homebrew) rom_limit = 8u << 20;
-        if (homebrew_gamecube) rom_limit = Systems::HomebrewGameCube::kMaxDolBytes;
+        if (homebrew_dol) rom_limit = Systems::HomebrewDol::kMaxDolBytes;
         const auto extension = LowerExtension(game_path);
         const bool psp_pbp = psp && extension == ".pbp";
         if (psp) rom_limit = psp_pbp ? Systems::HomebrewPsp::kMaxPbpBytes : Systems::HomebrewPsp::kMaxElfBytes;
@@ -595,9 +610,15 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
             Fail("The Wii U diagnostic program has an invalid RPX header.");
             return failed();
         }
-        if (homebrew_gamecube && !Systems::HomebrewGameCube::IsDol(rom_, rom_.size())) {
-            Fail("The GameCube diagnostic program has an invalid DOL header.");
-            return failed();
+        if (homebrew_dol) {
+            const auto target = Systems::HomebrewDol::Identify(rom_);
+            const auto expected = system == Systems::System::wii ? Systems::HomebrewDol::Console::wii :
+                                                                   Systems::HomebrewDol::Console::gamecube;
+            if (target != expected) {
+                Fail(target == Systems::HomebrewDol::Console::invalid ? "The diagnostic program has an invalid DOL layout." :
+                                                                       "The diagnostic DOL belongs to the other Library.");
+                return failed();
+            }
         }
         if (psp_pbp) {
             const auto payload = Systems::HomebrewPsp::PbpElfOffset(rom_);
@@ -644,8 +665,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         }
     }
     if (load_game && transient_homebrew) {
+        const auto dolphin_prefix = system == Systems::System::wii ? ".wii-work-" : ".gamecube-work-";
         const auto prefix = homebrew_vita ? ".vita-work-" : homebrew_wiiu ? ".wiiu-work-" :
-                            homebrew_gamecube ? ".gamecube-work-" : ".3ds-work-";
+                            homebrew_dol ? dolphin_prefix : ".3ds-work-";
         homebrew_work_directory_ = CreateHomebrewWorkDirectory(launch.save_directory, prefix);
         if (homebrew_work_directory_.empty()) {
             Fail("A private homebrew working directory could not be opened.");
@@ -685,6 +707,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         integer_scaling_ = ConfiguredOption(PictureOption(), OptionScope::game).next_launch == kIntegerScaling;
         const auto filter = ConfiguredOption(ScreenFilterOption(), OptionScope::game).next_launch;
         screen_filter_ = filter == "crt" ? ScreenFilter::crt : filter == "lcd" ? ScreenFilter::lcd : ScreenFilter::off;
+        time_controls_ = time_controls_supported_ && ConfiguredOption(TimeControlsOption(), OptionScope::game).next_launch == "on";
     }
     if (inspect_options && launch.core_id == "melondsds") {
         const bool registered = RegisterOptions(DSPrelaunchOptions());
@@ -742,7 +765,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         return failed();
     }
     if (staged_homebrew && (!info.need_fullpath || !info.valid_extensions ||
-        !MatchesExtension(info.valid_extensions, core_extension) || (homebrew_gamecube && !info.block_extract))) {
+        !MatchesExtension(info.valid_extensions, core_extension) || (homebrew_dol && !info.block_extract))) {
         Fail("The core did not report full-path support for the diagnostic format.");
         return failed();
     }
@@ -774,7 +797,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         return failed();
     }
     // The stock Dolphin host core exports save functions. This adapter never uses them.
-    if (transient_homebrew && !homebrew_gamecube &&
+    if (transient_homebrew && !homebrew_dol &&
         (api_.serialize_size() || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) || api_.get_memory_size(RETRO_MEMORY_RTC))) {
         Fail("This homebrew core reported unsupported saves or save states.");
         return failed();
@@ -876,13 +899,31 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         CaptureBatterySnapshot(BatterySnapshot::Phase::before, before);
     return true;
 }
-bool Session::Run() {
+bool Session::AllowsPlayback(Playback playback) const {
+    if (playback == Playback::normal) return true;
+    if (!loaded_ || shutdown_ || !time_controls_ || hardware_open_ ||
+        (playback == Playback::rewind && rewind_failed_)) return false;
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    if (achievements_) {
+        using Achievements::Action;
+        return achievements_->Allows(playback == Playback::fast_forward ? Action::fast_forward :
+                                    playback == Playback::slow_motion ? Action::slow_motion : Action::rewind);
+    }
+#endif
+    return true;
+}
+bool Session::Run(Playback playback) {
     if (!loaded_ || active_.load() != this || shutdown_) return false;
+    if (playback == Playback::rewind || !AllowsPlayback(playback)) return false;
     battery_saved_for_exit_ = false;
     if (hardware_open_ && !host_.EnterHardware()) {
         shutdown_ = true; return Fail("The emulator's graphics context could not resume.");
     }
+    if (time_controls_ && AllowsPlayback(Playback::rewind) && ++frame_number_ % kRewindFrameInterval == 0)
+        rewind_capture_.emplace();
+    playback_ = playback;
     api_.run();
+    playback_ = Playback::normal;
     if (hardware_open_ && !host_.LeaveHardware()) {
         shutdown_ = true; return Fail("The game display could not be restored.");
     }
@@ -890,11 +931,83 @@ bool Session::Run() {
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
     if (!shutdown_ && achievements_) achievements_->EndFrame({api_.get_memory_data, api_.get_memory_size});
 #endif
+    if (!shutdown_ && rewind_capture_ && !rewind_capture_->pixels.empty()) CaptureRewindPoint();
+    rewind_capture_.reset();
     if (shutdown_ && launch_.core_id == "gw")
         return Fail(core_error_.empty() ? "The Game & Watch simulator stopped." : core_error_);
     if (shutdown_ && launch_.core_id == "azahar" && !core_error_.empty()) return Fail(core_error_);
     if (save_readiness_ != SaveReadiness::failed) save_readiness_ = SaveReadiness::pending;
     return !shutdown_;
+}
+void Session::ClearRewindHistory() {
+    rewind_history_.clear();
+    rewind_capture_.reset();
+    rewind_bytes_ = 0;
+    frame_number_ = 0;
+}
+void Session::CaptureRewindPoint() {
+    auto& point = *rewind_capture_;
+    const auto size = api_.serialize_size();
+    if (!size || size > kMaxRewindPart) {
+        rewind_failed_ = true;
+        ClearRewindHistory();
+        return;
+    }
+    try {
+        point.state.core.resize(size);
+        if (Serialize(point.state.core.data(), size)) {
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+            if (achievements_) {
+                auto progress = achievements_->SaveProgress();
+                // Skip a sample when the evaluator cannot provide matching progress.
+                if (!progress) return;
+                point.state.progress = std::move(*progress);
+            }
+#endif
+            point.frame_number = frame_number_;
+            const auto bytes = point.Bytes();
+            if (bytes > kMaxRewindBytes) return;
+            while (rewind_bytes_ + bytes > kMaxRewindBytes || rewind_history_.size() >= kMaxRewindPoints) {
+                rewind_bytes_ -= rewind_history_.front().Bytes();
+                rewind_history_.pop_front();
+            }
+            rewind_history_.push_back(std::move(point));
+            rewind_bytes_ += bytes;
+            return;
+        }
+    } catch (const std::bad_alloc&) {
+        // History is optional; keep the running game on allocation failure.
+    }
+    rewind_failed_ = true;
+    ClearRewindHistory();
+}
+void Session::DropNewestRewindPoint() {
+    rewind_bytes_ -= rewind_history_.back().Bytes();
+    rewind_history_.pop_back();
+}
+bool Session::RewindFrame() {
+    if (active_.load() != this || !AllowsPlayback(Playback::rewind)) return false;
+    error_.clear();
+    while (!rewind_history_.empty() && rewind_history_.back().frame_number >= frame_number_)
+        DropNewestRewindPoint();
+    if (rewind_history_.empty()) return false;
+    auto& point = rewind_history_.back();
+    SavedState previous;
+    playback_ = Playback::rewind;
+    const bool restored = RestoreState(point.state.core, point.state.progress, previous);
+    playback_ = Playback::normal;
+    if (!restored) {
+        rewind_failed_ = true;
+        ClearRewindHistory();
+        return false;
+    }
+    frame_number_ = point.frame_number;
+    undo_load_state_.reset();
+    auto image = point.image;
+    image.pixels = point.pixels.data();
+    host_.Video(image);
+    DropNewestRewindPoint();
+    return true;
 }
 void Session::IdleAchievements() {
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
@@ -923,6 +1036,7 @@ bool Session::Close() {
     report_content_.reset();
     exit_battery_.reset();
     undo_load_state_.reset();
+    ClearRewindHistory();
     if (!homebrew_work_directory_.empty()) {
         std::error_code error;
         std::filesystem::remove_all(homebrew_work_directory_, error);
@@ -1218,6 +1332,7 @@ bool Session::LoadState(unsigned slot) {
     SavedState previous;
     if (!RestoreState(body.first(core_size), body.subspan(core_size), previous)) return false;
     undo_load_state_ = std::move(previous);
+    ClearRewindHistory();
     return true;
 }
 bool Session::UndoLoadState() {
@@ -1226,6 +1341,7 @@ bool Session::UndoLoadState() {
     SavedState previous;
     if (!RestoreState(undo_load_state_->core, undo_load_state_->progress, previous)) return false;
     undo_load_state_.reset();
+    ClearRewindHistory();
     return true;
 }
 bool Session::RestoreState(std::span<const std::uint8_t> state,
@@ -1293,7 +1409,8 @@ bool Session::SetOption(const std::string& key, const std::string& value) {
     return true;
 }
 std::string Session::FactoryOption(const CoreOption& option) const {
-    if (option.key == kPictureScaleOption || option.key == kScreenFilterOption) return option.default_value;
+    if (option.key == kPictureScaleOption || option.key == kScreenFilterOption || option.key == kTimeControlsOption)
+        return option.default_value;
     const auto initial = launch_.options.find(option.key);
     return initial != launch_.options.end() && Contains(option, initial->second) ? initial->second : option.default_value;
 }
@@ -1317,7 +1434,7 @@ bool Session::RegisterOptions(std::vector<CoreOption> options) {
     if (options.size() > 256) return false;
     for (auto& option : options) {
         if (option.key.empty() || option.values.empty() || parsed.contains(option.key)) return false;
-        if (option.key == kPictureScaleOption || option.key == kScreenFilterOption) continue;
+        if (option.key == kPictureScaleOption || option.key == kScreenFilterOption || option.key == kTimeControlsOption) continue;
         // SwanStation defaults to two digital ports when this option is absent.
         if (launch_.core_id == "swanstation" && option.key == "swanstation_ControllerPorts_MultitapMode") continue;
         if (option.label.empty()) option.label = option.key;
@@ -1338,6 +1455,11 @@ std::vector<CoreOption> Session::Options(OptionScope scope) const {
     for (const auto& key : option_order_)
         result.push_back(ConfiguredOption(options_.at(key), scope));
     if (!options_file_.empty()) {
+        if (time_controls_supported_) {
+            auto controls = TimeControlsOption();
+            controls.selected = time_controls_ ? "on" : "off";
+            result.push_back(ConfiguredOption(std::move(controls), scope));
+        }
         auto filter = ScreenFilterOption();
         filter.selected = screen_filter_ == ScreenFilter::crt ? "crt" : screen_filter_ == ScreenFilter::lcd ? "lcd" : "off";
         result.push_back(ConfiguredOption(std::move(filter), scope));
@@ -1443,6 +1565,7 @@ bool Session::SaveOption(const std::string& key, const std::string& value, Optio
     const auto found = options_.find(key);
     const auto* option = key == kPictureScaleOption ? &PictureOption() :
         key == kScreenFilterOption ? &ScreenFilterOption() :
+        key == kTimeControlsOption && time_controls_supported_ ? &TimeControlsOption() :
         found != options_.end() ? &found->second : nullptr;
     if (!option || !Contains(*option, value)) return Fail("That setting is unavailable in this core.");
     auto next = system ? system_options_ : saved_options_;
@@ -1515,6 +1638,10 @@ bool Session::Environment(unsigned command, void* data) {
         info->iface = self->save_files_.Activate(self->save_files_directory_); return true;
     }
     case RETRO_ENVIRONMENT_GET_CAN_DUPE: *static_cast<bool*>(data) = true; return true;
+    case RETRO_ENVIRONMENT_GET_FASTFORWARDING:
+        if (!self->time_controls_) return false;
+        *static_cast<bool*>(data) = self->playback_ == Playback::fast_forward;
+        return true;
     case RETRO_ENVIRONMENT_GET_LANGUAGE: *static_cast<unsigned*>(data) = RETRO_LANGUAGE_ENGLISH; return true;
     case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION: *static_cast<unsigned*>(data) = 2; return true;
     case RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION: *static_cast<unsigned*>(data) = 1; return true;
@@ -1629,8 +1756,10 @@ bool Session::Environment(unsigned command, void* data) {
             const std::string_view key(variable->key);
             if (key == "dolphin_cpu_core") variable->value = "5"; // Cached Interpreter
             else if (key == "dolphin_dsp_hle") variable->value = "enabled";
+            else if (key == "dolphin_wiimote_default_device") variable->value = "upright";
             else if (key == "dolphin_main_cpu_thread" || key == "dolphin_fastmem" || key == "dolphin_fastmem_arena" ||
-                     key == "dolphin_cheats_enabled" || key == "dolphin_cheats_import") variable->value = "disabled";
+                     key == "dolphin_cheats_enabled" || key == "dolphin_cheats_import" ||
+                     key == "dolphin_bluetooth_passthrough" || key == "dolphin_dsu_enabled") variable->value = "disabled";
             else variable->value = nullptr;
             return variable->value != nullptr;
         }
@@ -1693,6 +1822,20 @@ void Session::Video(const void* pixels, unsigned width, unsigned height, std::si
         self->Fail("The core produced an unsupported video frame."); return;
     }
     self->host_.Video({pixels, width, height, pitch, self->pixel_format_});
+    if (!self->rewind_capture_) return;
+    const auto row = static_cast<std::size_t>(width) * bytes;
+    if (height > kMaxRewindPart / row) return;
+    auto& point = *self->rewind_capture_;
+    try {
+        point.pixels.resize(row * height);
+        const auto* source = static_cast<const std::uint8_t*>(pixels);
+        for (unsigned y = 0; y < height; ++y)
+            std::memcpy(point.pixels.data() + y * row, source + y * pitch, row);
+        point.image = {nullptr, width, height, row, self->pixel_format_};
+    } catch (const std::bad_alloc&) {
+        self->rewind_failed_ = true;
+        self->ClearRewindHistory();
+    }
 }
 std::uintptr_t Session::HardwareFramebuffer() {
     auto* self = active_.load();
@@ -1709,7 +1852,8 @@ void Session::AudioSample(std::int16_t left, std::int16_t right) {
 std::size_t Session::AudioBatch(const std::int16_t* samples, std::size_t frames) {
     auto* self = active_.load();
     if (!self || !samples || frames > 65536) return 0;
-    if (self->av_.timing.sample_rate > 0) self->host_.Audio({samples, frames * 2}, self->av_.timing.sample_rate);
+    if (self->playback_ == Playback::normal && self->av_.timing.sample_rate > 0)
+        self->host_.Audio({samples, frames * 2}, self->av_.timing.sample_rate);
     return frames;
 }
 void Session::PollInput() { if (auto* self = active_.load()) self->host_.PollInput(); }

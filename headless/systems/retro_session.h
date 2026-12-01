@@ -12,6 +12,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -128,6 +129,8 @@ struct CoreOption {
 enum class OptionScope { game, system };
 enum class SaveReadiness { unavailable, current, pending, failed };
 enum class ScreenFilter { off, crt, lcd };
+enum class Playback { normal, fast_forward, slow_motion, rewind };
+inline constexpr unsigned kRewindFrameInterval = 4;
 class Session {
 public:
     explicit Session(Host& host) : host_(host) {}
@@ -146,7 +149,13 @@ public:
     // loaded temporarily, without live saves, restore replay, or frontend output.
     std::optional<BatterySnapshot::Identity> InspectSnapshotIdentity(const Api& api, const Launch& launch);
     std::optional<AchievementCartridge> InspectAchievementCartridge(const Api& api, const Launch& launch);
-    bool Run();
+    // Run one forward frame. The presenter controls wall-clock pacing.
+    bool Run(Playback playback = Playback::normal);
+    bool TimeControlsEnabled() const { return time_controls_; }
+    bool AllowsPlayback(Playback playback) const;
+    // Restore and present an earlier in-memory checkpoint without running a frame.
+    // A false result can also mean the player has reached the end of history.
+    bool RewindFrame();
     void IdleAchievements();
     bool Close(); // reports a save failure, even though the core is always unloaded
     bool SaveRam();
@@ -214,7 +223,17 @@ private:
     struct SavedState {
         std::vector<std::uint8_t> core, progress;
     };
+    struct RewindPoint {
+        std::uint64_t frame_number = 0;
+        SavedState state;
+        Frame image;
+        std::vector<std::uint8_t> pixels;
+        std::size_t Bytes() const { return state.core.capacity() + state.progress.capacity() + pixels.capacity(); }
+    };
     bool RestoreState(std::span<const std::uint8_t> state, std::span<const std::uint8_t> progress, SavedState& previous);
+    void CaptureRewindPoint();
+    void ClearRewindHistory();
+    void DropNewestRewindPoint();
     bool Fail(const std::string& message);
     bool ValidAV(const retro_system_av_info&) const;
     Host& host_;
@@ -232,6 +251,12 @@ private:
     std::optional<ArchivedContent> archived_;
     std::vector<std::uint8_t> rom_;
     std::optional<SavedState> undo_load_state_;
+    std::deque<RewindPoint> rewind_history_;
+    std::optional<RewindPoint> rewind_capture_;
+    std::size_t rewind_bytes_ = 0;
+    std::uint64_t frame_number_ = 0;
+    Playback playback_ = Playback::normal;
+    bool time_controls_supported_ = false, time_controls_ = false, rewind_failed_ = false;
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
     std::unique_ptr<Achievements::Session> achievements_;
 #endif

@@ -27,9 +27,9 @@ In the kit itself, `self_update_check` also copies the catalog entry's
 `github_release.h` and `github_release.c` are ProsperoEden's own: a build that
 names a GitHub repository (`EDEN_UPDATE_REPOSITORY`) asks that repository's
 newest release instead of the catalog and fills the same offer, so the
-download, the helper and the dialog are the kit's, unchanged. Its trust is
-TLS and the release's own `SHA256SUMS`, not the catalog's signature (see the
-header). For it, `update_check.c` has one more reader,
+download, the helper and the dialog are the kit's, unchanged. The default
+verifies the release ZIP against SHA256SUMS over TLS. A build can also require
+the publisher's Ed25519 signature over SHA256SUMS (see below and the header). For it, `update_check.c` has one more reader,
 `update_check_json_array_next` (an array's elements of any type, read once),
 `self_update_ps5.c` has `self_update_check_self_from`, which is
 `self_update_check_self` when no repository is named, and its `console_fetch`
@@ -44,6 +44,29 @@ instead of `releases/latest`, the release `github_release_pick` chooses from it 
 the installed version's line, its first two numbers, a pre-release or not; never another line),
 then that release's `SHA256SUMS` and ZIP as before. The offer has two more fields, `prerelease`
 and `release_title`, for the dialog only; the helper is told what any update tells it.
+
+## Signed Nightshade releases
+
+Build with `EDEN_UPDATE_GITHUB_PUBLIC_KEY` set to the 32-byte raw publisher
+public key encoded as 64 hexadecimal characters. This setting requires a
+nonempty `EDEN_UPDATE_REPOSITORY`. The build script accepts the public key
+as an environment variable and passes it to CMake.
+
+After packaging the release, sign the final checksum file with the
+publisher's Ed25519 private key using OpenSSL 3:
+
+```sh
+openssl pkeyutl -sign -rawin -inkey /path/to/release-key.pem \
+    -in dist/SHA256SUMS -out dist/SHA256SUMS.sig
+```
+
+Upload `SHA256SUMS.sig` alongside `SHA256SUMS` and the release ZIP. Keep the
+checksum file byte-for-byte identical after signing. A build configured with
+the publisher key requires a valid raw 64-byte signature for both stable
+and test builds. An absent or invalid signature prevents an update offer.
+The default configuration leaves the key empty for existing release assets.
+
+## Apps
 
 For Nightshade's Apps (`headless/apps.h`), which install and update other apps from their own
 GitHub releases, the kit has three more things. `github_release_asset_check` finds a release's

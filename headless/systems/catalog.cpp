@@ -4,7 +4,7 @@
 #include "directory_fd.h"
 #include "frontend_media.h"
 #include "homebrew_3ds_exec.h"
-#include "homebrew_gamecube.h"
+#include "homebrew_dol.h"
 #include "homebrew_vita.h"
 #include "homebrew_wiiu.h"
 #include "optical_disc.h"
@@ -246,8 +246,9 @@ std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::pa
         if (!(use_cache ? cache->matches(root.system, path_text, matches) : matches())) return {};
     }
     if (!result.folder && (root.system == System::gamecube || root.system == System::wii)) {
-        if (root.system == System::gamecube && Extension(relative.filename().string()) == "dol") {
-            if (!HomebrewGameCube::ReadDolHeader(path)) return {};
+        if (Extension(relative.filename().string()) == "dol") {
+            const auto target = root.system == System::wii ? HomebrewDol::Console::wii : HomebrewDol::Console::gamecube;
+            if (HomebrewDol::IdentifyFile(path) != target) return {};
         } else {
             const auto matches = [&] {
                 const auto disc = ProbeOpticalDisc(path);

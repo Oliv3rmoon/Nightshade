@@ -311,6 +311,18 @@ A game's own choices take precedence over the current player's system defaults. 
 
 For Nintendo DS, open the **Audio** category to choose **Sound interpolation** before launch. None matches the original DS audio. Linear, Cosine, Cubic, and Gaussian smooth the sound between samples.
 
+### Held playback controls for NES
+
+In an NES game's **Game settings**, turn **Held playback controls** on for the next launch. The factory setting is Off. Choose it in **System defaults** to apply it to NES games on the current player profile.
+
+| Hold during play | Action |
+| --- | --- |
+| Touchpad + R2 | Fast-forward at 2× speed |
+| Touchpad + L2 | Play at half speed |
+| Touchpad + D-pad Left | Rewind through recent frames |
+
+Release either button to return to normal speed and audio. Rewind history stays in memory for the current session, and loading a save state starts a new history. RetroAchievements Hardcore allows fast-forward and disables slow motion and rewind. **Touchpad + L1** still pauses.
+
 ### Classic achievements
 
 In a development build with RetroAchievements enabled, open **Game settings** for an NES, SNES, Game Boy, Game Boy Color, or Game Boy Advance game and press **R3**. Choose **Softcore** or **Hardcore**, then select **Sign in and start**. The PS5 hides the password while you type. This sends your sign-in, cartridge hash, and achievement activity to RetroAchievements. Your sign-in lasts for this game session.

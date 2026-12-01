@@ -22,12 +22,10 @@
  * Anything else is no offer: no release, GitHub's rate limit (60 requests an hour from one
  * address), an answer that can't be read, a release without both files.
  *
- * Trust. The catalog's offer is vouched for by the catalog's Ed25519 signature over its
- * manifest. This one is not signed: it trusts TLS to api.github.com and github.com (and the
- * file host github.com sends a download to, self_update_url_allowed) and the release's own
- * SHA256SUMS, the same trust as a player who downloads the release by hand from its page. The
- * helper still checks what it unpacks before anything is replaced: the title ID and the
- * content version in the ZIP's param.json must be this app's and the offered one.
+ * Trust. A build with EDEN_UPDATE_GITHUB_PUBLIC_KEY authenticates the exact SHA256SUMS bytes
+ * against the raw detached SHA256SUMS.sig and the built-in publisher key, including test builds.
+ * The default build uses TLS to GitHub and the release's SHA256SUMS. The catalog authenticates
+ * its own manifest separately. The update helper checks the title ID and version in the ZIP.
  *
  * Test builds (Settings > Diagnostics > Test builds, github_release_test_check) ask the
  * repository's list of releases instead, https://api.github.com/repos/<owner/name>/releases?
@@ -98,7 +96,8 @@ extern "C"
         GITHUB_RELEASE_NO_HASH = 19,         /* neither SHA256SUMS nor a digest of the file */
         GITHUB_RELEASE_HASHES_DIFFER = 20,   /* SHA256SUMS and GitHub's digest of the file differ */
         GITHUB_RELEASE_BAD_TAG = 21,         /* a tag that can't be in a download's address */
-        GITHUB_RELEASE_OWNER_CHANGED = 22    /* a renamed repository's redirect led to another owner */
+        GITHUB_RELEASE_OWNER_CHANGED = 22,  /* a renamed repository's redirect led to another owner */
+        GITHUB_RELEASE_BAD_SIGNATURE = 23   /* signed checksums could not be authenticated */
     } github_release_reason;
 
     /* What the check found, for the log. */
@@ -194,6 +193,17 @@ extern "C"
                                                   const char *title_id, const char *installed,
                                                   self_update_offer *offer,
                                                   github_release_report *report);
+
+    /* A GitHub release check requiring a detached raw Ed25519 SHA256SUMS.sig.
+     * key_hex is the configured public key (64 hexadecimal characters). */
+    self_update_check_result github_release_check_signed(const self_update_platform *platform,
+                                                         const char *repository, const char *name,
+                                                         const char *title_id, const char *installed,
+                                                         self_update_offer *offer, github_release_report *report,
+                                                         const char *key_hex, int tests);
+    self_update_check_result self_update_check_self_signed(const char *repository, const char *name,
+                                                           self_update_offer *offer, github_release_report *report,
+                                                           const char *key_hex, int tests);
 
     /* Where the update check asks: the catalog when `repository` is NULL or empty
      * (self_update_check(), exactly as without this file; `name` is not used and `report` is

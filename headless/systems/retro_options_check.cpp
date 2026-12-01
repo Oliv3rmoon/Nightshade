@@ -89,6 +89,12 @@ std::string Read(const fs::path& path) {
 void Write(const fs::path& path, const std::string& text) {
     std::ofstream output(path, std::ios::binary); output << text; assert(output.good());
 }
+CoreOption Option(const Session& session, std::string_view key, OptionScope scope = OptionScope::game) {
+    const auto options = session.Options(scope);
+    const auto found = std::find_if(options.begin(), options.end(), [key](const auto& option) { return option.key == key; });
+    assert(found != options.end() && "missing option in fixture");
+    return *found;
+}
 void CheckSystemDefaults(const fs::path& base, const Api& api, TestHost& host, Launch launch) {
     using Nightshade::Systems::Key;
     using Nightshade::Systems::System;
@@ -103,17 +109,11 @@ void CheckSystemDefaults(const fs::path& base, const Api& api, TestHost& host, L
     auto second = launch;
     second.game_key = Key({System::gb, "fixture", "second.gb"});
 
-    const auto row = [](const Session& session, std::string_view key, OptionScope scope = OptionScope::game) {
-        for (const auto& option : session.Options(scope)) if (option.key == key) return option;
-        assert(false && "missing option in fixture");
-        return CoreOption{};
-    };
-
     Session session(host);
     assert(session.InspectOptions(api, launch) && session.HasSystemDefaults());
     assert(!fs::exists(launch.settings_directory) && !fs::exists(launch.save_directory));
-    assert(row(session, scaling).next_launch == "fit" && row(session, scaling).inherits_system_default);
-    assert(row(session, "test_video", OptionScope::system).next_launch == "on");
+    assert(Option(session, scaling).next_launch == "fit" && Option(session, scaling).inherits_system_default);
+    assert(Option(session, "test_video", OptionScope::system).next_launch == "on");
     assert(session.SaveOption(scaling, "integer", OptionScope::system));
     assert(session.SaveOption("test_mode", "fast", OptionScope::system));
     assert(session.SaveOption("test_video", "off", OptionScope::system));
@@ -123,27 +123,27 @@ void CheckSystemDefaults(const fs::path& base, const Api& api, TestHost& host, L
     assert(manifest.at("schema") == "nightshade-system-options/1" && manifest.at("profile") == "profile-one");
     assert(manifest.at("core") == "mgba" && manifest.at("system") == "gb");
     assert(!fs::exists(session.OptionsFile()) && !fs::exists(launch.save_directory));
-    assert(!session.IntegerScaling() && row(session, scaling).next_launch == "integer");
+    assert(!session.IntegerScaling() && Option(session, scaling).next_launch == "integer");
 
     assert(session.Open(api, second) && value_on_load == "fast" && Current("test_video") == "off" && session.IntegerScaling());
-    assert(row(session, "test_mode").inherits_system_default);
+    assert(Option(session, "test_mode").inherits_system_default);
     assert(session.SaveOption(scaling, "fit") && session.SaveOption("test_mode", "accurate"));
-    assert(session.IntegerScaling() && Current() == "fast" && !row(session, scaling).inherits_system_default);
+    assert(session.IntegerScaling() && Current() == "fast" && !Option(session, scaling).inherits_system_default);
     const auto game_path = session.OptionsFile();
     const auto saved_game = Read(game_path);
     assert(Read(system_path) == saved_system);
     assert(session.Close() && session.Open(api, second));
-    assert(!session.IntegerScaling() && value_on_load == "accurate" && !row(session, "test_mode").inherits_system_default);
+    assert(!session.IntegerScaling() && value_on_load == "accurate" && !Option(session, "test_mode").inherits_system_default);
     assert(session.Close() && session.Open(api, launch));
     assert(session.IntegerScaling() && value_on_load == "fast" && session.Close());
 
     auto another_system = launch;
     another_system.game_key = Key({System::gbc, "fixture", "third.gbc"});
-    assert(session.InspectOptions(api, another_system) && row(session, scaling).next_launch == "fit");
+    assert(session.InspectOptions(api, another_system) && Option(session, scaling).next_launch == "fit");
     auto another_profile = launch;
     another_profile.save_profile_key = "profile-two";
     another_profile.settings_directory = (profiles / "two/config").string();
-    assert(session.InspectOptions(api, another_profile) && row(session, scaling).next_launch == "fit");
+    assert(session.InspectOptions(api, another_profile) && Option(session, scaling).next_launch == "fit");
     fs::create_directories(another_profile.settings_directory);
     const auto copied = fs::path(another_profile.settings_directory) / system_path.filename();
     Write(copied, saved_system);
@@ -151,17 +151,17 @@ void CheckSystemDefaults(const fs::path& base, const Api& api, TestHost& host, L
     assert(!session.ResetOptions(OptionScope::system) && Read(copied) == saved_system);
 
     assert(session.InspectOptions(api, launch) && session.ResetOptions(OptionScope::system));
-    assert(row(session, scaling, OptionScope::system).next_launch == "fit");
-    assert(row(session, "test_video", OptionScope::system).next_launch == "on");
+    assert(Option(session, scaling, OptionScope::system).next_launch == "fit");
+    assert(Option(session, "test_video", OptionScope::system).next_launch == "on");
     assert(Read(game_path) == saved_game);
-    assert(session.InspectOptions(api, second) && !row(session, "test_mode").inherits_system_default);
+    assert(session.InspectOptions(api, second) && !Option(session, "test_mode").inherits_system_default);
     assert(session.SaveOption(scaling, "integer", OptionScope::system));
     assert(session.SaveOption("test_mode", "fast", OptionScope::system));
     auto mapping = Eden::kDefaultMapping;
     std::swap(mapping[0], mapping[1]);
     assert(session.SavePlayerOneMapping(mapping) && session.ResetOptions());
-    assert(session.PlayerOneMapping() == mapping && row(session, scaling).inherits_system_default);
-    assert(row(session, scaling).next_launch == "integer" && row(session, "test_mode").next_launch == "fast");
+    assert(session.PlayerOneMapping() == mapping && Option(session, scaling).inherits_system_default);
+    assert(Option(session, scaling).next_launch == "integer" && Option(session, "test_mode").next_launch == "fast");
 
     Session stale(host);
     assert(stale.InspectOptions(api, launch));
@@ -183,10 +183,49 @@ void CheckSystemDefaults(const fs::path& base, const Api& api, TestHost& host, L
 
     Write(system_path, "malformed settings");
     assert(session.InspectOptions(api, second) && !session.SystemOptionsWarning().empty());
-    assert(row(session, scaling).next_launch == "fit" && session.PlayerOneMapping() == mapping);
+    assert(Option(session, scaling).next_launch == "fit" && session.PlayerOneMapping() == mapping);
     assert(!session.ResetOptions(OptionScope::system) && Read(system_path) == "malformed settings");
-    assert(session.SaveOption(scaling, "integer") && row(session, scaling).next_launch == "integer");
+    assert(session.SaveOption(scaling, "integer") && Option(session, scaling).next_launch == "integer");
     assert(Read(system_path) == "malformed settings");
+}
+void CheckPlaybackSettings(const fs::path& base, const Api& api, TestHost& host, Launch launch) {
+    using Nightshade::Systems::Key;
+    using Nightshade::Systems::System;
+    constexpr char playback[] = "nightshade_time_controls";
+    launch.game_key = Key({System::nes, "fixture", "first.nes"});
+    launch.core_id = "fceumm";
+    launch.save_profile_key = "player-one";
+    launch.settings_directory = (base / "playback/player-one/config").string();
+    launch.save_directory = (base / "playback/player-one/saves").string();
+
+    Session session(host);
+    assert(session.InspectOptions(api, launch) && session.HasSystemDefaults());
+    assert(Option(session, playback).next_launch == "off" && Option(session, playback).inherits_system_default);
+    assert(!fs::exists(launch.settings_directory) && !fs::exists(launch.save_directory));
+    assert(!session.SaveOption(playback, "invalid") && session.SaveOption(playback, "on", OptionScope::system));
+
+    auto other_game = launch;
+    other_game.game_key = Key({System::nes, "fixture", "second.nes"});
+    assert(session.Open(api, other_game) && session.TimeControlsEnabled());
+    assert(Option(session, playback).selected == "on" && Option(session, playback).inherits_system_default);
+    assert(session.SaveOption(playback, "off") && session.TimeControlsEnabled());
+    assert(Option(session, playback).next_launch == "off" && !Option(session, playback).inherits_system_default);
+    assert(session.Close() && session.Open(api, other_game) && !session.TimeControlsEnabled());
+    assert(session.ResetOptions() && Option(session, playback).next_launch == "on");
+    assert(session.Close() && session.Open(api, other_game) && session.TimeControlsEnabled() && session.Close());
+    assert(session.InspectOptions(api, launch) && Option(session, playback).next_launch == "on");
+
+    auto other_profile = launch;
+    other_profile.save_profile_key = "player-two";
+    other_profile.settings_directory = (base / "playback/player-two/config").string();
+    assert(session.InspectOptions(api, other_profile) && Option(session, playback).next_launch == "off");
+
+    auto fds = launch;
+    fds.game_key = Key({System::fds, "fixture", "disk.fds"});
+    assert(session.InspectOptions(api, fds) && !session.TimeControlsEnabled());
+    const auto fds_options = session.Options();
+    assert(std::none_of(fds_options.begin(), fds_options.end(), [&](const auto& option) { return option.key == playback; }));
+    assert(!session.SaveOption(playback, "on"));
 }
 }
 int main(int argc, char** argv) {
@@ -202,21 +241,23 @@ int main(int argc, char** argv) {
         Session session(host); assert(session.Open(api, launch));
         config = session.OptionsFile();
         assert(value_on_load == "accurate" && !Changed());
-        auto options = session.Options(); assert(options.size() == 3 && options[0].label == "CPU mode");
-        assert(options[0].default_value == "accurate" && options[0].selected == "accurate" && options[0].next_launch == "accurate");
-        if (registration) assert(options[0].description == "Choose the emulated CPU mode." && options[0].values[0].label == "Fast");
-        if (registration >= 3) assert(options[0].category == "Processor" && options[1].category == "Picture");
+        const auto cpu = Option(session, "test_mode");
+        const auto video = Option(session, "test_video");
+        assert(cpu.label == "CPU mode" && video.label == "Video filter");
+        assert(cpu.default_value == "accurate" && cpu.selected == "accurate" && cpu.next_launch == "accurate");
+        if (registration) assert(cpu.description == "Choose the emulated CPU mode." && cpu.values.front().label == "Fast");
+        if (registration >= 3) assert(cpu.category == "Processor" && video.category == "Picture");
         assert(!session.SaveOption("missing", "fast") && !session.SaveOption("test_mode", "invalid"));
         assert(session.SaveOption("test_mode", "fast"));
-        assert(Current() == "accurate" && !Changed() && session.Options()[0].next_launch == "fast");
+        assert(Current() == "accurate" && !Changed() && Option(session, "test_mode").next_launch == "fast");
         assert(session.Close() && session.Open(api, launch) && value_on_load == "fast");
-        assert(session.Options()[0].next_launch == "fast");
+        assert(Option(session, "test_mode").next_launch == "fast");
         const auto good = Read(config);
         Write(config + ".pending", "owned by an interrupted save");
         assert(!session.SaveOption("test_mode", "accurate") && Read(config) == good);
-        assert(session.Options()[0].next_launch == "fast" && Read(config + ".pending") == "owned by an interrupted save");
+        assert(Option(session, "test_mode").next_launch == "fast" && Read(config + ".pending") == "owned by an interrupted save");
         fs::remove(config + ".pending");
-        assert(session.ResetOptions() && Current() == "fast" && session.Options()[0].next_launch == "accurate");
+        assert(session.ResetOptions() && Current() == "fast" && Option(session, "test_mode").next_launch == "accurate");
         assert(session.Close());
     }
     registration = 4;
@@ -225,7 +266,7 @@ int main(int argc, char** argv) {
         assert(environment(RETRO_ENVIRONMENT_SET_VARIABLE, nullptr));
         retro_variable forced{"test_mode", "fast"}; assert(environment(RETRO_ENVIRONMENT_SET_VARIABLE, &forced));
         assert(Changed() && !Changed() && Current() == "fast" && display_updates);
-        assert(!session.Options()[1].visible);
+        assert(!Option(session, "test_video").visible);
         Register(); assert(Current() == "fast");
         assert(session.SaveOption("test_mode", "fast"));
         assert(session.Close());
@@ -253,7 +294,7 @@ int main(int argc, char** argv) {
     {
         auto overridden = launch; overridden.options["test_mode"] = "fast";
         Session session(host); assert(session.Open(api, overridden));
-        assert(session.ResetOptions() && session.Options()[0].next_launch == "fast");
+        assert(session.ResetOptions() && Option(session, "test_mode").next_launch == "fast");
         assert(session.SaveOption("test_mode", "accurate"));
         assert(session.Close() && session.Open(api, overridden) && value_on_load == "accurate");
         assert(session.ResetOptions() && session.Close());
@@ -287,7 +328,8 @@ int main(int argc, char** argv) {
     reject_load = true;
     {
         Session session(host); assert(!session.Open(api, launch));
-        assert(session.Options().size() == 3 && session.SaveOption("test_mode", "fast"));
+        assert(Option(session, "test_mode").label == "CPU mode" && Option(session, "test_video").visible);
+        assert(session.SaveOption("test_mode", "fast"));
         reject_load = false; assert(session.Open(api, launch) && value_on_load == "fast");
         assert(session.Close());
     }
@@ -302,35 +344,44 @@ int main(int argc, char** argv) {
         auto picture = launch;
         picture.settings_directory = (base / "picture/config").string();
         constexpr char scaling[] = "nightshade_picture_scale";
+        constexpr char filter[] = "nightshade_screen_filter";
         Session session(host);
         assert(session.InspectOptions(no_options, picture));
-        auto options = session.Options();
-        assert(options.size() == 1 && options[0].key == scaling && options[0].next_launch == "fit");
+        assert(Option(session, scaling).next_launch == "fit" && Option(session, filter).next_launch == "off");
         const auto picture_file = session.OptionsFile();
         fs::create_directories(picture.settings_directory);
         Write(picture_file, document.dump()); // legacy file with only core settings
         assert(session.InspectOptions(no_options, picture));
-        assert(!session.IntegerScaling() && session.Options()[0].next_launch == "fit");
+        assert(!session.IntegerScaling() && Option(session, scaling).next_launch == "fit");
+        assert(session.PictureFilter() == ScreenFilter::off && Option(session, filter).next_launch == "off");
         assert(!session.SaveOption(scaling, "stretch") && session.SaveOption(scaling, "integer"));
+        assert(!session.SaveOption(filter, "invalid") && session.SaveOption(filter, "crt"));
         const auto updated = nlohmann::json::parse(Read(picture_file));
         assert(updated.at("schema") == document.at("schema"));
-        assert(updated.at("values").at("test_mode") == "fast" && updated.at("values").at(scaling) == "integer");
-        assert(!session.IntegerScaling() && session.Options()[0].next_launch == "integer");
+        const auto& values = updated.at("values");
+        assert(values.at("test_mode") == "fast" && values.at(scaling) == "integer" && values.at(filter) == "crt");
+        assert(!session.IntegerScaling() && Option(session, scaling).next_launch == "integer");
+        assert(session.PictureFilter() == ScreenFilter::off && Option(session, filter).next_launch == "crt");
         assert(session.Open(no_options, picture) && session.IntegerScaling());
-        retro_variable core_spoof[]{{scaling, "Spoof; stretched"}, {}};
+        assert(session.PictureFilter() == ScreenFilter::crt);
+        retro_variable core_spoof[]{{scaling, "Spoof; stretched"}, {filter, "Spoof; off|lcd"}, {}};
         assert(environment(RETRO_ENVIRONMENT_SET_VARIABLES, core_spoof));
-        retro_variable query{scaling, nullptr};
-        retro_variable write{scaling, "fit"};
-        assert(!environment(RETRO_ENVIRONMENT_GET_VARIABLE, &query) && !query.value);
-        assert(!environment(RETRO_ENVIRONMENT_SET_VARIABLE, &write));
-        assert(session.Options().size() == 1 && session.IntegerScaling());
+        for (const auto& [key, value] : {std::pair{scaling, "fit"}, std::pair{filter, "lcd"}}) {
+            retro_variable query{key, nullptr};
+            retro_variable write{key, value};
+            assert(!environment(RETRO_ENVIRONMENT_GET_VARIABLE, &query) && !query.value);
+            assert(!environment(RETRO_ENVIRONMENT_SET_VARIABLE, &write));
+        }
+        assert(Option(session, scaling).selected == "integer" && Option(session, filter).selected == "crt");
         auto other_profile = picture;
         other_profile.settings_directory = (base / "other-picture/config").string();
         assert(session.Close() && session.Open(no_options, other_profile) && !session.IntegerScaling());
+        assert(session.PictureFilter() == ScreenFilter::off);
         assert(session.Close() && session.Open(no_options, picture) && session.IntegerScaling());
-        assert(session.ResetOptions() && session.IntegerScaling() && session.Options()[0].next_launch == "fit");
+        assert(session.ResetOptions() && session.IntegerScaling() && Option(session, scaling).next_launch == "fit");
+        assert(session.PictureFilter() == ScreenFilter::crt && Option(session, filter).next_launch == "off");
         assert(session.Close() && session.Open(no_options, picture) && !session.IntegerScaling());
-        assert(session.Close());
+        assert(session.PictureFilter() == ScreenFilter::off && session.Close());
     }
     std::cout << "PASS: game picture settings with no core options, legacy JSON migration, core isolation, next-launch application, profile scope and reset\n";
 
@@ -392,6 +443,8 @@ int main(int argc, char** argv) {
     std::cout << "PASS: classic player-one mapping migration, profile and game isolation, atomic failure and reset\n";
     CheckSystemDefaults(base, api, host, launch);
     std::cout << "PASS: per-system core and picture defaults, factory/game reset, read-only inspection, profile and system isolation, stale writes and symlink refusal\n";
+    CheckPlaybackSettings(base, api, host, launch);
+    std::cout << "PASS: opt-in NES playback settings, system inheritance, next-launch override and reset, profile isolation and unsupported FDS\n";
 
     {
         auto ds_api = api;

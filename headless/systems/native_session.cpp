@@ -813,7 +813,7 @@ public:
             ScanGuestPads(guests);
         }
     }
-    void ReadPad() {
+    void ReadPad(bool time_controls = false) {
         const bool was_touch = (pad.buttons & kButtonTouchPad) != 0;
         const bool was_connected = pad.connected != 0;
         const auto previous_connection = pad.connected_count;
@@ -823,22 +823,49 @@ public:
             ControllerInformation controller{}; touch_info = {};
             if (scePadGetControllerInformation(pad_handle, &controller) >= 0) touch_info = controller.touchpad;
         }
+        const bool touch_was_blocked = (blocked_buttons & kButtonTouchPad) != 0;
         blocked_buttons &= pad.buttons;
+        playback_buttons &= pad.buttons;
+        playback_request = Retro::Playback::normal;
         if (!pad.touch.count) blocked_touch = false;
         const bool touch = (pad.buttons & kButtonTouchPad) != 0;
         if (touch && !was_touch) touch_shortcut = false;
         if (touch && (pad.buttons & kButtonL1)) touch_shortcut = true;
+        if (time_controls && !paused && touch && !(pad.buttons & kButtonL1) && !(blocked_buttons & kButtonTouchPad)) {
+            const auto held = (pad.buttons & (kButtonR2 | kButtonL2 | kButtonLeft)) & (~blocked_buttons | playback_buttons);
+            if (held) {
+                // Consume the chord until releases, so the guest never sees its trigger or a delayed Select.
+                touch_shortcut = true;
+                blocked_buttons |= held;
+                playback_buttons |= held;
+                if (held == kButtonR2) playback_request = Retro::Playback::fast_forward;
+                else if (held == kButtonL2) playback_request = Retro::Playback::slow_motion;
+                else if (held == kButtonLeft) playback_request = Retro::Playback::rewind;
+            }
+        }
         game_pad = pad;
         // Delay a touchpad game button until release, so the shared pause chord
         // cannot also press Select inside the emulated game.
         game_pad.buttons &= ~kButtonTouchPad;
-        if (was_touch && !touch && !touch_shortcut) game_pad.buttons |= kButtonTouchPad;
+        if (was_touch && !touch && !touch_shortcut && (!time_controls || !touch_was_blocked))
+            game_pad.buttons |= kButtonTouchPad;
         if (touch && touch_shortcut) game_pad.buttons &= ~kButtonL1;
         ReadGuestPads(Clock::now());
+    }
+    void SetPlaybackMode(Retro::Playback value) {
+        const bool muted = playback != Retro::Playback::normal;
+        playback = value;
+        const bool mute = value != Retro::Playback::normal;
+        if (paused || muted == mute) return;
+        audio.stop();
+        ring.drain(); resampler.Reset();
+        if (!mute && !audio.start(mixer)) Fail("The game audio output could not resume.");
     }
     void Pause(bool value) {
         if (paused == value) return;
         paused = value;
+        playback = playback_request = Retro::Playback::normal;
+        playback_buttons = 0;
         if (!paused) { blocked_buttons = pad.buttons; blocked_touch = pad.touch.count != 0; }
         audio.stop(); // sole consumer stopped before draining its ring
         ring.drain(); resampler.Reset();
@@ -1081,6 +1108,11 @@ public:
         } else if (Clock::now() < notification_until && !notification.empty()) {
             list.rounded_rect({240, 970, 1440, 75}, 12, Color::rgb(0x101018, menu_access.PanelAlpha(.9f)));
             text(notification, 270, 1018, 26, 0xffffff, 1380);
+        } else if (playback != Retro::Playback::normal) {
+            const char* label = playback == Retro::Playback::fast_forward ? "Fast-forward 2×" :
+                playback == Retro::Playback::slow_motion ? "Slow motion ½×" : "Rewind";
+            list.rounded_rect({1480, 970, 360, 75}, 12, Color::rgb(0x101018, menu_access.PanelAlpha(.9f)));
+            text(label, 1508, 1018, 26, 0xffffff, 300);
         } else if (Clock::now() < hint_until) {
             list.rounded_rect({515, 980, 890, 65}, 12, Color::rgb(0x101018, menu_access.PanelAlpha(.85f)));
             text(system == System::vs ? CoinHint() + "    Touchpad + L1 to pause" :
@@ -1147,6 +1179,9 @@ public:
     const char* menu_mapping_name = "Triangle";
     const char* menu_back_name = "Circle";
     bool touch_shortcut = false;
+    std::uint32_t playback_buttons = 0;
+    Retro::Playback playback = Retro::Playback::normal;
+    Retro::Playback playback_request = Retro::Playback::normal;
     bool blocked_touch = false;
     TouchpadInformation touch_info{};
     Vibration vibration{};
@@ -1248,7 +1283,7 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
         if (history_saved && !host.paused) play_time += now - activity_tick;
         activity_tick = now;
         if (host.audio.errors() > 20) { host.error = "The game audio output stopped responding."; break; }
-        host.ReadPad();
+        host.ReadPad(running && session.TimeControlsEnabled());
         const auto pressed = host.pad.buttons & ~host.previous_buttons;
         constexpr auto pause_chord = kButtonTouchPad | kButtonL1;
         const bool pause_pressed = (host.pad.buttons & pause_chord) == pause_chord &&
@@ -1513,16 +1548,33 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
             }
             if (session.ShutdownRequested()) { host.error = session.Error(); break; }
         } else {
-            if (!session.Run()) { if (!session.Error().empty()) host.error = session.Error(); break; }
-            host.activity.Frame();
-            host.pulse_buttons = 0;
-            if (!history_saved) {
-                history_saved = true;
-                if (!remember()) notice = "Recent game history could not be saved.";
-            }
-            if (Clock::now() >= autosave) {
-                if (!session.SaveRam()) { notice = session.Error(); host.Pause(true); }
-                autosave = Clock::now() + std::chrono::seconds(30);
+            const auto requested = host.playback_request;
+            const auto playback = session.AllowsPlayback(requested) ? requested : Retro::Playback::normal;
+            if (host.playback != playback) next_frame = now;
+            host.SetPlaybackMode(playback);
+            if (!host.error.empty()) break;
+            if (playback == Retro::Playback::rewind) {
+                if (!session.RewindFrame() && !session.Error().empty()) host.Notification(session.Error());
+                if (session.ShutdownRequested()) { host.error = session.Error(); break; }
+            } else {
+                const auto frames = playback == Retro::Playback::fast_forward ? 2u : 1u;
+                bool advanced = true;
+                for (unsigned frame = 0; advanced && frame < frames; ++frame) {
+                    advanced = session.Run(playback);
+                    if (advanced) {
+                        host.activity.Frame();
+                        host.pulse_buttons = 0;
+                    }
+                }
+                if (!advanced) { if (!session.Error().empty()) host.error = session.Error(); break; }
+                if (!history_saved) {
+                    history_saved = true;
+                    if (!remember()) notice = "Recent game history could not be saved.";
+                }
+                if (Clock::now() >= autosave) {
+                    if (!session.SaveRam()) { notice = session.Error(); host.Pause(true); }
+                    autosave = Clock::now() + std::chrono::seconds(30);
+                }
             }
         }
         if (running && host.paused) session.IdleAchievements();
@@ -1530,7 +1582,10 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                           slot, options_open ? &options : nullptr, !running && !settings_only, settings_only,
                           false, mapping_row, snapshot_shortcut, snapshot_menu ? &*snapshot_menu : nullptr,
                           achievement_shortcut, achievement_menu ? &*achievement_menu : nullptr)) break;
-        const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / (host.paused ? 60 : session.AV().timing.fps)));
+        const double intervals = host.playback == Retro::Playback::slow_motion ? 2.0 :
+            host.playback == Retro::Playback::rewind ? Retro::kRewindFrameInterval : 1.0;
+        const auto period = std::chrono::duration_cast<Clock::duration>(
+            std::chrono::duration<double>(intervals / (host.paused ? 60 : session.AV().timing.fps)));
         next_frame += period;
         if (Clock::now() - next_frame > period * 3) next_frame = Clock::now();
         std::this_thread::sleep_until(next_frame);

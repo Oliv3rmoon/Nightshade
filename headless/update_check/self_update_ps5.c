@@ -14,12 +14,12 @@
 
 #include "console_curl.h"
 #include "github_release.h"
+#include "update_ed25519.h"
 #include "update_check.h"
 #include "self_update_protocol.h"
 
 #include <curl/curl.h>
 #include <fcntl.h>
-#include <openssl/evp.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -220,24 +220,6 @@ static int console_download(void *user, const char *url, uint64_t limit, self_up
     return result;
 }
 
-/* ---- The signature ------------------------------------------------------------------------- */
-
-static int console_verify(void *user, const unsigned char key[32],
-                          const unsigned char signature[64], const void *message, size_t length)
-{
-    int valid = 0;
-    EVP_PKEY *public_key = EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, NULL, key, 32);
-    EVP_MD_CTX *context = EVP_MD_CTX_new();
-    (void)user;
-    if (public_key != NULL && context != NULL &&
-        EVP_DigestVerifyInit(context, NULL, NULL, NULL, public_key) == 1)
-        valid =
-            EVP_DigestVerify(context, signature, 64, (const unsigned char *)message, length) == 1;
-    EVP_MD_CTX_free(context);
-    EVP_PKEY_free(public_key);
-    return valid;
-}
-
 /* ---- The helper ---------------------------------------------------------------------------- */
 
 typedef struct net_address
@@ -388,7 +370,7 @@ static uint64_t console_now_ms(void *user)
 const self_update_platform *self_update_console(void)
 {
     static const self_update_platform platform = {
-        console_fetch,         console_download,      console_verify, console_open_helper,
+        console_fetch,         console_download,      update_verify_ed25519, console_open_helper,
         console_load_sequence, console_save_sequence, console_now_ms, NULL};
     return &platform;
 }
@@ -408,52 +390,52 @@ self_update_check_result self_update_check_self(self_update_offer *offer)
     return self_update_check(self_update_console(), title, version, offer);
 }
 
-/* ProsperoEden: the same, asking the releases of a GitHub repository instead when one is named
-   (github_release.h). With none, it is self_update_check_self() above. */
+/* Read the running app's identity for either GitHub release query. */
+static self_update_check_result check_self_release(const char *repository, const char *name,
+                                                   self_update_offer *offer,
+                                                   github_release_report *report,
+                                                   const char *key_hex, int tests)
+{
+    char title[10];
+    char version[12];
+    if (report != NULL)
+        memset(report, 0, sizeof(*report));
+    if (offer == NULL || !update_check_read_param(SELF_UPDATE_PARAM_PATH, title, version))
+    {
+        if (offer != NULL)
+            memset(offer, 0, sizeof(*offer));
+        if (report != NULL)
+            report->reason = GITHUB_RELEASE_BAD_ARGUMENT;
+        return SELF_UPDATE_UNKNOWN;
+    }
+    (void)snprintf(self_update_agent, sizeof(self_update_agent), "homebrew-self-update/1 (%s)",
+                   title);
+    const self_update_platform *platform = self_update_console();
+    if (key_hex != NULL)
+        return github_release_check_signed(platform, repository, name, title, version, offer, report,
+                                           key_hex, tests);
+    return tests ? self_update_check_tests_from(platform, repository, name, title, version, offer, report)
+                 : self_update_check_from(platform, repository, name, title, version, offer, report);
+}
+
 self_update_check_result self_update_check_self_from(const char *repository, const char *name,
                                                      self_update_offer *offer,
                                                      github_release_report *report)
 {
-    char title[10];
-    char version[12];
-    if (report != NULL)
-        memset(report, 0, sizeof(*report));
-    if (offer == NULL || !update_check_read_param(SELF_UPDATE_PARAM_PATH, title, version))
-    {
-        if (offer != NULL)
-            memset(offer, 0, sizeof(*offer));
-        if (report != NULL)
-            report->reason = GITHUB_RELEASE_BAD_ARGUMENT;
-        return SELF_UPDATE_UNKNOWN;
-    }
-    /* The agent names the app, as above (GitHub's API refuses a request without one). */
-    (void)snprintf(self_update_agent, sizeof(self_update_agent), "homebrew-self-update/1 (%s)",
-                   title);
-    return self_update_check_from(self_update_console(), repository, name, title, version, offer,
-                                  report);
+    return check_self_release(repository, name, offer, report, NULL, 0);
 }
 
-/* ProsperoEden: test builds (Settings > Diagnostics > Test builds): the same, asking the
-   repository's releases list, pre-releases with them (github_release_test_check). With no
-   repository named it is self_update_check_self() above: the catalog lists no test builds. */
 self_update_check_result self_update_check_self_tests(const char *repository, const char *name,
                                                       self_update_offer *offer,
                                                       github_release_report *report)
 {
-    char title[10];
-    char version[12];
-    if (report != NULL)
-        memset(report, 0, sizeof(*report));
-    if (offer == NULL || !update_check_read_param(SELF_UPDATE_PARAM_PATH, title, version))
-    {
-        if (offer != NULL)
-            memset(offer, 0, sizeof(*offer));
-        if (report != NULL)
-            report->reason = GITHUB_RELEASE_BAD_ARGUMENT;
-        return SELF_UPDATE_UNKNOWN;
-    }
-    (void)snprintf(self_update_agent, sizeof(self_update_agent), "homebrew-self-update/1 (%s)",
-                   title);
-    return self_update_check_tests_from(self_update_console(), repository, name, title, version, offer,
-                                        report);
+    return check_self_release(repository, name, offer, report, NULL, 1);
+}
+
+self_update_check_result self_update_check_self_signed(const char *repository, const char *name,
+                                                       self_update_offer *offer,
+                                                       github_release_report *report,
+                                                       const char *key_hex, int tests)
+{
+    return check_self_release(repository, name, offer, report, key_hex != NULL ? key_hex : "", tests);
 }

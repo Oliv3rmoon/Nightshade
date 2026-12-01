@@ -40,6 +40,7 @@ parser.add_argument("--vita-vpk", type=Path, help="original Ripple Lights VPK fr
 parser.add_argument("--wiiu-rpx", type=Path, help="original Prism Crossing RPX from tools/wiiu-diagnostic")
 parser.add_argument("--wiiu-wuhb", type=Path, help="original Prism Crossing WUHB from tools/wiiu-diagnostic")
 parser.add_argument("--gamecube-dol", type=Path, help="original Lumen Ferry DOL from tools/gamecube-diagnostic")
+parser.add_argument("--wii-dol", type=Path, help="original Cloud Marker DOL from tools/wii-diagnostic")
 args = parser.parse_args()
 if args.host_architecture and sys.platform != "darwin":
     parser.error("--host-architecture is only supported on macOS")
@@ -51,8 +52,10 @@ if args.psp_pbp and (not args.psp_elf or not args.psp_pbp.is_file()):
     parser.error("--psp-pbp requires the original --psp-elf fixture and an existing PBP")
 if args.wiiu_wuhb and (args.core_id != "cemu" or not args.wiiu_wuhb.is_file()):
     parser.error("--wiiu-wuhb requires an existing WUHB and the Wii U RPX fixture")
+if args.wii_dol and (args.core_id != "dolphin" or not args.wii_dol.is_file()):
+    parser.error("--wii-dol requires an existing DOL and --core-id dolphin")
 gl_diagnostic = {"vita3k": ("--vita-vpk", args.vita_vpk), "cemu": ("--wiiu-rpx", args.wiiu_rpx),
-                 "dolphin": ("--gamecube-dol", args.gamecube_dol)}
+                 "dolphin": ("--gamecube-dol or --wii-dol", args.gamecube_dol or args.wii_dol)}
 for core_id, (flag, path) in gl_diagnostic.items():
     if args.core_id == core_id and (sys.platform != "linux" or not path or not path.is_file()):
         parser.error(f"--core-id {core_id} requires Linux EGL and the original {flag} fixture")
@@ -120,7 +123,8 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
         if pbp.is_file():
             run.append(str(pbp.resolve()))
     if args.core_id in gl_diagnostic:
-        run += [str(gl_diagnostic[args.core_id][1].resolve()), args.core_id]
+        diagnostic = "wii" if args.core_id == "dolphin" and not args.gamecube_dol else args.core_id
+        run += [str(gl_diagnostic[args.core_id][1].resolve()), diagnostic]
     if receipt_bound:
         run.append(identity)
     if args.core_id == "gw":
@@ -160,3 +164,6 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
     if args.wiiu_wuhb:
         subprocess.run([str(binary), str(args.core.resolve()), str(Path(temp) / "bundle-fixtures"),
                         str(args.wiiu_wuhb.resolve()), args.core_id], check=True)
+    if args.gamecube_dol and args.wii_dol:
+        subprocess.run([str(binary), str(args.core.resolve()), str(Path(temp) / "wii-fixtures"),
+                        str(args.wii_dol.resolve()), "wii"], check=True)

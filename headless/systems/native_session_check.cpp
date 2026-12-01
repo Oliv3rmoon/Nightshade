@@ -2076,6 +2076,87 @@ int main(int argc, char** argv) {
         std::cout << "PASS: classic live pause remapping, durable failed-write rollback, relaunch, profile reset and malformed mapping repair\n";
     }
 #endif
+#ifdef NIGHTSHADE_CORE_FCEUMM
+    if (game.system == Nightshade::Systems::System::nes) {
+        using namespace ps5::pad;
+        using namespace Nightshade;
+        // Extend the original cartridge with a vblank counter in work RAM.
+        auto program = Retro::Test::DiagnosticNES();
+        constexpr std::uint8_t tail[]{0xad, 0x16, 0x40, 0x29, 1, 0x85, 2, 0x8d, 1, 0x60, 0x4c};
+        const auto end = program.begin() + 16 + 0x100;
+        auto jump = std::search(program.begin() + 16, end, std::begin(tail), std::end(tail));
+        assert(jump != end);
+        jump += sizeof(tail);
+        const std::uint8_t loop[]{0xa9, 0x80, 0x8d, 0, 0x20, 0x4c, jump[0], jump[1]};
+        const std::uint8_t interrupt[]{0xe6, 0x10, 0x40}; // INC $10; RTI
+        std::copy(std::begin(loop), std::end(loop), program.begin() + 16 + 0x110);
+        std::copy(std::begin(interrupt), std::end(interrupt), program.begin() + 16 + 0x100);
+        jump[0] = 0x10; jump[1] = 0x81;
+        program[16 + 0x3ffa] = 0; program[16 + 0x3ffb] = 0x81;
+
+        auto timed = launch;
+        const auto api = Systems::CoreApi(timed.core_id);
+        timed.game_path = output_path + "/playback.nes";
+        auto identity = Systems::ParseKey(timed.game_key).value();
+        identity.relative = "playback.nes";
+        timed.game_key = Systems::Key(identity);
+        timed.settings_directory = output_path + "/playback/config";
+        timed.save_directory = output_path + "/playback/saves";
+        std::ofstream(timed.game_path, std::ios::binary).write(reinterpret_cast<const char*>(program.data()), program.size());
+        Systems::NativeHost inspector;
+        Retro::Session options(inspector);
+        assert(options.InspectOptions(api, timed) && options.SaveOption("nightshade_time_controls", "on"));
+        Eden::Preferences tuned;
+        tuned.mapping = Eden::Assign(tuned.mapping, Eden::game_a, Eden::pad_r2);
+
+        poll_count = swaps = 0;
+        scripted_buttons.assign(100, 0);
+        scripted_actions.clear();
+        scripted_touches.clear();
+        const auto hold = [&](unsigned first, unsigned last, std::uint32_t buttons) {
+            std::fill(scripted_buttons.begin() + first - 1, scripted_buttons.begin() + last, buttons);
+        };
+        const auto ram = [&] {
+            return static_cast<const std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+        };
+        std::uint8_t frame = 0;
+        auto timestamp = Systems::Clock::now();
+        scripted_actions[40] = [&] { frame = ram()[0x10]; };
+        scripted_actions[48] = [&] {
+            assert(std::uint8_t(ram()[0x10] - frame) == 8);
+            frame = ram()[0x10];
+        };
+        hold(48, 55, kButtonTouchPad | kButtonR2);
+        hold(56, 57, kButtonR2);
+        scripted_actions[56] = [&] { assert(std::uint8_t(ram()[0x10] - frame) == 16 && ram()[2] == 0); };
+        scripted_actions[58] = [&] { assert(ram()[2] == 0); };
+        hold(59, 61, kButtonR2);
+        scripted_actions[62] = [&] { assert(ram()[2] == 1); };
+        hold(63, 70, kButtonTouchPad | kButtonL2);
+        scripted_actions[63] = [&] { frame = ram()[0x10]; timestamp = Systems::Clock::now(); };
+        scripted_actions[71] = [&] {
+            assert(std::uint8_t(ram()[0x10] - frame) == 8);
+            assert(Systems::Clock::now() - timestamp >= std::chrono::milliseconds(240));
+        };
+        hold(72, 75, kButtonTouchPad | kButtonLeft);
+        scripted_actions[72] = [&] { frame = ram()[0x10]; };
+        scripted_actions[76] = [&] { assert(std::uint8_t(frame - ram()[0x10]) >= 12); };
+        hold(78, 78, kButtonTouchPad | kButtonL1 | kButtonR2);
+        hold(79, 83, kButtonTouchPad | kButtonR2);
+        scripted_actions[79] = [&] { frame = ram()[0x10]; };
+        scripted_actions[84] = [&] { assert(ram()[0x10] == frame); };
+        hold(85, 85, kButtonCircle);
+        scripted_actions[89] = [&] { assert(std::uint8_t(ram()[0x10] - frame) == 3); };
+        hold(91, 91, kButtonTouchPad | kButtonL1);
+        hold(93, 93, kButtonDown); hold(95, 95, kButtonDown); hold(97, 97, kButtonDown);
+        hold(99, 99, kButtonCross);
+        scripted_captures = {{52, "TC01-fast-forward"}, {66, "TC02-slow-motion"}, {74, "TC03-rewind"}};
+        const auto message = Systems::RunPresentedSession(game, timed, argv[1], tuned, [] { return true; });
+        if (!message.empty()) std::cerr << message << '\n';
+        assert(message.empty() && poll_count == 99);
+        std::cout << "PASS: FCEUmm held speed and rewind, exact forward frame counts, slow-motion pacing and pause priority\n";
+    }
+#endif
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
     {
         using namespace ps5::pad;
