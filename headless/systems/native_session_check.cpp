@@ -196,6 +196,7 @@ int main(int argc, char** argv) {
     game.name = "Nightshade diagnostic cartridge";
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:diagnostic." + system, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
+    if (system == "n64") launch.options = {{"mupen64plus-cpucore", "cached_interpreter"}};
     if (ds_mode) {
         std::filesystem::create_directories(launch.system_directory);
         launch.options={{"melonds_console_mode","ds"}, {"melonds_sysfile_mode","builtin"},

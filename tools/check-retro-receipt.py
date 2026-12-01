@@ -31,6 +31,18 @@ with tempfile.TemporaryDirectory(prefix='nightshade-receipt-') as temp:
     for field in ('build_identity','native_object_sha256','source_archive_sha256','revision'):
         changed=copy.deepcopy(receipt); changed[field]='0'*64
         cases.append((field,changed,False))
+    if core == 'mupen64plus_next':
+        interpreter = 'NIGHTSHADE_PS5_INTERPRETER_ONLY=1'
+        for label, configure in (
+            ('missing-interpreter', [arg for arg in receipt['configure'] if arg != interpreter]),
+            ('disabled-interpreter', [interpreter.replace('=1', '=0') if arg == interpreter else arg
+                                      for arg in receipt['configure']]),
+            ('duplicate-interpreter', [*receipt['configure'], interpreter]),
+            ('conflicting-recompiler', [*receipt['configure'], 'WITH_DYNAREC=x86_64']),
+        ):
+            changed = copy.deepcopy(receipt)
+            changed['configure'] = configure
+            cases.append((label, changed, False))
     if receipt.get('patches'):
         changed=copy.deepcopy(receipt); changed['patches'][0]['sha256']='0'*64
         cases.append(('patch',changed,False))

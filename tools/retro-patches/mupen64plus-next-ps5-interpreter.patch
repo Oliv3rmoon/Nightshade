@@ -1,0 +1,13 @@
+--- a/Makefile
++++ b/Makefile
+@@ -66,4 +66,10 @@ endif
+ # Target Dynarec
+ WITH_DYNAREC ?= $(ARCH)
+ 
++# Nightshade 2026-11-30: Native builds use interpreters on the console.
++# Override the architecture default and later platform-specific assignments.
++ifeq ($(NIGHTSHADE_PS5_INTERPRETER_ONLY),1)
++   override WITH_DYNAREC :=
++endif
++
+ PIC = 1

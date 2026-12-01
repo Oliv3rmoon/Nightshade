@@ -6,6 +6,13 @@
 #include <fstream>
 
 namespace Nightshade::Systems {
+#if defined(PS5_NATIVE) && defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT) && \
+    (!defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY) || \
+     !NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY || \
+     !defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_REVISION))
+#error The native Nintendo 64 core requires an interpreter-only build receipt and revision.
+#endif
+
 inline bool NativeCoreIncluded(System system) {
 #ifdef NIGHTSHADE_CORE_MUPEN64PLUS_NEXT
     if (system == System::n64) return true;
