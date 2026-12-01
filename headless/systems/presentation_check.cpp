@@ -25,6 +25,21 @@ int main(int argc, char** argv) {
     assert(!ConvertFrame({rgb888, 4097, 1, 20000, RETRO_PIXEL_FORMAT_XRGB8888}, rgba));
     assert(!ConvertFrame({rgb888, 2, 1, 4, RETRO_PIXEL_FORMAT_XRGB8888}, rgba));
 
+    const auto assert_rect = [](const auto& bounds, unsigned x, unsigned y, unsigned w, unsigned h) {
+        assert(bounds && bounds->x == x && bounds->y == y && bounds->width == w && bounds->height == h);
+    };
+    assert_rect(IntegerFrameBounds(320, 240, 1920, 1080), 320, 60, 1280, 960);
+    assert_rect(IntegerFrameBounds(256, 224, 1280, 720), 256, 24, 768, 672);
+    assert_rect(IntegerFrameBounds(256, 224, 1279, 721), 255, 24, 768, 672);
+    assert_rect(IntegerFrameBounds(320, 240, 1280, 1024), 160, 152, 960, 720);
+    assert_rect(IntegerFrameBounds(256, 384, 1280, 720), 512, 168, 256, 384);
+    assert_rect(IntegerFrameBounds(512, 192, 1280, 720), 128, 168, 1024, 384);
+    assert_rect(IntegerFrameBounds(1280, 720, 1280, 720), 0, 0, 1280, 720);
+    assert(!IntegerFrameBounds(1281, 720, 1280, 720));
+    assert(!IntegerFrameBounds(1280, 721, 1280, 1024)); // outside the pause canvas
+    assert(!IntegerFrameBounds(0, 240, 1920, 1080));
+    assert(!IntegerFrameBounds(320, 240, 1920, 0));
+
     for (const auto rate : {8000.0, 32768.0, 44100.0, 48000.0, 131072.0, 384000.0}) {
         const std::size_t count = 8192;
         std::vector<std::int16_t> pcm(count * 2);
@@ -108,6 +123,6 @@ int main(int argc, char** argv) {
     assert(!Eden::SaveLastGame("nightshade-system:gb:usb:../secret.gb", file));
     assert(!Eden::SaveRecentGame("nightshade-system:unknown:usb:game.gb", file));
     assert(Eden::LoadLastGame(file) == key);
-    std::cout << "PASS: pitched video formats, continuous stereo resampling, controller mapping, "
+    std::cout << "PASS: pitched video formats, exact integer pixel bounds and Fit fallback, continuous stereo resampling, controller mapping, "
                  "pause accessibility, mixed history and path separation\n";
 }
