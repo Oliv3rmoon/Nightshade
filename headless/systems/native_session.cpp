@@ -1099,7 +1099,10 @@ public:
 std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                                 const std::string& font_path, const Eden::Preferences& preferences,
                                 const std::function<bool()>& remember, bool settings_only = false,
+                                std::optional<Compatibility::Draft>* report = nullptr,
                                 const std::function<void(unsigned, bool)>& record_activity = {}) {
+    if (report) report->reset();
+    launch.compatibility_report = report != nullptr;
     NativeHost host;
     host.system = game.system;
     if (!settings_only) host.joypad_ports = Retro::JoypadPorts(launch.core_id, game.system);
@@ -1470,6 +1473,9 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
         std::this_thread::sleep_until(next_frame);
     }
     host.audio.stop();
+    if (running && report) {
+        if (const auto content = session.ReportContent()) *report = Compatibility::Draft{game.system, *content};
+    }
     const bool saved = session.Close();
     if (!saved) return session.Error();
     if (record_activity && history_saved && clean_return && host.error.empty()) {
@@ -1480,7 +1486,8 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
 }
 } // namespace
 
-std::string RunNativeSession(const std::string& key, bool settings_only) {
+std::string RunNativeSession(const std::string& key, bool settings_only, std::optional<Compatibility::Draft>* report) {
+    if (report) report->reset();
     const auto identity = ParseKey(key);
     if (!identity || !NativeCoreIncluded(identity->system)) return "This console's emulator is not included in this build.";
     const auto roots = ReadLibraryRoots(Eden::kDataDir);
@@ -1570,7 +1577,7 @@ std::string RunNativeSession(const std::string& key, bool settings_only) {
             const bool last = Eden::SaveLastGame(key);
             const bool recent = Eden::SaveRecentGame(key);
             return last && recent;
-        }, settings_only, [&](unsigned seconds, bool saved) {
+        }, settings_only, report, [&](unsigned seconds, bool saved) {
             (void)Eden::RecordRecentActivity(key, seconds, saved);
         });
 }

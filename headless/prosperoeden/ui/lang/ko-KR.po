@@ -3098,3 +3098,30 @@ msgstr "플레이 시간 1분 미만"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "종료 시 게임 저장됨"
+
+msgid "Played"
+msgstr "플레이함"
+
+msgid "Played with issues"
+msgstr "문제가 있었지만 플레이함"
+
+msgid "Could not play"
+msgstr "플레이할 수 없었음"
+
+msgid "Compatibility report"
+msgstr "호환성 보고서"
+
+msgid "Saved on this console."
+msgstr "이 콘솔에 저장되었습니다."
+
+msgid "Review your report before exporting it."
+msgstr "내보내기 전에 보고서를 확인하세요."
+
+msgid "Not now"
+msgstr "나중에"
+
+msgid "Choose a result"
+msgstr "결과 선택"
+
+msgid "Export JSON"
+msgstr "JSON 내보내기"

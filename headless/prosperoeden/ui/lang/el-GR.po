@@ -3098,3 +3098,30 @@ msgstr "Χρόνος κάτω από 1 λεπ."
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "Η πρόοδος αποθηκεύτηκε στην έξοδο"
+
+msgid "Played"
+msgstr "Έπαιξα"
+
+msgid "Played with issues"
+msgstr "Έπαιξα με προβλήματα"
+
+msgid "Could not play"
+msgstr "Δεν μπόρεσα να παίξω"
+
+msgid "Compatibility report"
+msgstr "Αναφορά συμβατότητας"
+
+msgid "Saved on this console."
+msgstr "Αποθηκεύτηκε σε αυτή την κονσόλα."
+
+msgid "Review your report before exporting it."
+msgstr "Έλεγξε την αναφορά πριν την εξαγωγή."
+
+msgid "Not now"
+msgstr "Όχι τώρα"
+
+msgid "Choose a result"
+msgstr "Επίλεξε αποτέλεσμα"
+
+msgid "Export JSON"
+msgstr "Εξαγωγή JSON"

@@ -388,6 +388,12 @@ In a classic game, press **Touchpad + L1** to pause, then **Triangle** to open *
 
 The D-pad, the sticks and the [in-game shortcuts](../README.md#in-game-shortcuts) do not change. With the usual mapping the touchpad is the game's Minus; the Create button presses whatever the touchpad presses, unless it has a game button of its own.
 
+## Compatibility reports
+
+When you return from a game with a supported content identifier, Nightshade offers a compatibility report. **Not now** is selected first. To keep a local copy, choose the result that matches your session, review the JSON, and select **Export JSON**. The latest export is `config/compatibility-report.json` under Nightshade’s data folder.
+
+The JSON contains the Nightshade release, system, core, game content identifier, and your chosen outcome. Cartridge reports identify the decoded game bytes. For CUE media the identifier covers the referenced track bytes without their names. For standalone disc images it identifies the image representation, and for Switch it identifies the main executable's embedded build ID. The preview and file contain the same data. Export saves a local file only.
+
 ## Classic save snapshots
 
 Open a classic game's settings from the Library and press **Square** for **Save snapshots**. Choose **Before last play** or **After last save**, then confirm the restore. Square follows your **Menu keybinds**. The snapshots belong to the current game and player profile.

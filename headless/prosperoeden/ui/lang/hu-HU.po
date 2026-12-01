@@ -3098,3 +3098,30 @@ msgstr "Játékidő: kevesebb mint 1 perc"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "A játékállás kilépéskor mentve"
+
+msgid "Played"
+msgstr "Játszottam"
+
+msgid "Played with issues"
+msgstr "Hibákkal játszottam"
+
+msgid "Could not play"
+msgstr "Nem tudtam játszani"
+
+msgid "Compatibility report"
+msgstr "Kompatibilitási jelentés"
+
+msgid "Saved on this console."
+msgstr "Mentve ezen a konzolon."
+
+msgid "Review your report before exporting it."
+msgstr "Exportálás előtt nézd át a jelentést."
+
+msgid "Not now"
+msgstr "Most nem"
+
+msgid "Choose a result"
+msgstr "Válassz eredményt"
+
+msgid "Export JSON"
+msgstr "JSON exportálása"

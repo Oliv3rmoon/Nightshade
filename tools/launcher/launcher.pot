@@ -361,6 +361,10 @@ msgstr ""
 msgid "Choose a location"
 msgstr ""
 
+#: pe/ui/compatibility_prompt.cpp
+msgid "Choose a result"
+msgstr ""
+
 #: pe/ui/systems.cpp
 msgid "Choose a system"
 msgstr ""
@@ -412,6 +416,10 @@ msgstr ""
 
 #: pe/ui/game_options.cpp, pe/ui/settings.cpp
 msgid "Compact memory"
+msgstr ""
+
+#: pe/ui/compatibility_prompt.cpp
+msgid "Compatibility report"
 msgstr ""
 
 #. A switch: the program code a game used in earlier sessions is prepared (compiled) while the game starts. Keep it short.
@@ -514,6 +522,10 @@ msgstr ""
 msgid "Could not delete {0}."
 msgstr ""
 
+#: pe/ui/compatibility_prompt.cpp
+msgid "Could not play"
+msgstr ""
+
 #: pe/ui/launcher.cpp
 msgid "Could not save settings. Please try again."
 msgstr ""
@@ -522,7 +534,7 @@ msgstr ""
 msgid "Could not save the folder. Please try again."
 msgstr ""
 
-#: pe/ui/browse.cpp, pe/ui/collections.cpp, pe/ui/game_folders.cpp, pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/showcase.cpp
+#: pe/ui/browse.cpp, pe/ui/collections.cpp, pe/ui/compatibility_prompt.cpp, pe/ui/game_folders.cpp, pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/showcase.cpp
 msgid "Could not save. Please try again."
 msgstr ""
 
@@ -653,7 +665,7 @@ msgstr ""
 msgid "Docked"
 msgstr ""
 
-#: pe/ui/pairing.cpp
+#: pe/ui/compatibility_prompt.cpp, pe/ui/pairing.cpp
 msgid "Done"
 msgstr ""
 
@@ -787,6 +799,10 @@ msgstr ""
 
 #: eden_services.cpp
 msgid "Export failed. Check that the game files folder can be written."
+msgstr ""
+
+#: pe/ui/compatibility_prompt.cpp
+msgid "Export JSON"
 msgstr ""
 
 #. {0} is a folder.
@@ -1606,6 +1622,10 @@ msgstr ""
 msgid "Not linked: its save data stays on the console"
 msgstr ""
 
+#: pe/ui/compatibility_prompt.cpp
+msgid "Not now"
+msgstr ""
+
 #: pe/ui/library.cpp
 msgid "Not on the console"
 msgstr ""
@@ -1792,6 +1812,14 @@ msgstr ""
 
 #: pe/ui/save_sync.cpp
 msgid "Play with this console's; you are asked again next time."
+msgstr ""
+
+#: pe/ui/compatibility_prompt.cpp
+msgid "Played"
+msgstr ""
+
+#: pe/ui/compatibility_prompt.cpp
+msgid "Played with issues"
 msgstr ""
 
 #: pe/ui/pairing.cpp
@@ -2031,6 +2059,10 @@ msgstr ""
 msgid "Restoring automatic cover..."
 msgstr ""
 
+#: pe/ui/compatibility_prompt.cpp
+msgid "Review your report before exporting it."
+msgstr ""
+
 #: pe/ui/game_options.cpp
 msgid "Right Joy-Con"
 msgstr ""
@@ -2122,6 +2154,10 @@ msgstr ""
 
 #: pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/quick.cpp, pe/ui/showcase.cpp
 msgid "Saved for this game. Applies on next launch."
+msgstr ""
+
+#: pe/ui/compatibility_prompt.cpp
+msgid "Saved on this console."
 msgstr ""
 
 #: pe/ui/save_sync.cpp

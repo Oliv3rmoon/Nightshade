@@ -20,6 +20,8 @@
 #include "pe/platform/audio_out.hpp"
 #include "pe/platform/display_egl.hpp"
 #include "pe/ui/runtime_launcher.hpp"
+#include "pe/ui/compatibility_prompt.hpp"
+#include "version.h"
 #include "storage_paths.h"
 #include "radio_input.h"
 #include "ps5_system_language.hpp"
@@ -172,7 +174,8 @@ int SaveCapture(const std::string& path, int width, int height) {
 }
 #endif
 
-std::string RunApp(const std::string& launch_error, bool first_start, Eden::Multiplayer::RoomClient& rooms, bool* system_settings) {
+std::string RunApp(const std::string& launch_error, bool first_start, Eden::Multiplayer::RoomClient& rooms,
+                   bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report) {
     const auto opened = Clock::now();
     // What Settings > Video asks for, and what opened.
     int output = std::clamp(Eden::LoadPreferences().output, 0, static_cast<int>(std::size(Eden::kOutputKeys)) - 1);
@@ -217,7 +220,7 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
         }
         LoadLanguage(font);
         std::uint32_t font_texture = batch.create_font_texture(font);
-        const pe::ui::Fonts fonts{&font, font_texture};
+        pe::ui::Fonts fonts{&font, font_texture};
 
         Eden::Report("setup", "Checking supplied keys and firmware");
         EdenServices services(launch_error, rooms);
@@ -254,6 +257,8 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
 #endif
         pe::ui::RuntimeLauncher launcher(services, textures, fonts, batch, first_start, Eden::kDataDir,
                                         audio_ready ? mixer.get() : nullptr, LoadLanguage, has_belladonna);
+        pe::ui::CompatibilityPrompt compatibility(report, Eden::kAppVersion, Eden::ConfigDir(),
+                                                   services.preferences().menu_bind);
         int menu_volume = launcher.menu_volume();
         mixer->set_bus_gain(pe::audio::Bus::ui, MenuGain(menu_volume));
         std::fprintf(stderr, "EDEN_LAUNCHER display=%dx%d sounds=%d audio=%d ready_ms=%lld\n", display.width(),
@@ -332,18 +337,23 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
 #else
             radio_input_poll();
 #endif
+            // The built-in report owns this whole input batch, including the
+            // button that dismisses it. Never pass the draft or its choices to packs.
+            const bool report_prompt = compatibility.Open();
             radio_input_event_t input{};
             while (radio_input_next(&input)) {
                 if (!input.pressed) continue;
                 // A slow handler names itself in the log (opening the Library reads every game).
                 const auto pressed_at = Clock::now();
-                launcher.press(static_cast<pe::ui::Key>(input.key));
+                const auto key = static_cast<pe::ui::Key>(input.key);
+                if (report_prompt) compatibility.Press(key);
+                else launcher.press(key);
                 const auto ms = Milliseconds(Clock::now() - pressed_at);
                 if (ms >= 50)
                     Eden::Report("slow input", ("key " + std::to_string(static_cast<int>(input.key)) + ": " +
                                                 std::to_string(ms) + " ms").c_str());
             }
-            launcher.update(dt);
+            if (!compatibility.Open()) launcher.update(dt);
             if (launcher.output() != output) {
                 // Output resolution changed in Settings > Video: the display opens again at the new
                 // size, and with it everything that lives in its GL context. The launcher stays as
@@ -361,6 +371,7 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
                     break;
                 }
                 font_texture = batch.create_font_texture(font);
+                fonts.texture = font_texture;
                 launcher.set_font_texture(font_texture);
                 launcher.reload_pack_textures();
                 if (!textures.load_art(Eden::AppFile("ui")))
@@ -379,6 +390,7 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
 
             list.clear();
             launcher.draw(list);
+            compatibility.Draw(list, fonts);
             batch.sync_font_texture(font_texture, font);
             glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
             glClear(GL_COLOR_BUFFER_BIT);
@@ -451,9 +463,10 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
 
 } // namespace
 
-std::string SelectProsperoEdenGame(Eden::Multiplayer::RoomClient& rooms, const std::string& launch_error, bool* system_settings) {
+std::string SelectProsperoEdenGame(Eden::Multiplayer::RoomClient& rooms, const std::string& launch_error,
+                                 bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report) {
     if (system_settings) *system_settings = false;
     // The first time is the app opening; afterwards the launcher returns from a game.
     static bool first_start = true;
-    return RunApp(launch_error, std::exchange(first_start, false), rooms, system_settings);
+    return RunApp(launch_error, std::exchange(first_start, false), rooms, system_settings, report);
 }

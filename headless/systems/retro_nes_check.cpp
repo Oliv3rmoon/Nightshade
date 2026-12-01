@@ -71,7 +71,9 @@ int main(int argc, char** argv) {
         (base / "saves/player-one").string(), {{"fceumm_overscan", "disabled"},
         {"fceumm_overscan_h_left", "0"}, {"fceumm_overscan_h_right", "0"},
         {"fceumm_overscan_v_top", "0"}, {"fceumm_overscan_v_bottom", "0"}}};
-    Write(launch.game_path, Test::DiagnosticNES());
+    const auto diagnostic = Test::DiagnosticNES();
+    Write(launch.game_path, diagnostic);
+    launch.compatibility_report = true;
     std::string battery;
     std::vector<std::uint8_t> stored;
     TestHost host;
@@ -79,6 +81,13 @@ int main(int argc, char** argv) {
     {
         Session session(host);
         if (!session.Open(api, launch)) { std::cerr << session.Error() << '\n'; return 1; }
+        const auto identity = session.ReportContent();
+        self_update_sha256 content_hash;
+        self_update_sha256_start(&content_hash);
+        self_update_sha256_add(&content_hash, diagnostic.data(), diagnostic.size());
+        Nightshade::Compatibility::Digest expected{};
+        self_update_sha256_finish(&content_hash, expected.data());
+        assert(identity && identity->kind == Nightshade::Compatibility::ContentKind::game_bytes && identity->digest == expected);
         for (unsigned i = 0; i < 120; ++i) assert(session.Run());
         assert(host.frames > 100 && host.samples > 30000 && host.video_sum && host.audio_sum);
         auto* work = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
@@ -98,7 +107,7 @@ int main(int argc, char** argv) {
         Write(battery + ".pending", {5,6});
         assert(!session.SaveRam() && Read(battery) == stored);
         fs::remove(battery + ".pending");
-        assert(session.Close());
+        assert(session.Close() && !session.ReportContent());
     }
     {
         Session session(host);

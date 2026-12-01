@@ -3098,3 +3098,30 @@ msgstr "已玩不到 1 分鐘"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "離開時已儲存遊戲進度"
+
+msgid "Played"
+msgstr "可以遊玩"
+
+msgid "Played with issues"
+msgstr "可以遊玩但有問題"
+
+msgid "Could not play"
+msgstr "無法遊玩"
+
+msgid "Compatibility report"
+msgstr "相容性報告"
+
+msgid "Saved on this console."
+msgstr "已儲存在本機。"
+
+msgid "Review your report before exporting it."
+msgstr "匯出前請檢閱報告。"
+
+msgid "Not now"
+msgstr "暫不"
+
+msgid "Choose a result"
+msgstr "選擇結果"
+
+msgid "Export JSON"
+msgstr "匯出 JSON"

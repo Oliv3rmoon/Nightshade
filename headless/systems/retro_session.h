@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "../button_mapping.h"
+#include "../compatibility_report.h"
 #include "achievement_session.h"
 #include "battery_snapshot.h"
 #include "catalog.h"
@@ -97,6 +98,7 @@ struct Launch {
     std::map<std::string, std::string> options;
     std::string settings_directory{}; // separate per-system/player configuration, not game media
     std::string save_profile_key{}; // persisted player identity required for snapshot capture
+    bool compatibility_report = false;
 };
 // The caller owns the evaluator until the game has closed. The set revision
 // identifies the exact definitions and provider progress format for this game.
@@ -164,6 +166,7 @@ public:
     const retro_system_av_info& AV() const { return av_; }
     bool ShutdownRequested() const { return shutdown_; }
     const std::string& SaveBase() const { return save_base_; }
+    std::optional<Compatibility::Content> ReportContent() const { return report_content_; }
 private:
     enum class PrepareMode { play, options, snapshot_identity };
     bool Prepare(const Api& api, const Launch& launch, PrepareMode mode, const AchievementLaunch* achievements = nullptr,
@@ -220,6 +223,7 @@ private:
     std::unique_ptr<Achievements::Session> achievements_;
 #endif
     std::array<std::uint8_t, 32> game_digest_{}, core_digest_{};
+    std::optional<Compatibility::Content> report_content_;
     std::map<std::string, CoreOption> options_;
     std::vector<std::string> option_order_;
     std::map<std::string, std::string> saved_options_, system_options_;

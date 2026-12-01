@@ -3098,3 +3098,30 @@ msgstr "Bermain kurang dari 1 mnt"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "Progres disimpan saat keluar"
+
+msgid "Played"
+msgstr "Berhasil dimainkan"
+
+msgid "Played with issues"
+msgstr "Dimainkan dengan kendala"
+
+msgid "Could not play"
+msgstr "Tidak bisa dimainkan"
+
+msgid "Compatibility report"
+msgstr "Laporan kompatibilitas"
+
+msgid "Saved on this console."
+msgstr "Disimpan di konsol ini."
+
+msgid "Review your report before exporting it."
+msgstr "Periksa laporan sebelum mengekspornya."
+
+msgid "Not now"
+msgstr "Nanti saja"
+
+msgid "Choose a result"
+msgstr "Pilih hasil"
+
+msgid "Export JSON"
+msgstr "Ekspor JSON"

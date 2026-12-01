@@ -3098,3 +3098,30 @@ msgstr "Timp de joc: sub 1 min"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "Progres salvat la ieșire"
+
+msgid "Played"
+msgstr "Am jucat"
+
+msgid "Played with issues"
+msgstr "Am jucat cu probleme"
+
+msgid "Could not play"
+msgstr "Nu am putut juca"
+
+msgid "Compatibility report"
+msgstr "Raport de compatibilitate"
+
+msgid "Saved on this console."
+msgstr "Salvat pe această consolă."
+
+msgid "Review your report before exporting it."
+msgstr "Verifică raportul înainte de a-l exporta."
+
+msgid "Not now"
+msgstr "Nu acum"
+
+msgid "Choose a result"
+msgstr "Alege un rezultat"
+
+msgid "Export JSON"
+msgstr "Exportă JSON"

@@ -849,8 +849,10 @@ int main(int argc, char** argv) {
         for (unsigned i = 0; i < changes; ++i) tap(kButtonRight);
         scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "AT01-settings-before-launch";
         tap(kButtonCircle);
-        const auto error = Nightshade::Systems::RunPresentedSession(game, setup, argv[1], Eden::Preferences{}, [&] { ++remembered; return true; }, true);
-        assert(error.empty() && remembered == 0 && audio_energy == 0);
+        std::optional<Nightshade::Compatibility::Draft> report;
+        const auto error = Nightshade::Systems::RunPresentedSession(game, setup, argv[1], Eden::Preferences{},
+            [&] { ++remembered; return true; }, true, &report);
+        assert(error.empty() && remembered == 0 && audio_energy == 0 && !report);
         assert(!std::filesystem::exists(setup.save_directory) && !std::filesystem::exists(setup.system_directory));
         assert(inspected.InspectOptions(Nightshade::Systems::CoreApi(core), setup));
         assert(inspected.Options()[index].next_launch == expected && (!ds_mode || expected == "de"));
@@ -876,7 +878,7 @@ int main(int argc, char** argv) {
         poll_count = swaps = 0;
         saving_frames = last_saving_poll = 0;
         const auto error = Nightshade::Systems::RunPresentedSession(game, launch, argv[1], Eden::Preferences{},
-            [] { ++remembered; return true; }, false, [&](unsigned, bool saved) {
+            [] { ++remembered; return true; }, false, nullptr, [&](unsigned, bool saved) {
                 ++activity_records;
                 activity_save = saved;
             });
@@ -1910,10 +1912,11 @@ int main(int argc, char** argv) {
         auto achievement_launch = launch;
         achievement_launch.settings_directory = output_path + "/achievements/config";
         achievement_launch.save_directory = output_path + "/achievements/cancelled/saves";
+        std::optional<Nightshade::Compatibility::Draft> report;
         const auto play_settings = [&] {
             poll_count = swaps = 0;
             const auto error = Nightshade::Systems::RunPresentedSession(game, achievement_launch, argv[1], Eden::Preferences{},
-                [] { ++remembered; return true; }, true);
+                [] { ++remembered; return true; }, true, &report);
             if (!error.empty()) std::cerr << error << '\n';
             assert(error.empty());
         };
@@ -1921,7 +1924,7 @@ int main(int argc, char** argv) {
         scripted_actions.clear(); scripted_captures.clear(); scripted_touches.clear();
         scripted_buttons = {0, 0, kButtonR3, 0, kButtonCircle, 0, kButtonCircle, 0};
         play_settings();
-        assert(achievement_fields == 0 && !softcore_requests && !hardcore_requests && remembered == prior);
+        assert(achievement_fields == 0 && !softcore_requests && !hardcore_requests && remembered == prior && !report);
         assert(!fs::exists(achievement_launch.save_directory));
 
         for (const bool hardcore : {false, true}) {
@@ -1949,6 +1952,11 @@ int main(int argc, char** argv) {
             scripted_captures = {{4, hardcore ? "RA03-hardcore-mode" : "RA01-softcore-mode"},
                                  {71, hardcore ? "RA04-hardcore-menu" : "RA02-softcore-menu"}};
             play_settings();
+            assert(report && report->system == game.system &&
+                   report->content.kind == Nightshade::Compatibility::ContentKind::game_bytes);
+            const auto payload = Nightshade::Compatibility::Encode(*report, "01.500.000", Nightshade::Compatibility::Outcome::played);
+            assert(!payload.empty() && payload.find(achievement_launch.save_profile_key) == std::string::npos &&
+                   payload.find(achievement_launch.game_path) == std::string::npos);
             assert(poll_count == (hardcore ? 74 : 80));
             bool found_state = false;
             for (const auto& entry : fs::directory_iterator(achievement_launch.save_directory)) {

@@ -297,6 +297,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     if (!active_.compare_exchange_strong(empty, this)) return Fail("Another emulator session is still running.");
     api_ = api;
     launch_ = launch;
+    report_content_.reset();
     inspecting_identity_ = inspect_identity;
     joypad_ports_ = JoypadPorts(launch.core_id, system);
     error_.clear(); core_error_.clear(); options_.clear(); shutdown_ = false; variables_changed_ = false;
@@ -420,12 +421,15 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
             }
             const auto media = parent / game_path.filename();
             std::string problem;
-            const auto disc = Systems::InspectDiscMedia(media, playstation ? Systems::System::ps1 : system, problem);
+            Compatibility::Content report{};
+            const auto disc = Systems::InspectDiscMedia(media, playstation ? Systems::System::ps1 : system, problem,
+                load_game && launch.compatibility_report ? &report : nullptr);
             if (!disc) {
                 Fail(problem);
                 return failed();
             }
             game_digest_ = *disc;
+            if (load_game && launch.compatibility_report) report_content_ = report;
             if (pc_engine_cd) game_digest_ = CombineDigest(*disc, Hash(firmware.data(), firmware.size()));
             launch_.game_path = media.string();
             const auto bios = std::filesystem::canonical(launch.system_directory, error);
@@ -487,7 +491,11 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
                 return failed();
             }
         }
-        if (!streamed_disc) game_digest_ = Hash(rom_.data(), rom_.size());
+        if (!streamed_disc) {
+            game_digest_ = Hash(rom_.data(), rom_.size());
+            if (load_game && launch.compatibility_report)
+                report_content_ = Compatibility::Content{Compatibility::ContentKind::game_bytes, game_digest_};
+        }
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
         if (cartridge) {
             cartridge->service_hash = Achievements::CartridgeHash(cartridge->console, rom_);
@@ -716,6 +724,7 @@ bool Session::Close() {
     save_files_.Reset();
     archived_.reset();
     rom_.clear();
+    report_content_.reset();
     undo_load_state_.reset();
     active_ = nullptr;
     return saved && (context_current || Fail("The emulator's graphics context was lost during shutdown."));
