@@ -11,6 +11,9 @@
 #include "rom_archive.h"
 #include "../update_check/self_update_sha256.h"
 #include <nlohmann/json.hpp>
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+#include <rc_consoles.h>
+#endif
 
 #include <algorithm>
 #include <cerrno>
@@ -28,7 +31,11 @@
 namespace Nightshade::Retro {
 namespace {
 constexpr std::size_t kMaxRom = 128u << 20, kMaxState = 64u << 20;
-constexpr std::size_t kStateHeader = 112;
+// NSSTATE1 contains one core length and its payload checksum. NSSTATE2 also
+// includes a progress length, and its checksum binds the header and both parts.
+constexpr std::size_t kStateHeader = 112, kStateProgressHeader = 120;
+constexpr std::size_t kStateIdentityEnd = 72;
+constexpr std::size_t kMaxProgressSection = Achievements::Session::kMaxProgressSection;
 constexpr std::array<unsigned, BatterySnapshot::kCollectionIndex> kBatteryMemory{
     RETRO_MEMORY_SAVE_RAM, RETRO_MEMORY_RTC};
 constexpr auto kMaxArchive = Systems::kMaxRomArchiveBytes;
@@ -43,6 +50,24 @@ Digest Hash(const void* bytes, std::size_t size) {
     Digest result;
     self_update_sha256_finish(&hash, result.data());
     return result;
+}
+Digest StateChecksum(std::span<const std::uint8_t> bytes, std::size_t header) {
+    if (header == kStateHeader) return Hash(bytes.data() + header, bytes.size() - header);
+    self_update_sha256 hash;
+    self_update_sha256_start(&hash);
+    self_update_sha256_add(&hash, bytes.data(), header - Digest{}.size());
+    self_update_sha256_add(&hash, bytes.data() + header, bytes.size() - header);
+    Digest result;
+    self_update_sha256_finish(&hash, result.data());
+    return result;
+}
+void EncodeStateSize(std::uint8_t* bytes, std::uint64_t size) {
+    for (unsigned i = 0; i < 8; ++i) bytes[i] = (size >> (i * 8)) & 255;
+}
+std::uint64_t DecodeStateSize(const std::uint8_t* bytes) {
+    std::uint64_t size = 0;
+    for (unsigned i = 0; i < 8; ++i) size |= static_cast<std::uint64_t>(bytes[i]) << (i * 8);
+    return size;
 }
 Digest CombineDigest(const Digest& content, const Digest& firmware) {
     std::array<std::uint8_t, 64> bytes;
@@ -189,20 +214,57 @@ bool Session::ValidAV(const retro_system_av_info& av) const {
         std::isfinite(av.timing.fps) && av.timing.fps >= 10 && av.timing.fps <= 240 &&
         std::isfinite(av.timing.sample_rate) && av.timing.sample_rate >= 8000 && av.timing.sample_rate <= 384000;
 }
-bool Session::Open(const Api& api, const Launch& launch) {
-    return Prepare(api, launch, PrepareMode::play);
+bool Session::Open(const Api& api, const Launch& launch, const AchievementLaunch* achievements) {
+    if (achievements) {
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+        if (!Achievements::SupportsConsole(achievements->console) || launch.save_profile_key.empty() ||
+            achievements->set_revision == Digest{})
+            return Fail("Achievements require a supported console, a saved player profile, and a known achievement set.");
+#else
+        return Fail("Achievements are unavailable in this build.");
+#endif
+    }
+    return Prepare(api, launch, PrepareMode::play, achievements);
 }
 bool Session::InspectOptions(const Api& api, const Launch& launch) {
     return Prepare(api, launch, PrepareMode::options);
+}
+unsigned AchievementConsole(Systems::System system) {
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    switch (system) {
+    case Systems::System::nes: return RC_CONSOLE_NINTENDO;
+    case Systems::System::snes: return RC_CONSOLE_SUPER_NINTENDO;
+    case Systems::System::gb: return RC_CONSOLE_GAMEBOY;
+    case Systems::System::gbc: return RC_CONSOLE_GAMEBOY_COLOR;
+    case Systems::System::gba: return RC_CONSOLE_GAMEBOY_ADVANCE;
+    default: break;
+    }
+#else
+    (void)system;
+#endif
+    return 0;
 }
 std::optional<BatterySnapshot::Identity> Session::InspectSnapshotIdentity(const Api& api, const Launch& launch) {
     if (!Prepare(api, launch, PrepareMode::snapshot_identity)) return {};
     return SnapshotIdentity();
 }
+std::optional<AchievementCartridge> Session::InspectAchievementCartridge(const Api& api, const Launch& launch) {
+    const auto key = Systems::ParseKey(launch.game_key);
+    AchievementCartridge prepared;
+    if (key) prepared.console = AchievementConsole(key->system);
+    if (!prepared.console) {
+        Fail("Achievements are unavailable for this game's system.");
+        return {};
+    }
+    if (!Prepare(api, launch, PrepareMode::snapshot_identity, nullptr, &prepared)) return {};
+    return prepared;
+}
 BatterySnapshot::Identity Session::SnapshotIdentity() const {
     return {game_digest_, BatterySnapshot::ScopeDigest(launch_.game_key, launch_.save_profile_key)};
 }
-bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
+bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
+                      [[maybe_unused]] const AchievementLaunch* achievements,
+                      [[maybe_unused]] AchievementCartridge* cartridge) {
     if (initialized_ || loaded_) return Fail("A game is already running in this session.");
     const bool load_game = mode == PrepareMode::play;
     const bool inspect_options = mode == PrepareMode::options;
@@ -251,6 +313,17 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
     av_ = {};
     hardware_ = {}; hardware_requested_ = hardware_open_ = false;
     const auto failed = [&] { const auto reason = error_; Close(); error_ = reason; return false; };
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    if (achievements) {
+        try {
+            achievements_ = std::make_unique<Achievements::Session>(achievements->evaluator, achievements->console,
+                                                                    achievements->mode);
+        } catch (const std::bad_alloc&) {
+            Fail("There is not enough memory to start achievements.");
+            return failed();
+        }
+    }
+#endif
     save_base_ = launch.save_directory + "/" + Hex(Hash(launch.game_key.data(), launch.game_key.size()));
     if (load_game) {
         const auto scope = BatterySnapshot::ScopeDigest(launch.game_key, launch.save_profile_key);
@@ -415,6 +488,20 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
             }
         }
         if (!streamed_disc) game_digest_ = Hash(rom_.data(), rom_.size());
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+        if (cartridge) {
+            cartridge->service_hash = Achievements::CartridgeHash(cartridge->console, rom_);
+            cartridge->content = game_digest_;
+            if (cartridge->service_hash.empty()) {
+                Fail("The cartridge could not be identified for achievements.");
+                return failed();
+            }
+        }
+        if (achievements && achievements->expected_content && game_digest_ != *achievements->expected_content) {
+            Fail("The cartridge changed after its achievement set was selected. Reopen Game settings and try again.");
+            return failed();
+        }
+#endif
         if (inspect_identity && !probe_firmware) return Close();
         if (load_game) {
             std::error_code ec;
@@ -572,6 +659,15 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
     for (unsigned player = 0; player < joypad_ports_; ++player)
         api_.set_controller_port_device(player, RETRO_DEVICE_JOYPAD);
     if (!LoadRam(before)) return failed();
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    if (achievements_) {
+        const auto identity = SnapshotIdentity();
+        if (!achievements_->BindIdentity({identity.content, identity.scope, achievements->set_revision})) {
+            Fail("The achievement session could not verify this game and player profile.");
+            return failed();
+        }
+    }
+#endif
     save_allowed_ = true;
     if (!launch_.save_profile_key.empty() && SaveStatus() != SaveReadiness::unavailable)
         CaptureBatterySnapshot(BatterySnapshot::Phase::before, before);
@@ -588,14 +684,25 @@ bool Session::Run() {
         shutdown_ = true; return Fail("The game display could not be restored.");
     }
     has_run_ = true;
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    if (!shutdown_ && achievements_) achievements_->EndFrame({api_.get_memory_data, api_.get_memory_size});
+#endif
     if (shutdown_ && launch_.core_id == "gw")
         return Fail(core_error_.empty() ? "The Game & Watch simulator stopped." : core_error_);
     if (save_readiness_ != SaveReadiness::failed) save_readiness_ = SaveReadiness::pending;
     return !shutdown_;
 }
+void Session::IdleAchievements() {
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    if (loaded_ && !shutdown_ && achievements_) achievements_->Idle();
+#endif
+}
 bool Session::Close() {
     if (active_.load() != this) return true;
     const bool saved = !loaded_ || !save_allowed_ || SaveRamForExit();
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    achievements_.reset();
+#endif
     const bool context_current = !hardware_open_ || host_.EnterHardware();
     if (loaded_) api_.unload_game();
     if (initialized_) api_.deinit();
@@ -755,66 +862,132 @@ bool Session::Unserialize(const void* data, std::size_t size) {
     if (hardware_open_ && !host_.LeaveHardware()) { shutdown_ = true; return false; }
     return result;
 }
+bool Session::AllowsSaveStates() const {
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    if (achievements_) return achievements_->Allows(Achievements::Action::save_state);
+#endif
+    return true;
+}
 bool Session::SaveState(unsigned slot) {
     if (!loaded_ || shutdown_ || slot > 9) return Fail("No game or invalid save-state slot.");
+    if (!AllowsSaveStates()) return Fail("Hardcore mode disables save states.");
     const auto size = api_.serialize_size();
     if (!size || size > kMaxState) return Fail("This core does not provide a supported save state.");
-    std::vector<std::uint8_t> bytes(kStateHeader + size, 0);
-    if (!Serialize(bytes.data() + kStateHeader, size)) return Fail("The emulator could not create a save state.");
-    std::memcpy(bytes.data(), "NSSTATE1", 8);
+    std::vector<std::uint8_t> progress;
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    if (achievements_) {
+        auto checkpoint = achievements_->SaveProgress();
+        if (!checkpoint) return Fail("Achievement progress could not be saved. The previous state was preserved.");
+        progress = std::move(*checkpoint);
+    }
+#endif
+    const bool with_progress = !progress.empty();
+    const auto header = with_progress ? kStateProgressHeader : kStateHeader;
+    std::vector<std::uint8_t> bytes;
+    try {
+        bytes.resize(header + size + progress.size());
+    } catch (const std::bad_alloc&) {
+        return Fail("There is not enough memory to create a save state.");
+    }
+    if (!Serialize(bytes.data() + header, size)) return Fail("The emulator could not create a save state.");
+    std::memcpy(bytes.data(), with_progress ? "NSSTATE2" : "NSSTATE1", 8);
     std::copy(game_digest_.begin(), game_digest_.end(), bytes.begin() + 8);
     std::copy(core_digest_.begin(), core_digest_.end(), bytes.begin() + 40);
-    for (unsigned i = 0; i < 8; ++i) bytes[72 + i] = (static_cast<std::uint64_t>(size) >> (i * 8)) & 255;
-    const auto checksum = Hash(bytes.data() + kStateHeader, size);
-    std::copy(checksum.begin(), checksum.end(), bytes.begin() + 80);
+    EncodeStateSize(bytes.data() + kStateIdentityEnd, size);
+    if (with_progress) {
+        EncodeStateSize(bytes.data() + kStateIdentityEnd + 8, progress.size());
+        std::copy(progress.begin(), progress.end(), bytes.begin() + header + size);
+    }
+    const auto checksum = StateChecksum(bytes, header);
+    std::copy(checksum.begin(), checksum.end(), bytes.begin() + header - checksum.size());
     if (!Write(save_base_ + ".state" + std::to_string(slot), bytes)) return Fail("Could not write the save state. The previous state was preserved.");
     error_.clear();
     return true;
 }
 bool Session::LoadState(unsigned slot) {
     if (!loaded_ || shutdown_ || slot > 9) return Fail("No game or invalid save-state slot.");
+    if (!AllowsSaveStates()) return Fail("Hardcore mode disables save states.");
     std::vector<std::uint8_t> bytes;
-    if (!Read(save_base_ + ".state" + std::to_string(slot), kMaxState + kStateHeader, bytes) || bytes.size() < kStateHeader)
-        return Fail("The save state is missing or unreadable.");
-    if (std::memcmp(bytes.data(), "NSSTATE1", 8) ||
+    try {
+        if (!Read(save_base_ + ".state" + std::to_string(slot), kMaxState + kStateProgressHeader + kMaxProgressSection, bytes) ||
+            bytes.size() < kStateHeader) return Fail("The save state is missing or unreadable.");
+    } catch (const std::bad_alloc&) {
+        return Fail("There is not enough memory to read the save state.");
+    }
+    const bool version_two = std::memcmp(bytes.data(), "NSSTATE2", 8) == 0;
+    const auto header = version_two ? kStateProgressHeader : kStateHeader;
+    if ((!version_two && std::memcmp(bytes.data(), "NSSTATE1", 8) != 0) ||
         !std::equal(game_digest_.begin(), game_digest_.end(), bytes.begin() + 8) ||
         !std::equal(core_digest_.begin(), core_digest_.end(), bytes.begin() + 40))
         return Fail("This save state belongs to another game or emulator version.");
-    std::uint64_t size = 0;
-    for (unsigned i = 0; i < 8; ++i) size |= static_cast<std::uint64_t>(bytes[72 + i]) << (i * 8);
-    if (size != bytes.size() - kStateHeader) return Fail("The save state is incomplete.");
-    const auto checksum = Hash(bytes.data() + kStateHeader, size);
-    if (!std::equal(checksum.begin(), checksum.end(), bytes.begin() + 80)) return Fail("The save state's checksum does not match. It was not loaded.");
-    std::vector<std::uint8_t> previous;
-    if (!RestoreState(std::span(bytes).subspan(kStateHeader), previous)) return false;
+    if (bytes.size() < header) return Fail("The save state is incomplete.");
+    const auto core_size = DecodeStateSize(bytes.data() + kStateIdentityEnd);
+    const auto progress_size = version_two ? DecodeStateSize(bytes.data() + kStateIdentityEnd + 8) : 0;
+    if (!core_size || core_size > kMaxState || progress_size > kMaxProgressSection ||
+        core_size + progress_size != bytes.size() - header) return Fail("The save state is incomplete.");
+    const auto checksum = StateChecksum(bytes, header);
+    if (!std::equal(checksum.begin(), checksum.end(), bytes.begin() + header - checksum.size()))
+        return Fail("The save state's checksum does not match. It was not loaded.");
+    const auto body = std::span<const std::uint8_t>(bytes).subspan(header);
+    SavedState previous;
+    if (!RestoreState(body.first(core_size), body.subspan(core_size), previous)) return false;
     undo_load_state_ = std::move(previous);
     return true;
 }
 bool Session::UndoLoadState() {
+    if (!AllowsSaveStates()) return Fail("Hardcore mode disables save states.");
     if (!CanUndoLoadState()) return Fail("Load a save state before using Undo.");
-    std::vector<std::uint8_t> previous;
-    if (!RestoreState(*undo_load_state_, previous)) return false;
+    SavedState previous;
+    if (!RestoreState(undo_load_state_->core, undo_load_state_->progress, previous)) return false;
     undo_load_state_.reset();
     return true;
 }
-bool Session::RestoreState(std::span<const std::uint8_t> state, std::vector<std::uint8_t>& previous) {
+bool Session::RestoreState(std::span<const std::uint8_t> state,
+                           [[maybe_unused]] std::span<const std::uint8_t> progress, SavedState& previous) {
     const auto old_size = api_.serialize_size();
     if (!old_size || old_size > kMaxState) return Fail("The current session cannot be protected before restoring a state.");
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    if (achievements_) {
+        if (!progress.empty() && !achievements_->ProgressMatches(progress))
+            return Fail("This save state's achievement progress belongs to another game, player or achievement set, or is damaged.");
+        auto checkpoint = achievements_->SaveProgress();
+        if (!checkpoint) return Fail("The current achievement progress could not be protected before restoring a state.");
+        previous.progress = std::move(*checkpoint);
+    }
+#endif
     try {
-        previous.resize(old_size);
+        previous.core.resize(old_size);
     } catch (const std::bad_alloc&) {
         return Fail("There is not enough memory to protect the running game before restoring a state.");
     }
-    if (!Serialize(previous.data(), previous.size())) return Fail("Could not protect the current session before restoring a state.");
+    if (!Serialize(previous.core.data(), previous.core.size())) return Fail("Could not protect the current session before restoring a state.");
+    const auto rollback_core = [&] {
+        if (Unserialize(previous.core.data(), previous.core.size()) && !shutdown_) return true;
+        shutdown_ = true;
+        save_allowed_ = false;
+        undo_load_state_.reset();
+        return Fail("The emulator could not recover the running game. Existing saves were preserved.");
+    };
     if (!Unserialize(state.data(), state.size()) || shutdown_) {
-        if (!Unserialize(previous.data(), previous.size()) || shutdown_) {
-            shutdown_ = true;
-            save_allowed_ = false;
-            undo_load_state_.reset();
-            return Fail("The emulator could not recover the running game. Existing saves were preserved.");
-        }
+        if (!rollback_core()) return false;
         return Fail("The emulator rejected this save state.");
     }
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    if (achievements_) {
+        if (progress.empty()) achievements_->Reset(); // Legacy states contain no achievement checkpoint.
+        else {
+            const auto restored = achievements_->RestoreProgress(progress, previous.progress);
+            if (restored != Achievements::ProgressResult::restored) {
+                if (!rollback_core()) return false;
+                if (restored == Achievements::ProgressResult::disabled) {
+                    undo_load_state_.reset();
+                    return Fail("The game state was kept. Achievement progress could not be recovered and is disabled until the game is restarted.");
+                }
+                return Fail("The achievement runtime rejected this save state. The running game and its progress were kept.");
+            }
+        }
+    }
+#endif
     battery_saved_for_exit_ = false;
     if (save_readiness_ != SaveReadiness::failed) save_readiness_ = SaveReadiness::pending;
     error_.clear();
@@ -1004,6 +1177,10 @@ bool Session::Environment(unsigned command, void* data) {
     if (command == RETRO_ENVIRONMENT_SET_VARIABLE && !data) return true;
     if (!data) return false;
     switch (command) {
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
+        return self->achievements_ && self->achievements_->SetMemoryMap(*static_cast<const retro_memory_map*>(data));
+#endif
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
     case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY:
         if (self->launch_.core_id == "flycast") {

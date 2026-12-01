@@ -37,6 +37,54 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+#include "../remote/http.h"
+
+namespace {
+unsigned achievement_fields = 0;
+std::atomic<unsigned> softcore_requests{0}, hardcore_requests{0}, achievement_awards{0};
+}
+
+namespace Eden {
+std::optional<std::string> AskSystemKeyboardUtf8(const TextRequest& request, const std::atomic<bool>& stop) {
+    assert(!stop.load() && request.password == (achievement_fields % 2 != 0));
+    ++achievement_fields;
+    return request.password ? "local-test-only" : "library-fixture";
+}
+} // namespace Eden
+
+extern "C" int remote_http_run(const remote_http_request* request, remote_http_result* result) {
+    assert(request && result && request->https_only && request->no_redirects);
+    assert(std::string_view(request->url) == "https://retroachievements.org/dorequest.php");
+    assert(std::string_view(request->user_agent).starts_with("Nightshade/"));
+    const std::string_view form(request->body, request->body_size);
+    std::string_view response;
+    if (form.starts_with("r=login2&")) {
+        response = R"({"Success":true,"User":"library-fixture","Token":"local-test-token","Score":0,"Messages":0,"Permissions":1})";
+    } else if (form.starts_with("r=achievementsets&")) {
+        response = R"({"Success":true,"GameId":83,"Title":"Two Oaks","ConsoleId":7,
+        "ImageIconUrl":"https://media.retroachievements.org/Images/00000.png","RichPresenceGameId":83,"RichPresencePatch":"",
+        "Sets":[{"AchievementSetId":52,"GameId":83,"Title":"Two Oaks","Type":"core",
+        "ImageIconUrl":"https://media.retroachievements.org/Images/00000.png",
+        "Achievements":[{"ID":218,"Title":"Turn the key","Description":"Press A in the original diagnostic","Flags":3,
+        "Points":5,"MemAddr":"0xH0002=1","Author":"fixture-author","BadgeName":"00000","Created":10,"Modified":11}],
+        "Leaderboards":[]}]})";
+    } else if (form.starts_with("r=startsession&")) {
+        if (form.find("&h=1&") != std::string_view::npos) ++hardcore_requests;
+        else ++softcore_requests;
+        response = R"({"Success":true,"ServerNow":12,"Unlocks":[],"HardcoreUnlocks":[]})";
+    } else if (form.starts_with("r=awardachievement&")) {
+        ++achievement_awards;
+        response = R"({"Success":true,"AchievementID":218,"Score":5,"SoftcoreScore":5})";
+    } else {
+        assert(false);
+    }
+    result->status = 200;
+    return request->begin(request->user, result->status, response.size()) &&
+        request->sink(request->user, response.data(), response.size()) ? 0 : -1;
+}
+#endif
+
 namespace {
 unsigned poll_count = 0, swaps = 0, remembered = 0;
 unsigned saving_frames = 0, last_saving_poll = 0;
@@ -1843,6 +1891,67 @@ int main(int argc, char** argv) {
         save_and_return();
         show_controls();
         std::cout << "PASS: classic live pause remapping, durable failed-write rollback, relaunch, profile reset and malformed mapping repair\n";
+    }
+#endif
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    {
+        using namespace ps5::pad;
+        namespace fs = std::filesystem;
+        auto achievement_launch = launch;
+        achievement_launch.settings_directory = output_path + "/achievements/config";
+        achievement_launch.save_directory = output_path + "/achievements/cancelled/saves";
+        const auto play_settings = [&] {
+            poll_count = swaps = 0;
+            const auto error = Nightshade::Systems::RunPresentedSession(game, achievement_launch, argv[1], Eden::Preferences{},
+                [] { ++remembered; return true; }, true);
+            if (!error.empty()) std::cerr << error << '\n';
+            assert(error.empty());
+        };
+        const auto prior = remembered;
+        scripted_actions.clear(); scripted_captures.clear(); scripted_touches.clear();
+        scripted_buttons = {0, 0, kButtonR3, 0, kButtonCircle, 0, kButtonCircle, 0};
+        play_settings();
+        assert(achievement_fields == 0 && !softcore_requests && !hardcore_requests && remembered == prior);
+        assert(!fs::exists(achievement_launch.save_directory));
+
+        for (const bool hardcore : {false, true}) {
+            achievement_launch.save_directory = output_path + (hardcore ? "/achievements/hardcore/saves" : "/achievements/softcore/saves");
+            scripted_buttons.assign(96, 0);
+            scripted_actions.clear();
+            const auto press = [&](unsigned frame, std::uint32_t button) { scripted_buttons.at(frame - 1) = button; };
+            press(3, kButtonR3);
+            if (hardcore) press(5, kButtonRight);
+            press(9, kButtonCross);
+            for (unsigned frame = 48; frame <= 52; ++frame) press(frame, kButtonCircle);
+            scripted_actions[65] = [&] {
+                assert(remembered == prior + (hardcore ? 2 : 1));
+                assert(softcore_requests == 1 && hardcore_requests == unsigned(hardcore));
+                assert(achievement_awards == (hardcore ? 2u : 1u));
+            };
+            press(70, kButtonTouchPad | kButtonL1);
+            press(72, kButtonDown);
+            press(74, kButtonCross);
+            if (!hardcore) {
+                press(76, kButtonDown);
+                press(78, kButtonDown);
+                press(80, kButtonCross);
+            }
+            scripted_captures = {{4, hardcore ? "RA03-hardcore-mode" : "RA01-softcore-mode"},
+                                 {71, hardcore ? "RA04-hardcore-menu" : "RA02-softcore-menu"}};
+            play_settings();
+            assert(poll_count == (hardcore ? 74 : 80));
+            bool found_state = false;
+            for (const auto& entry : fs::directory_iterator(achievement_launch.save_directory)) {
+                if (entry.path().extension() != ".state0") continue;
+                std::ifstream state(entry.path(), std::ios::binary);
+                std::array<char, 8> header{};
+                assert(state.read(header.data(), header.size()) && std::string_view(header.data(), header.size()) == "NSSTATE2");
+                found_state = true;
+            }
+            assert(found_state == !hardcore);
+        }
+        assert(achievement_fields == 4);
+        std::cout << "PASS: prelaunch achievement consent, masked keyboard, local award exchange, Softcore state and Hardcore gating\n";
     }
 #endif
     std::cout << "PASS: real core, rendered gameplay/pause, stereo output, state save/restore, repeat session, failed-save retry, return to library\n";

@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "native_session.h"
 #include "battery_restore.h"
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+#include "achievement_http.h"
+#include "../system_keyboard.h"
+#endif
 #include "library_roots.h"
 #include "presentation.h"
 #include "core_activity.h"
@@ -53,6 +57,22 @@ struct SnapshotMenu {
     std::optional<Retro::BatterySnapshot::SnapshotToken> confirmed_snapshot;
     std::string notice;
 };
+struct AchievementMenu {
+    bool hardcore = false;
+    bool connecting = false;
+    std::string notice;
+};
+
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+std::optional<std::string> ReadAchievementField(std::u16string title, bool password) {
+    Eden::TextRequest request;
+    request.title = std::move(title);
+    request.max_length = 128;
+    request.password = password;
+    const std::atomic_bool stop{false};
+    return Eden::AskSystemKeyboardUtf8(request, stop);
+}
+#endif
 
 SnapshotMenu ReadSnapshotMenu(const std::string& save_base) {
     SnapshotMenu menu;
@@ -773,7 +793,8 @@ public:
     bool Present(const Retro::Session& session, const std::string& name, const std::string& notice, unsigned selection, unsigned slot,
                  const std::vector<Retro::CoreOption>* settings = nullptr, bool launch_failed = false,
                  bool settings_only = false, bool saving = false, std::optional<unsigned> mapping_row = std::nullopt,
-                 bool snapshots_available = false, const SnapshotMenu* snapshots = nullptr) {
+                 bool snapshots_available = false, const SnapshotMenu* snapshots = nullptr,
+                 bool achievements_available = false, const AchievementMenu* achievements_menu = nullptr) {
         glClearColor(0.012f, 0.012f, 0.018f, 1); glClear(GL_COLOR_BUFFER_BIT);
         pe::gfx::DrawList list;
         const auto viewport = pe::gfx::fit_viewport(display.width(), display.height());
@@ -827,7 +848,23 @@ public:
             else
                 list.rounded_rect(rect, radius, Color::rgb(0x542537));
         };
-        if (paused && snapshots) {
+        if (paused && achievements_menu) {
+            list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.88f)));
+            panel({380, 220, 1160, 620}, 24);
+            text("RetroAchievements", 450, 310, 34, 0xffffff, 1020);
+            text(name, 450, 366, 25, 0xc9c3d1, 1020);
+            if (!achievements_menu->connecting) {
+                text(achievements_menu->hardcore ? "Hardcore" : "Softcore", 450, 460, 30, 0xa4e1c8, 1020);
+                paragraph(achievements_menu->hardcore ? "Hardcore disables save states for this session." :
+                    "Softcore keeps save states available.", 450, 519, 1020, 25, 0xc9c3d1);
+                text("Sign-in shares your cartridge hash and achievement activity with the service.",
+                     450, 571, 22, 0xc9c3d1, 1020);
+                text(std::string(menu_select_name) + " signs in and starts", 450, 735, 22, 0xffffff, 510);
+                text("Left or Right changes mode", 990, 735, 22, 0xc9c3d1, 500);
+            }
+            if (!achievements_menu->notice.empty()) paragraph(achievements_menu->notice, 450, 620, 1020, 24, 0xffb46c);
+            text(std::string(menu_back_name) + " cancels", 450, 785, 22, 0xc9c3d1, 650);
+        } else if (paused && snapshots) {
             list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.88f)));
             panel({380, 220, 1160, 620}, 24);
             text("Save snapshots", 450, 310, 34, 0xffffff, 1020);
@@ -917,6 +954,10 @@ public:
                 if (!shortcuts.empty()) shortcuts += "    ";
                 shortcuts += std::string(menu_mapping_name) + (defaults ? " opens Game settings" : " opens System defaults");
             }
+            if (achievements_available) {
+                if (!shortcuts.empty()) shortcuts += "    ";
+                shortcuts += "R3 opens Achievements";
+            }
             if (!shortcuts.empty()) text(shortcuts, 360, 842, 21, 0xc9c3d1, 1190);
             if (!notice.empty()) text(notice, 360, 934, 20, 0xffb46c, 1190);
         } else if (paused) {
@@ -933,7 +974,7 @@ public:
                 }
             }
             text(name, 470, 280, 32, 0xffffff, 980);
-            const bool save_states = SupportsSaveStates();
+            const bool save_states = SupportsSaveStates() && session.AllowsSaveStates();
             std::vector<std::string> labels;
             if (launch_failed) labels = {"Retry launch", "Game settings", "Return to Library"};
             else {
@@ -1072,6 +1113,11 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
     }
     if (game.system == System::pcengine && launch.core_id == "mednafen_pce")
         launch.options.try_emplace("pce_disable_softreset", "enabled");
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    std::unique_ptr<Achievements::Client> achievement_client;
+    std::unique_ptr<Achievements::HttpService> achievement_http;
+    std::optional<Retro::AchievementCartridge> achievement_cartridge;
+#endif
     Retro::Session session(host);
     const auto api = CoreApi(launch.core_id);
     bool inspect = settings_only;
@@ -1105,7 +1151,9 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
     unsigned option_selection = 0;
     std::optional<unsigned> mapping_row;
     std::optional<SnapshotMenu> snapshot_menu;
-    const bool snapshot_shortcut = settings_only && !launch.save_profile_key.empty();
+    std::optional<AchievementMenu> achievement_menu;
+    bool snapshot_shortcut = settings_only && !launch.save_profile_key.empty();
+    bool achievement_shortcut = snapshot_shortcut && Retro::AchievementConsole(game.system) != 0;
     bool options_open = settings_only, reset_confirmation = false;
     auto options = session.Options();
     const auto scope_settings = [&](Retro::OptionScope scope) {
@@ -1115,6 +1163,14 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
         reset_confirmation = false;
         notice = scope == Retro::OptionScope::system ? session.SystemOptionsWarning() : session.OptionsWarning();
     };
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    const auto stop_achievement_setup = [&] {
+        achievement_http.reset();
+        achievement_client.reset();
+        achievement_cartridge.reset();
+        if (achievement_menu) achievement_menu->connecting = false;
+    };
+#endif
     bool history_saved = false;
     auto next_frame = Clock::now();
     auto autosave = next_frame + std::chrono::seconds(30);
@@ -1128,9 +1184,96 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
         host.previous_buttons = host.pad.buttons;
         if (!host.pad.connected) host.Pause(true);
         if (pause_pressed && running) {
-            if (host.option_scope == Retro::OptionScope::system) scope_settings(Retro::OptionScope::game);
-            options_open = false; mapping_row.reset(); host.Pause(!host.paused);
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+            if (!host.paused && achievement_client && !achievement_client->CanPause()) {
+                host.Notification("Keep playing briefly before pausing in Hardcore mode.");
+            } else
+#endif
+            {
+                if (host.option_scope == Retro::OptionScope::system) scope_settings(Retro::OptionScope::game);
+                options_open = false; mapping_row.reset(); host.Pause(!host.paused);
+            }
         }
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+        if (achievement_http) achievement_http->Poll();
+        if (running && achievement_client) {
+            if (const auto award = achievement_client->TakeAward())
+                host.Notification("Achievement unlocked: " + award->title);
+        }
+        if (host.paused && achievement_menu) {
+            using Achievements::Mode;
+            using Achievements::ServiceState;
+            auto& menu = *achievement_menu;
+            if (pressed & host.menu_back) {
+                stop_achievement_setup();
+                achievement_menu.reset();
+            } else if (menu.connecting && achievement_client) {
+                const auto state = achievement_client->State();
+                if (state == ServiceState::sign_in_failed || state == ServiceState::game_unavailable) {
+                    menu.notice = state == ServiceState::sign_in_failed ? "RetroAchievements could not sign in. Check your account and connection." :
+                        "RetroAchievements could not identify this cartridge.";
+                    stop_achievement_setup();
+                } else if (state == ServiceState::ready) {
+                    menu.notice = "Checking this cartridge's achievement set...";
+                    if (!achievement_client->BeginCartridgeHash(achievement_cartridge->console, achievement_cartridge->service_hash)) {
+                        menu.notice = "This cartridge could not be identified for achievements.";
+                        stop_achievement_setup();
+                    }
+                } else if (const auto set = achievement_client->PreparedSet()) {
+                    const Retro::AchievementLaunch achievement_launch{*achievement_client, achievement_cartridge->console,
+                        menu.hardcore ? Mode::hardcore : Mode::softcore, *set, achievement_cartridge->content};
+                    if (!session.Open(api, launch, &achievement_launch)) {
+                        menu.notice = session.Error();
+                        stop_achievement_setup();
+                    } else {
+                        running = true;
+                        settings_only = options_open = snapshot_shortcut = achievement_shortcut = false;
+                        host.joypad_ports = Retro::JoypadPorts(launch.core_id, game.system);
+                        host.mapping = session.PlayerOneMapping().value_or(host.profile_mapping);
+                        host.Pause(false);
+                        scope_settings(Retro::OptionScope::game);
+                        achievement_menu.reset();
+                        achievement_cartridge.reset();
+                        autosave = Clock::now() + std::chrono::seconds(30);
+                    }
+                }
+            } else if (pressed & (kButtonLeft | kButtonRight)) {
+                menu.hardcore = !menu.hardcore;
+                menu.notice.clear();
+            } else if (pressed & host.menu_select) {
+                Retro::Session probe(host);
+                achievement_cartridge = probe.InspectAchievementCartridge(api, launch);
+                if (!achievement_cartridge) {
+                    menu.notice = probe.Error();
+                } else {
+                    const auto username = ReadAchievementField(u"RetroAchievements username", false);
+                    auto password = username ? ReadAchievementField(u"RetroAchievements password", true) : std::nullopt;
+                    if (username && password) {
+                        achievement_client = std::make_unique<Achievements::Client>(menu.hardcore ? Mode::hardcore : Mode::softcore);
+                        const bool started = achievement_client->BeginSignIn(*username, *password);
+                        for (volatile char* at = password->data(); at != password->data() + password->size(); ++at) *at = 0;
+                        if (started) {
+                            achievement_http = std::make_unique<Achievements::HttpService>(*achievement_client);
+                            menu.connecting = true;
+                            menu.notice = "Signing in to RetroAchievements…";
+                        } else {
+                            stop_achievement_setup();
+                            menu.notice = "Enter a valid username and password to sign in.";
+                        }
+                    } else {
+                        achievement_cartridge.reset();
+                        menu.notice = "Sign-in canceled.";
+                    }
+                    // The keyboard consumes controller input. Require a new press after it closes.
+                    host.ReadPad();
+                    host.previous_buttons = host.pad.buttons;
+                }
+            }
+        } else if (host.paused && options_open && !snapshot_menu && !mapping_row && achievement_shortcut && (pressed & kButtonR3)) {
+            achievement_menu.emplace();
+            reset_confirmation = false;
+        } else
+#endif
         if (host.paused && snapshot_menu) {
             auto& menu = *snapshot_menu;
             using namespace Retro::BatterySnapshot;
@@ -1257,7 +1400,7 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
             }
             if (!options_open) notice = launch_problem;
         } else if (host.paused) {
-            const bool save_states = host.SupportsSaveStates();
+            const bool save_states = host.SupportsSaveStates() && session.AllowsSaveStates();
             const unsigned save_and_return = save_states ? 3 : 1;
             const unsigned count = save_and_return + (game.system == System::fds ? 4 : 2);
             if (pressed & kButtonUp) selection = (selection + count - 1) % count;
@@ -1272,13 +1415,19 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                 else if (selection == save_and_return) {
                     if (session.SaveStatus() != Retro::SaveReadiness::unavailable &&
                         !host.Present(session, game.name, {}, selection, slot, nullptr, false, false, true)) break;
-                    if (session.SaveRamForExit()) break;
+                    if (session.SaveRamForExit()) {
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+                        if (achievement_http) achievement_http->Drain(std::chrono::milliseconds(1500));
+#endif
+                        break;
+                    }
                     notice = session.Error(); // retain the live session so the player can retry
                 } else if (selection == count - 1) {
                     options = session.Options(); option_selection = 0; options_open = true;
                     reset_confirmation = false; notice = session.OptionsWarning();
                 } else {
-                    host.pulse_buttons = 1u << (selection == 4 ? RETRO_DEVICE_ID_JOYPAD_R : RETRO_DEVICE_ID_JOYPAD_L);
+                    host.pulse_buttons = 1u << (selection == save_and_return + 1 ?
+                        RETRO_DEVICE_ID_JOYPAD_R : RETRO_DEVICE_ID_JOYPAD_L);
                     host.Pause(false);
                 }
             } else if (save_states && host.paused && (pressed & host.menu_undo)) {
@@ -1301,9 +1450,11 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                 autosave = Clock::now() + std::chrono::seconds(30);
             }
         }
+        if (running && host.paused) session.IdleAchievements();
         if (!host.Present(session, game.name, notice, options_open ? option_selection : selection,
                           slot, options_open ? &options : nullptr, !running && !settings_only, settings_only,
-                          false, mapping_row, snapshot_shortcut, snapshot_menu ? &*snapshot_menu : nullptr)) break;
+                          false, mapping_row, snapshot_shortcut, snapshot_menu ? &*snapshot_menu : nullptr,
+                          achievement_shortcut, achievement_menu ? &*achievement_menu : nullptr)) break;
         const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / (host.paused ? 60 : session.AV().timing.fps)));
         next_frame += period;
         if (Clock::now() - next_frame > period * 3) next_frame = Clock::now();

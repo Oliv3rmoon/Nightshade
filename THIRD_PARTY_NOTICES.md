@@ -128,6 +128,11 @@ See [LICENSE](LICENSE) for the license and warranty terms.
 - **[libretro API](https://github.com/libretro/libretro-common)** header, copyright
   2010-2024 The RetroArch team, MIT-style license included in
   `third_party/libretro/libretro.h`. Its exact source is recorded beside it.
+- **[rcheevos](https://github.com/RetroAchievements/rcheevos)**, copyright
+  2018 RetroAchievements.org, MIT. The optional classic achievement support
+  uses the revision and patch pinned in `tools/achievement-dependency.json`.
+  Distribute the pinned `rcheevos-inputs/source.tar`, its `LICENSE`, and the
+  matching patch and build inputs with a build that uses this library.
 - **[mGBA](https://github.com/libretro/mgba)** by endrift and contributors,
   MPL-2.0, is the direct upstream input for the in-development Game Boy, Game Boy
   Color and Game Boy Advance backend. Its source revision is pinned in

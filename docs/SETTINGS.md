@@ -307,6 +307,12 @@ A game's own choices take precedence over the current player's system defaults. 
 
 For Nintendo DS, open the **Audio** category to choose **Sound interpolation** before launch. None matches the original DS audio. Linear, Cosine, Cubic, and Gaussian smooth the sound between samples.
 
+### Classic achievements
+
+In a development build with RetroAchievements enabled, open **Game settings** for an NES, SNES, Game Boy, Game Boy Color, or Game Boy Advance game and press **R3**. Choose **Softcore** or **Hardcore**, then select **Sign in and start**. The PS5 hides the password while you type. This sends your sign-in, cartridge hash, and achievement activity to RetroAchievements. Your sign-in lasts for this game session.
+
+Softcore save states carry matching achievement progress for the current account, game, and Nightshade profile. Hardcore keeps the game's own saves available and disables save states for the session. The service requires [client approval](https://github.com/RetroAchievements/rcheevos/wiki/rc_client-integration#user-agent-header) to recognize Hardcore awards from a new build.
+
 ## Video profiles
 
 A video profile sets several of the Video and Performance settings at once: **Settings > Video > Video profile** for every game, and **Video profile** in a game's own Video (or its Quick settings) for one game.
