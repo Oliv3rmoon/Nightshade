@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include "pe/gfx/pad_shape.hpp"
 
 #include "pe/core/strings.hpp"
 #include "pe/core/tween.hpp"
@@ -222,26 +223,6 @@ enum class Icon : std::uint8_t
 void icon(Canvas &c, Icon which, float cx, float cy, float size, Color ink);
 
 // ---- controller hints ----
-enum class Pad : std::uint8_t
-{
-    none,
-    cross,
-    circle,
-    square,
-    triangle,
-    dpad,
-    updown,
-    leftright,
-    l1,
-    r1,
-    l2,
-    r2,
-    l3,
-    r3,
-    options,
-    create,
-    touchpad,
-};
 struct Hint
 {
     Pad button = Pad::none;

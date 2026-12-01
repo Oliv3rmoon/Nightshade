@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
-if [[ $# != 7 ]]; then
-    printf 'Usage: %s SOURCE_ARCHIVES PACBREW_PREFIX ZLIB_PREFIX PS5_SDK PIE_SCRIPT PRISM_RPX NEW_OUTPUT\n' "$0" >&2
+if [[ $# != 7 && $# != 11 ]]; then
+    printf 'Usage: %s SOURCE_ARCHIVES PACBREW_PREFIX ZLIB_PREFIX PS5_SDK PIE_SCRIPT PRISM_RPX NEW_OUTPUT [RADV_TOOLS RADV_SDK ISOLATED_RADV GL_SDK]\n' "$0" >&2
     exit 2
 fi
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -14,6 +14,34 @@ sdk=$(realpath "$4")
 pie=$(realpath "$5")
 fixture=$(realpath "$6")
 out=$(realpath -m "$7")
+video=0
+if [[ $# == 11 ]]; then
+    video=1
+    radv_tools=$(realpath "$8")
+    radv_sdk=$(realpath "$9")
+    isolated=$(realpath "${10}")
+    gl=$(realpath "${11}")
+    radv="$isolated/libvulkan_radeon.ps5.a"
+    archive_hash=$(python3 - "$isolated/manifest.json" <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+digest = json.loads(Path(sys.argv[1]).read_text()).get("isolated_sha256", "")
+if not re.fullmatch(r"[0-9a-f]{64}", digest):
+    raise SystemExit("Invalid isolated Vulkan archive manifest")
+print(digest)
+PY
+    )
+    printf '%s  %s\n' \
+        "$archive_hash" "$radv" \
+        efef0a82c7ba4ffd97c225f6969a31bc550938689b03e9fafe2cf69734e8d7c9 "$radv_tools/tools/radv-link.sh" \
+        0f66caa8ac516f71e5fbb88bb70d7adf3a8fa47896328253da2dba96e7fecaf7 "$gl/lib/libSceAgc.so" \
+        fc2f2f72e18a680b9ba141194ff5b35c940a11e58784d5d22aac7c8d7224592b "$archives/imgui-f65bcf481ab34cd07d3909aab1479f409fa79f2f.tar.gz" \
+        46a05bba7675a3ab1912a0908183b9eee8daa06bb8047943bac54a6f0de2cfce "$archives/glslang-1062752a891c95b2bfeed9e356562d88f9df84ac.tar.gz" \
+        | sha256sum --check --strict
+fi
 [[ -f "$sdk/target/lib/libSceLibcInternal.so" && -f "$pie" && ! -e "$out" ]]
 [[ -f "$deps/include/fmt/core.h" && -f "$deps/include/glm/glm.hpp" &&
    -f "$zlib/include/zlib.h" && -f "$zlib/lib/libz.a" ]]
@@ -53,6 +81,21 @@ native=(--target=x86_64-sie-ps5 -isysroot "$sdk"
 files=("$src/Cafe/HW/Espresso/Interpreter"/PPCInterpreter{Main,FPU,Impl,OPC,HLE,PS}.cpp
     "$src/Cafe/OS/"{RPL/rpl,RPL/rpl_symbol_storage,common/OSCommon,libs/coreinit/coreinit_OSScreen}.cpp
     "$src/util/crypto/crc32.cpp" "$script_dir/check-cemu-homebrew.cpp")
+host_libs=(-lz)
+radv_link_flags=()
+radv_link_inputs=()
+video_libs=()
+if (( video )); then
+    tar -xf "$archives/imgui-f65bcf481ab34cd07d3909aab1479f409fa79f2f.tar.gz" -C "$sources"
+    tar -xf "$archives/glslang-1062752a891c95b2bfeed9e356562d88f9df84ac.tar.gz" -C "$sources"
+    git -C "$cemu" apply --unidiff-zero "$script_dir/cemu-ps5-vulkan.patch"
+    common+=(-DNIGHTSHADE_CEMU_GUEST_VIDEO=1 -DEMULATOR_VERSION_MAJOR=0 -DEMULATOR_VERSION_MINOR=0 -DEMULATOR_VERSION_PATCH=0
+        -isystem "$sources/imgui-f65bcf481ab34cd07d3909aab1479f409fa79f2f"
+        -isystem "$sources/glslang-1062752a891c95b2bfeed9e356562d88f9df84ac" -I "$src/gui/interface")
+    files+=("$src/Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.cpp"
+        "$script_dir/cemu-vulkan-provider.cpp" "$script_dir/cemu-guest-video.cpp")
+    host_libs+=(-l:libvulkan_lvp.so)
+fi
 sha="$script_dir/../../headless/update_check/self_update_sha256.c"
 native_objects=("$out/sha256.o")
 host_objects=("$out/sha256-host.o")
@@ -65,22 +108,41 @@ for source in "${files[@]}"; do
     native_objects+=("$out/$name.o")
     host_objects+=("$out/$name.host.o")
 done
+if (( video )); then
+    for source in "$src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp" "$script_dir/cemu-vulkan-display.cpp"; do
+        object="$out/${source##*/}.o"
+        clang++-18 "${native[@]}" "${common[@]}" -c "$source" -o "$object"
+        native_objects+=("$object")
+    done
+    clang-18 "${native[@]}" -c "$script_dir/../stubs/libSceAgcDriver.c" -o "$sources/libSceAgcDriver.o"
+    ld.lld-18 --shared -soname libSceAgcDriver.prx -o "$sources/libSceAgcDriver.so" "$sources/libSceAgcDriver.o"
+    export PS5_CLANG=clang-18
+    source "$radv_tools/tools/radv-link.sh"
+    radv_link_recipe "$out" "$radv_sdk" "$radv"
+    video_libs+=(-lSceVideoOut -lSceGnmDriver -lSceSystemService "$gl/lib/libSceAgc.so" "$sources/libSceAgcDriver.so")
+fi
 
 elf="$out/cemu-homebrew-sdk.elf"
 ld.lld-18 -pie -e main --no-dynamic-linker --gc-sections -z defs -z noexecstack \
     -T "$pie" -T "$script_dir/../unwind.ld" -L "$sdk/target/lib" -o "$elf" \
-    "${native_objects[@]}" "$zlib/lib/libz.a" --as-needed \
-    --start-group -lSceLibcInternal -lkernel -lc -lc++ -lc++abi -lunwind --end-group
+    "${radv_link_flags[@]}" "${native_objects[@]}" "$zlib/lib/libz.a" "${radv_link_inputs[@]}" --as-needed \
+    --start-group -lSceLibcInternal -lkernel "${video_libs[@]}" -lc -lc++ -lc++abi -lunwind --end-group
 llvm-readelf-18 --file-header --program-headers --dynamic --wide "$elf" > "$out/sdk-elf.txt"
 llvm-nm-18 --defined-only --demangle "$elf" > "$out/sdk-defined-symbols.txt"
 for symbol in 'RPLLoader_LoadFromMemory(' 'RPLLoader_Link()' 'PPCInterpreterSlim_executeInstruction(' \
               'coreinit::OSScreenPutFontEx(' 'coreinit::OSScreenFlipBuffersEx('; do
     grep -Fq "$symbol" "$out/sdk-defined-symbols.txt"
 done
+if (( video )); then
+    for symbol in 'Nightshade::WiiU::GuestVideo::Submit(' 'VulkanRenderer::CreateFramebufferSurface(' \
+                  'PS5_CreateDisplaySurface(' 'vk_icdGetInstanceProcAddr'; do
+        grep -Fq "$symbol" "$out/sdk-defined-symbols.txt"
+    done
+fi
 if grep -Eq 'PPCRecompiler_|BackendX64' "$out/sdk-defined-symbols.txt"; then
     printf 'Unexpected recompiler symbol in the SDK diagnostic\n' >&2
     exit 1
 fi
 sha256sum "$elf"
-"${CXX:-clang++-18}" -Wl,--gc-sections "${host_objects[@]}" -lz -o "$out/cemu-homebrew-host"
-timeout 30 "$out/cemu-homebrew-host" "$fixture"
+"${CXX:-clang++-18}" -Wl,--gc-sections "${host_objects[@]}" "${host_libs[@]}" -o "$out/cemu-homebrew-host"
+LP_NUM_THREADS=2 timeout 30 "$out/cemu-homebrew-host" "$fixture"

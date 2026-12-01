@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pe/ui/launcher.hpp"
+#include "pe/ui/controller_diagram.hpp"
 #include "pe/ui/video_profiles.hpp"
 #include "../../../title_defaults.h"
 
@@ -30,6 +31,9 @@ constexpr float kRowHeight = 94.0f;
 constexpr int kRowsShown = 5;
 constexpr Rect kWindow{592.0f, kRowsTop, 736.0f, kRowPitch * (kRowsShown - 1) + kRowHeight};
 constexpr float kHints = 848.0f;
+constexpr Rect kMappingDialog{290.0f, kDialog.y, 1340.0f, kDialog.h};
+constexpr Rect kMappingList{332.0f, kWindow.y, kWindow.w, kWindow.h};
+constexpr Rect kMappingDiagram{1126.0f, kWindow.y, 460.0f, kWindow.h};
 
 enum Category : int
 {
@@ -72,10 +76,6 @@ constexpr int kSeedRow = 0;
 // are its own names; the stick presses and the DualSense's named buttons are translated.
 constexpr const char *kGameButtonNames[kGameButtons] = {
     "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "+", "-", TR("Left stick press"), TR("Right stick press")};
-// The DualSense buttons as they are drawn, in the same order.
-constexpr Pad kPadButtonMarks[kPadButtons] = {Pad::cross, Pad::circle, Pad::square, Pad::triangle, Pad::l1,
-                                              Pad::r1,    Pad::l2,     Pad::r2,     Pad::l3,       Pad::r3,
-                                              Pad::options, Pad::create, Pad::touchpad};
 constexpr const char *kPadButtonNames[kPadButtons] = {
     TR("Cross"), TR("Circle"), TR("Square"), TR("Triangle"), "L1", "R1", "L2", "R2", "L3", "R3",
     TR("Options"), TR("Create"), TR("Touchpad")};
@@ -695,26 +695,39 @@ void Launcher::draw_mapping(Canvas &c, float open)
     list.push_opacity(open);
     list.push_transform(1.0f - 0.03f * (1.0f - open) * motion(), 960.0f, 540.0f, 0.0f,
                         (1.0f - open) * 26.0f * motion());
-    glass(c, kDialog, th().radius_panel, th().panel.with_alpha(0.97f), th().panel_edge.with_alpha(0.66f), 1.6f);
-    text_shrink(c, tr("Button mapping"), 592.0f, baseline(218.0f, 62.0f, th().size_display), th().size_display,
-                th().title, 736.0f);
+    glass(c, kMappingDialog, th().radius_panel, th().panel.with_alpha(0.97f),
+          th().panel_edge.with_alpha(0.66f), 1.6f);
+    text_shrink(c, tr("Button mapping"), kMappingList.x, baseline(218.0f, 62.0f, th().size_display),
+                th().size_display, th().title, kMappingList.w);
     const Game *game = mapping_for_game_ && !games_.empty() ?
                            &games_[static_cast<std::size_t>(library_.selected)] : nullptr;
     text_fit(c, game != nullptr ? game->name : std::string{tr("For every controller. A game can have its own.")},
-             592.0f, baseline(291.0f, 32.0f, th().size_small), th().size_small, th().copy, 736.0f);
+             kMappingList.x, baseline(291.0f, 32.0f, th().size_small), th().size_small, th().copy, kMappingList.w);
 
     const ButtonMapping &mapping = mapping_for_game_ ? game_settings_.mapping : prefs_.mapping;
-    list.push_clip({kWindow.x - 24.0f, kWindow.y - 6.0f, kWindow.w + 48.0f, kWindow.h + 12.0f});
+    const int selected = std::clamp(mapping_rows_.selected, 0, kGameButtons - 1);
+    const auto &t = th();
+    const bool bold = look().high_contrast;
+    const Color outline = bold ? t.title : t.copy;
+    draw_controller_diagram(list, *c.fonts.font, c.fonts.texture, kMappingDiagram,
+        mapping[static_cast<std::size_t>(selected)],
+        {t.base.with_alpha(bold ? 1.0f : 0.5f), bold ? t.title : t.panel_edge,
+         bold ? t.base : gfx::mix(t.panel, t.row_focus, 0.62f), outline,
+         t.panel, outline.with_alpha(bold ? 1.0f : 0.58f), t.copy, t.title,
+         bold ? t.title : t.accent_pale, t.accent.with_alpha(bold ? 0.36f : 0.24f),
+         t.radius_panel, t.weight_title, bold});
+    list.push_clip({kMappingList.x - 24.0f, kMappingList.y - 6.0f, kMappingList.w + 48.0f, kMappingList.h + 12.0f});
     const auto row_top = [&](int row)
     { return kRowsTop + static_cast<float>(row) * kRowPitch - mapping_rows_.scroll(); };
     for (int row = mapping_rows_.first_row(); row <= mapping_rows_.last_row(); ++row)
     {
         list.push_opacity(mapping_rows_.row_alpha(row, kRowHeight));
-        plate_rest(c, row_plate(), {592.0f, row_top(row), 736.0f, kRowHeight});
+        plate_rest(c, row_plate(), {kMappingList.x, row_top(row), kMappingList.w, kRowHeight});
         list.pop_opacity();
     }
-    plate_focus(c, row_plate(), {592.0f, kRowsTop + mapping_rows_.cursor() - mapping_rows_.scroll(), 736.0f, kRowHeight},
-                1.0f);
+    plate_focus(c, row_plate(), {kMappingList.x, kRowsTop + mapping_rows_.cursor() - mapping_rows_.scroll(),
+                                 kMappingList.w, kRowHeight}, 1.0f);
+    const float right = kMappingList.x + kMappingList.w - 32.0f;
     for (int row = mapping_rows_.first_row(); row <= mapping_rows_.last_row(); ++row)
     {
         const float top = row_top(row);
@@ -722,25 +735,26 @@ void Launcher::draw_mapping(Canvas &c, float open)
         const bool usual = pad == kDefaultMapping[static_cast<std::size_t>(row)];
         list.push_opacity(mapping_rows_.row_alpha(row, kRowHeight));
         // The game's button, and the DualSense button that presses it (brighter when moved).
-        const float taken = chooser(c, tr(kPadButtonNames[std::clamp(pad, 0, kPadButtons - 1)]), 1296.0f,
+        const float taken = chooser(c, tr(kPadButtonNames[std::clamp(pad, 0, kPadButtons - 1)]), right,
                                     baseline(top, kRowHeight, th().size_text),
                                     row == mapping_rows_.selected ? 1.0f : 0.0f,
                                     usual ? th().accent_pale : th().accent);
         // The button itself before its name.
-        const Pad mark = kPadButtonMarks[std::clamp(pad, 0, kPadButtons - 1)];
+        const Pad mark = kControllerButtons[std::clamp(pad, 0, kPadButtons - 1)].mark;
         const float mark_width = pad_width(mark, 32.0f);
-        draw_pad(c, mark, 1296.0f - taken - 16.0f - mark_width, top + kRowHeight * 0.5f, 32.0f);
-        text_shrink(c, tr(kGameButtonNames[row]), 628.0f, baseline(top, kRowHeight, th().size_text),
-                    th().size_text, th().value, 664.0f - taken - 16.0f - mark_width - 28.0f);
+        draw_pad(c, mark, right - taken - 16.0f - mark_width, top + kRowHeight * 0.5f, 32.0f);
+        const float label_x = kMappingList.x + 36.0f;
+        text_shrink(c, tr(kGameButtonNames[row]), label_x, baseline(top, kRowHeight, th().size_text),
+                    th().size_text, th().value, right - label_x - taken - 16.0f - mark_width - 28.0f);
         list.pop_opacity();
     }
     list.pop_clip();
-    scrollbar(c, mapping_rows_, 1340.0f, kWindow.y, kWindow.h);
+    scrollbar(c, mapping_rows_, kMappingList.x + kMappingList.w + 12.0f, kMappingList.y, kMappingList.h);
 
     if (!message_.empty())
     {
-        notice_block(c, message_, 592.0f, kHints - 6.0f, th().size_small, 26.0f,
-                     message_warning_ ? th().warning : th().accent_pale, 736.0f, 2, message_warning_);
+        notice_block(c, message_, kMappingList.x, kHints - 6.0f, th().size_small, 26.0f,
+                     message_warning_ ? th().warning : th().accent_pale, kMappingList.w, 2, message_warning_);
     }
     else
     {
@@ -748,7 +762,7 @@ void Launcher::draw_mapping(Canvas &c, float open)
                                              {Pad::leftright, TR("Change")},
                                              {Pad::square, TR("Reset")},
                                              {Pad::circle, TR("Back")}};
-        draw_menu_hints(c, kHintsRow, 4, 592.0f, kHints, th().copy, 736.0f);
+        draw_menu_hints(c, kHintsRow, 4, kMappingList.x, kHints, th().copy, kMappingList.w);
     }
     list.pop_transform();
     list.pop_opacity();
@@ -852,7 +866,7 @@ void Launcher::draw_menu_mapping(Canvas &c, float open)
                                     row == menu_mapping_rows_.selected ? 1.0f : 0.0f,
                                     usual ? th().accent_pale : th().accent);
         // The button itself before its name.
-        const Pad mark = kPadButtonMarks[std::clamp(pad, 0, kMenuActions - 1)];
+        const Pad mark = kControllerButtons[std::clamp(pad, 0, kMenuActions - 1)].mark;
         const float mark_width = pad_width(mark, 32.0f);
         draw_pad(c, mark, 1296.0f - taken - 16.0f - mark_width, top + kRowHeight * 0.5f, 32.0f);
         text_shrink(c, tr(kMenuActionNames[row]), 628.0f, baseline(top, kRowHeight, th().size_text),

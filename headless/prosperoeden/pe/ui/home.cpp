@@ -124,10 +124,10 @@ void Launcher::press_home(Key key)
     const int count = static_cast<int>(games_.size());
     // The game the home screen's failure notice is about (Safe Launch): Options offers it the safe
     // start, whatever has the focus.
-    if (key == Key::options && home_.launch_failed && home_.last_exists && home_.last_title_id != 0)
+    if (key == Key::options && !home_.safe_launch_file.empty())
     {
         for (int i = 0; i < count; ++i)
-            if (games_[static_cast<std::size_t>(i)].file == home_.last_file)
+            if (games_[static_cast<std::size_t>(i)].file == home_.safe_launch_file)
                 return open_quick(i, true);
     }
     // The recent games' column puts its game in the panel and the grid's selection: what the grid
@@ -529,7 +529,7 @@ void Launcher::draw_home_status(Canvas &c)
     const float sw = over_library ? layout::kPanelWidth :
                                     (t.minimal_home ? 520.0f : layout::kWidth);
     // A game that stopped can be started again in safe mode (Options): the card says so under why.
-    const bool offer_safe = home_.launch_failed && home_.last_exists && home_.last_title_id != 0;
+    const bool offer_safe = !home_.safe_launch_file.empty();
     const float height = offer_safe ? 204.0f : 164.0f;
     const Rect scard{sx, over_library ? sy - (height - 164.0f) * 0.5f : sy, sw, height};
     const Color accent = home_.launch_failed ? t.warning : t.accent;

@@ -562,6 +562,7 @@ int main(int argc, char** argv) {
             throw std::runtime_error("Cannot configure native shader cache");
 #endif
         std::string launch_error;
+        Eden::GraphicsRecovery::Offer graphics_retry;
         // The previous run crashed: the launcher says where its report is.
         if (!last_crash.report.empty()) launch_error = std::string{Eden::Crash::kNotice} + last_crash.report;
         const Eden::ForwardedArgs forwarded = Eden::ParseForwardedArgs(argc, argv);
@@ -685,13 +686,13 @@ int main(int argc, char** argv) {
         } else {
             Eden::BootTrace::Line("opening the launcher");
             selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings,
-                                                   std::exchange(pending_report, {}), &resume_frame, &selected_cover);
+                                                   std::exchange(pending_report, {}), &resume_frame, &selected_cover, graphics_retry);
             report_this_session = !selected_game.empty();
         }
 #else
         Eden::BootTrace::Line("opening the launcher");
         selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings,
-                                               std::exchange(pending_report, {}), &resume_frame, &selected_cover);
+                                               std::exchange(pending_report, {}), &resume_frame, &selected_cover, graphics_retry);
         report_this_session = !selected_game.empty();
 #endif
         Eden::BootTrace::Line("launcher closed: %s", selected_game.empty() ? "no game (quit)" : "a game was chosen");
@@ -709,7 +710,10 @@ int main(int argc, char** argv) {
         }
         try {
         launch_error.clear();
+        graphics_retry = {};
         pending_report.reset();
+        bool safe_request_consumed = false;
+        SCOPE_EXIT { if (!safe_request_consumed) Eden::SafeLaunch::Arm(0); };
 #if defined(PS5_NATIVE) && defined(EDEN_PS5_OPENGL)
         if (Nightshade::Systems::IsSystemKey(selected_game)) {
             launch_error = Nightshade::Systems::RunNativeSession(selected_game, system_settings,
@@ -731,8 +735,12 @@ int main(int argc, char** argv) {
 #endif
         // Safe Launch (settings_store.h): the launcher armed this start of this game. The session
         // reads its settings below and takes the safe ones where it does; the file is not touched.
-        if (Eden::SafeLaunch::Begin(eden_game_title_id(selected_game.c_str())))
-            Eden::Report("launch", Eden::SafeLaunch::kReport);
+        const bool safe = Eden::SafeLaunch::Begin(eden_game_title_id(selected_game.c_str()), selected_game);
+        safe_request_consumed = true;
+        if (safe) {
+            const bool low_memory = Eden::SafeLaunch::Recovery() == Eden::GraphicsRecovery::Mode::lower_resolution;
+            Eden::Report("launch", low_memory ? Eden::SafeLaunch::kLowMemoryReport : Eden::SafeLaunch::kReport);
+        }
         // A timing run, in every build: with an empty cost-run.txt in the app's folder, the Vulkan
         // renderer's timers are on (performance.h, VulkanTimer), and every 5 s heap.log gets the
         // session's totals so far, one EDEN_VULKAN_COST line each: pipeline builds by the driver
@@ -781,7 +789,7 @@ int main(int argc, char** argv) {
         std::printf("EDEN_VULKAN_MEASUREMENT quiet=%d captures=%d\n",
                     performance_run, !performance_run);
         const auto game_video = Eden::LoadGameSettings(eden_game_title_id(selected_game.c_str()));
-        const auto backend = automatic_launch ?
+        const auto configured_backend = automatic_launch ?
             (recovery_opengl ? Eden::GraphicsBackend::OpenGL : Eden::GraphicsBackend::Vulkan) :
             game_video.renderer >= 0 ?
             (game_video.renderer == 0 ? Eden::GraphicsBackend::OpenGL : Eden::GraphicsBackend::Vulkan) :
@@ -789,7 +797,7 @@ int main(int argc, char** argv) {
 #else
         // Library > Game settings take precedence over Settings > Video.
         const auto game_video = Eden::LoadGameSettings(eden_game_title_id(selected_game.c_str()));
-        const auto backend = game_video.renderer >= 0 ?
+        const auto configured_backend = game_video.renderer >= 0 ?
             (game_video.renderer == 0 ? Eden::GraphicsBackend::OpenGL : Eden::GraphicsBackend::Vulkan) :
             Eden::LoadPreferences().backend;
 #ifdef EDEN_PS5_VULKAN
@@ -798,6 +806,7 @@ int main(int argc, char** argv) {
         setenv("PS5VK_QUIET_LOG", "1", 1);
 #endif
 #endif
+        const auto backend = Eden::GraphicsRecovery::Renderer(configured_backend, Eden::SafeLaunch::Recovery());
 #ifndef EDEN_PS5_VULKAN
         if (backend == Eden::GraphicsBackend::Vulkan)
             throw std::runtime_error("Vulkan is not available in this build yet. Select OpenGL in Settings > Video to play.");
@@ -832,6 +841,21 @@ int main(int argc, char** argv) {
         const uint64_t game_title = 0;
 #endif
         Eden::session_title.store(game_title);
+#if defined(PS5_NATIVE) && defined(EDEN_PS5_OPENGL)
+        const auto offer_graphics_retry = [&](Eden::GraphicsRecovery::Failure failure) {
+            graphics_retry.graphics_failure = true;
+            if (!game_title || !selected_game.starts_with(roms_folder) || !Eden::ValidRomPath(rom_name) ||
+                Eden::StreamedGame::Find(selected_game)) return;
+#ifdef EDEN_PS5_VULKAN
+            constexpr bool has_vulkan = true;
+#else
+            constexpr bool has_vulkan = false;
+#endif
+            using namespace Eden::GraphicsRecovery;
+            const auto mode = Choose(failure, backend, has_vulkan, Eden::SafeLaunch::Recovery());
+            graphics_retry = {rom_name, game_title, mode, true};
+        };
+#endif
         // The loading screen shows the game's cover: the one the launcher keeps of it, found by
         // the game's name in the game files folder (loading_art.h), or for a game played where it
         // lies, the one of its download source.
@@ -1368,8 +1392,8 @@ int main(int argc, char** argv) {
                 (void)(frame_gen_file >> override_multiplier);
                 if (override_rate > 0) target = override_rate;
                 if (override_multiplier >= 2) multiplier = override_multiplier;
-                const bool wants_framegen = (override_rate >= 0 || override_multiplier >= 0 || video.frame_gen) &&
-                                    video.backend == Eden::GraphicsBackend::Vulkan;
+                const bool wants_framegen = !Eden::SafeLaunch::On() && backend == Eden::GraphicsBackend::Vulkan &&
+                    (override_rate >= 0 || override_multiplier >= 0 || video.frame_gen);
 #ifdef EDEN_PS5_FRAMEGEN
                 const bool use_lsfg = wants_framegen && video.frame_gen_method == 0;
                 Settings::values.frame_gen.SetValue(use_lsfg);
@@ -1726,7 +1750,16 @@ int main(int argc, char** argv) {
             static unsigned memory_session = 0;
             Eden::Performance::ReportSessionMemory("start", ++memory_session);
             Eden::BootTrace::Line("opening the graphics window (%s)", backend == Eden::GraphicsBackend::Vulkan ? "Vulkan" : "OpenGL");
-            Eden::GraphicsWindow window(backend == Eden::GraphicsBackend::Vulkan);
+            auto window = [&]() -> Eden::GraphicsWindow {
+                try {
+                    return Eden::GraphicsWindow(backend == Eden::GraphicsBackend::Vulkan);
+                } catch (const std::runtime_error&) {
+#ifdef PS5_NATIVE
+                    offer_graphics_retry(Eden::GraphicsRecovery::Failure::renderer_init);
+#endif
+                    throw;
+                }
+            }();
             Eden::BootTrace::Line("graphics window open");
 #ifdef EDEN_GPU_PROBE
             window.RunGpuProbe();
@@ -1915,6 +1948,10 @@ int main(int argc, char** argv) {
                     loaded = system.Load(window, guest, params);
                 } catch (const std::exception& error) {
                     // Preserve the original error before partial core teardown.
+#if defined(PS5_NATIVE) && defined(EDEN_PS5_OPENGL)
+                    if (!left_while_loading && Eden::GraphicsRecovery::IsMemoryError(error.what()))
+                        offer_graphics_retry(Eden::GraphicsRecovery::Failure::memory);
+#endif
                     std::fprintf(stderr, "Game load failed: %s\n", error.what());
                     std::fflush(stdout);
                     throw;
@@ -1922,6 +1959,9 @@ int main(int argc, char** argv) {
                 if (loaded != Core::SystemResultStatus::Success) {
                     std::fprintf(stderr, "Core load failed: %u\n", static_cast<unsigned>(loaded));
                     if (loaded == Core::SystemResultStatus::ErrorVideoCore) {
+#if defined(PS5_NATIVE) && defined(EDEN_PS5_OPENGL)
+                        if (!left_while_loading) offer_graphics_retry(Eden::GraphicsRecovery::Failure::renderer_init);
+#endif
                         throw std::runtime_error("Graphics backend initialization failed. Try another backend in Settings; see stderr.log and eden_log.txt for driver details.");
                     }
                     // Eden's sentence for the loader's status, and for a key problem the newest
@@ -2571,10 +2611,13 @@ int main(int argc, char** argv) {
                         // runs at 1x. The launcher shows this sentence in the player's language
                         // (prosperoeden/eden_services.cpp, kLaunchErrors).
                         const std::string what = error.what();
-                        if (what.find("OUT_OF_DEVICE_MEMORY") != std::string::npos ||
-                            what.find("OUT_OF_HOST_MEMORY") != std::string::npos)
+                        if (Eden::GraphicsRecovery::IsMemoryError(what)) {
+#if defined(PS5_NATIVE) && defined(EDEN_PS5_OPENGL)
+                            if (!return_to_menu) offer_graphics_retry(Eden::GraphicsRecovery::Failure::memory);
+#endif
                             throw std::runtime_error("The game ran out of graphics memory. Lower the resolution in "
                                                      "Settings, Video (or in the game's own settings) and start it again.");
+                        }
                         throw std::runtime_error("Rendering failed: " + what +
                             ". Try another graphics backend in Settings, then reopen the game.");
                     }

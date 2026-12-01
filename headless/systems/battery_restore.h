@@ -103,12 +103,9 @@ struct Bundle {
     }
 };
 
-inline std::optional<Bundle> ReadBundleForScope(int fd, const Digest& scope, const Digest* content,
-                                               bool recovery = false) {
-    Bundle bundle;
-    struct stat status{};
-    if (fd < 0 || ::fstat(fd, &status) != 0 || !S_ISREG(status.st_mode) || status.st_nlink != 1 ||
-        ::lseek(fd, 0, SEEK_SET) != 0 || !Detail::Read(fd, bundle.header)) return {};
+inline std::optional<Bundle> DecodeBundleIndex(const Header& header, const Digest& scope, const Digest* content,
+                                              bool recovery = false) {
+    Bundle bundle{header, {}};
     constexpr std::size_t content_offset = 8;
     constexpr std::size_t member_offset = content_offset + 2 * Digest{}.size();
     Identity identity{{}, scope};
@@ -129,7 +126,17 @@ inline std::optional<Bundle> ReadBundleForScope(int fd, const Digest& scope, con
         // Only the recovery copy can contain an empty existing live file.
         if (!size && member.Present() && (!recovery || member.hash != empty_hash)) return {};
     }
-    if (!Detail::Verify(fd, bundle.header, bundle.members)) return {};
+    return bundle;
+}
+
+inline std::optional<Bundle> ReadBundleForScope(int fd, const Digest& scope, const Digest* content,
+                                               bool recovery = false) {
+    Header header;
+    struct stat status{};
+    if (fd < 0 || ::fstat(fd, &status) != 0 || !S_ISREG(status.st_mode) || status.st_nlink != 1 ||
+        ::lseek(fd, 0, SEEK_SET) != 0 || !Detail::Read(fd, header)) return {};
+    auto bundle = DecodeBundleIndex(header, scope, content, recovery);
+    if (!bundle || !Detail::Verify(fd, bundle->header, bundle->members)) return {};
     return bundle;
 }
 
@@ -351,6 +358,36 @@ inline std::optional<SnapshotToken> ReadSnapshotToken(const std::string& save_ba
 
 inline std::optional<SnapshotToken> ReadSnapshotToken(const std::string& save_base, Phase phase, const Digest& scope) {
     return ReadSnapshotToken(save_base, RestoreDetail::PointForPhase(phase), scope);
+}
+
+// The immutable response includes the ordinary snapshot index and members. Only
+// verify bytes in the response itself before offering them to a browser.
+inline std::string ReadLastSaveBackup(const std::string& save_base, const Identity& identity,
+                                     std::size_t max_bytes) {
+    using namespace RestoreDetail;
+    const Storage storage(save_base);
+    const int directory = storage.snapshots.fd;
+    if (directory < 0 || ::flock(directory, LOCK_SH | LOCK_NB) != 0 || !Absent(directory, kJournal)) return {};
+    const File source(::openat(directory, SnapshotName(RestorePoint::after), Detail::kRead));
+    struct stat status{};
+    Header header;
+    if (source.fd < 0 || ::fstat(source.fd, &status) != 0 || !S_ISREG(status.st_mode) || status.st_nlink != 1 ||
+        status.st_size <= static_cast<off_t>(header.size()) || static_cast<std::uintmax_t>(status.st_size) > max_bytes ||
+        !Detail::Read(source.fd, header)) return {};
+    const auto bundle = DecodeBundleIndex(header, identity.scope, &identity.content);
+    if (!bundle) return {};
+    const auto last = bundle->members.size() - 1;
+    const auto bytes = bundle->Offset(last) + bundle->members[last].bytes;
+    if (static_cast<std::uintmax_t>(status.st_size) != bytes) return {};
+    std::string result(bytes, '\0');
+    auto response = std::span{reinterpret_cast<std::uint8_t*>(result.data()), result.size()};
+    std::copy(header.begin(), header.end(), response.begin());
+    if (!Detail::Read(source.fd, response.subspan(header.size())) || !Detail::ValidSize(source.fd, bytes)) return {};
+    for (std::size_t i = 0; i < bundle->members.size(); ++i) {
+        const auto& member = bundle->members[i];
+        if (member.Present() && HashBytes(response.subspan(bundle->Offset(i), member.bytes)) != member.hash) return {};
+    }
+    return result;
 }
 
 // Call only outside a live game with the existing canonical save base, using

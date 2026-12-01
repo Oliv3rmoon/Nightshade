@@ -614,10 +614,10 @@ void Launcher::press_showcase_home(Key key)
     const bool ready = home_.setup_ready;
     const int count = static_cast<int>(games_.size());
     // The game the failure notice is about: Options offers it the safe start, wherever the focus is.
-    if (key == Key::options && home_.launch_failed && home_.last_exists && home_.last_title_id != 0)
+    if (key == Key::options && !home_.safe_launch_file.empty())
     {
         for (int i = 0; i < count; ++i)
-            if (games_[static_cast<std::size_t>(i)].file == home_.last_file)
+            if (games_[static_cast<std::size_t>(i)].file == home_.safe_launch_file)
                 return open_quick(i, true);
     }
     // What the screen shows is what is acted on: the row's game.
@@ -848,7 +848,7 @@ void Launcher::draw_showcase_home(Canvas &c)
     if (!home_.status.empty())
     {
         begin_part(2, 18.0f);
-        const bool offer_safe = home_.launch_failed && home_.last_exists && home_.last_title_id != 0;
+        const bool offer_safe = !home_.safe_launch_file.empty();
         const Rect card{kStatusCard.x, kStatusCard.y, kStatusCard.w, offer_safe ? 204.0f : kStatusCard.h};
         const Color edge = home_.launch_failed ? t.warning : t.accent;
         glass(c, card, t.radius_card, t.panel.with_alpha(0.86f), edge.with_alpha(0.55f), 0.8f);

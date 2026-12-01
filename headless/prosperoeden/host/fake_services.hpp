@@ -63,7 +63,12 @@ class FakeServices : public ui::Services
     }
     // The title the next start is safe for (Safe Launch), as the launcher armed it.
     std::uint64_t safe_armed = 0;
-    void arm_safe_launch(std::uint64_t title_id) override { safe_armed = title_id; }
+    Eden::GraphicsRecovery::Offer graphics_retry;
+    Eden::GraphicsRecovery::Mode recovery_armed = Eden::GraphicsRecovery::Mode::none;
+    void arm_safe_launch(std::uint64_t title_id, const std::string& file) override {
+        safe_armed = title_id;
+        recovery_armed = graphics_retry.For(file, title_id);
+    }
 
     ui::Home home() override;
     std::string clock() override

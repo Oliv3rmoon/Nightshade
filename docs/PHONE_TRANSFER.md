@@ -51,8 +51,12 @@ Keep the pairing link with the browser you intend to use. Each browser that
 pairs over the trusted HTTPS connection can send a game and download the listed
 files while the pairing screen is open.
 
-Browser transfers for keys and saves are planned. The host receiver and launcher
-interface have separate tests. On-console network and filesystem checks are pending.
+For a supported classic game, open its details and choose **Export a copy**.
+Pair from that screen to download the current saved player's last verified
+battery snapshot as `nightshade-save.nsbackup`. The backup includes the ordinary
+Nightshade snapshot index and its save members, up to 32 MiB. This pairing only
+offers that copy. Closing the pairing screen closes the session. Browser save
+imports and on-console verification are pending.
 
 ## Host verification
 
@@ -72,7 +76,7 @@ python3 -B tools/check-phone-transfer.py /tmp/phone-transfer-host
 
 To check delivery into a Vita game folder, add
 `--vita-vpk build/vita-diagnostic/ripple-lights.vpk` to the verification command.
-See the [Vita homebrew assessment](BUILDING.md#playstation-vita-homebrew-host-assessment)
+See the [Vita homebrew assessment](BUILDING.md#playstation-vita-homebrew)
 for the fixture build.
 
 Use an empty, existing test game folder for a manual browser check. Port `0`

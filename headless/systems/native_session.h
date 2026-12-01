@@ -111,6 +111,7 @@ inline std::string NativeSetupProblem(System system, const std::string& data_dir
     return NativeFirmwareProblem(system, data_directory, game_path);
 }
 bool HasNativeFrameResume(System system, std::string_view profile_key, std::string_view game_key);
+std::string ReadNativeSaveBackup(const Game& game, std::string_view profile_key, std::size_t max_bytes);
 
 // Called only after the launcher has released its display/audio/input resources.
 // An empty result means a normal return to the library; otherwise show the reason.

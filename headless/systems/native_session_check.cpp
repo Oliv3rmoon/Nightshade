@@ -148,6 +148,30 @@ void Capture(const std::string& name) {
     assert(glGetError() == GL_NO_ERROR);
     const auto maximum = *std::max_element(pixels.begin(), pixels.end());
     assert(maximum == 255);
+    if (name.starts_with("CT0")) {
+        const bool contrast = name == "CT03-invalid-mapping-profile-fallback";
+        const bool circle = name == "CT00-profile-mapping";
+        const std::array<int, 3> ink = contrast ? std::array{255, 255, 255} : std::array{239, 82, 117};
+        const auto ring = [&](int x, int y) {
+            constexpr float scale = 2.0f / 3.0f;
+            const float cx = scale * x, cy = 720 - scale * y;
+            unsigned matching = 0;
+            for (int row = static_cast<int>(cy) - 15; row <= static_cast<int>(cy) + 15; ++row) {
+                for (int column = static_cast<int>(cx) - 15; column <= static_cast<int>(cx) + 15; ++column) {
+                    const float dx = column + .5f - cx, dy = row + .5f - cy;
+                    const float distance = dx * dx + dy * dy;
+                    if (distance < 11.0f * 11.0f || distance > 14.0f * 14.0f) continue;
+                    const auto* rgb = pixels.data() + (row * 1280 + column) * 4;
+                    if (std::abs(rgb[0] - ink[0]) + std::abs(rgb[1] - ink[1]) + std::abs(rgb[2] - ink[2]) < 30)
+                        ++matching;
+                }
+            }
+            return matching;
+        };
+        const auto cross_pixels = ring(1429, 506), circle_pixels = ring(1456, 469);
+        assert(circle ? circle_pixels > cross_pixels + 35 : cross_pixels > circle_pixels + 35);
+        std::cout << "PASS: " << name << " controller highlight (Cross " << cross_pixels << ", Circle " << circle_pixels << ")\n";
+    }
     if (check_selected_cover && name == "S02-pause") {
         // The native session renders its handed-off cover alongside the shared pause menu.
         const auto* cover = pixels.data() + (360 * 1280 + 1146) * 4;
@@ -2009,9 +2033,9 @@ int main(int argc, char** argv) {
         auto controls_launch = launch;
         controls_launch.settings_directory = output_path + "/controls-profile/config";
         controls_launch.save_directory = output_path + "/controls-profile/saves";
-        const auto show_controls = [&] {
+        const auto show_controls = [&](const Eden::Preferences& prefs = {}) {
             poll_count = swaps = 0;
-            const auto result = Nightshade::Systems::RunPresentedSession(game, controls_launch, argv[1], Eden::Preferences{}, [] { return true; });
+            const auto result = Nightshade::Systems::RunPresentedSession(game, controls_launch, argv[1], prefs, [] { return true; });
             if (!result.empty()) std::cerr << result << '\n';
             assert(result.empty());
         };
@@ -2040,6 +2064,7 @@ int main(int argc, char** argv) {
         assert_a_on(kButtonCross, 0);
         assert_a_on(kButtonCircle, 1);
         open_mapping();
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "CT00-profile-mapping";
         tap(kButtonLeft); // A moves from Circle to Cross, and B moves to Circle.
         scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "CT01-live-mapping";
         next([&] {
@@ -2091,7 +2116,9 @@ int main(int argc, char** argv) {
         });
         resume_from_mapping();
         save_and_return();
-        show_controls();
+        Eden::Preferences accessible;
+        accessible.high_contrast = accessible.large_text = accessible.reduce_motion = true;
+        show_controls(accessible);
         std::cout << "PASS: classic live pause remapping, durable failed-write rollback, relaunch, profile reset and malformed mapping repair\n";
     }
 #endif

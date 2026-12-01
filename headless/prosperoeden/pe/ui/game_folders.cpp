@@ -93,27 +93,31 @@ void Launcher::poll_game_folders() {
     }
 }
 
-void Launcher::press_game_folders(Key key) {
-    if (!folder_phone_.url.empty()) {
-        if (key == Key::circle) {
-            services_.stop_phone_transfer();
-            folder_phone_ = {};
-            folder_phone_qr_ = {};
-            library_refresh_pending_ = true;
-            cue(Cue::back);
-        }
-        return;
+bool Launcher::press_phone_transfer(Key key) {
+    if (phone_transfer_.url.empty()) return false;
+    if (key == Key::circle) {
+        services_.stop_phone_transfer();
+        phone_transfer_ = {};
+        phone_transfer_qr_ = {};
+        library_refresh_pending_ = true;
+        cue(Cue::back);
     }
+    return true;
+}
+
+void Launcher::press_game_folders(Key key) {
+    if (press_phone_transfer(key)) return;
     if (key == Key::triangle && folder_mode_ == FolderMode::saved && !folder_remove_armed_ &&
         services_.phone_transfer_available()) {
         const auto row = static_cast<std::size_t>(folder_rows_.selected);
         const auto folder = row > 0 && row <= managed_folders_.size() ? managed_folders_[row - 1].path : std::string{};
-        folder_phone_ = services_.start_phone_transfer(folder_system_, folder);
-        if (folder_phone_.url.empty()) {
-            folder_notice_ = folder_phone_.error.empty() ? tr("Connection failed") : folder_phone_.error;
+        phone_transfer_ = services_.start_phone_transfer(folder_system_, folder);
+        if (phone_transfer_.url.empty()) {
+            folder_notice_ = phone_transfer_.error.empty() ? tr("Connection failed") : phone_transfer_.error;
             cue(Cue::error);
         } else {
-            folder_phone_qr_ = make_qr_code(folder_phone_.url);
+            phone_transfer_system_ = folder_system_;
+            phone_transfer_qr_ = make_qr_code(phone_transfer_.url);
             cue(Cue::open);
         }
         return;
@@ -193,29 +197,33 @@ void Launcher::press_game_folders(Key key) {
     cue(saved ? Cue::saved : Cue::error);
 }
 
-void Launcher::draw_game_folders(Canvas& c, float opened) {
+bool Launcher::draw_phone_transfer(Canvas& c, float opened) {
+    if (phone_transfer_.url.empty()) return false;
     const auto& t = th();
-    if (!folder_phone_.url.empty()) {
-        c.list.push_opacity(opened);
-        glass(c, kPanel, t.radius_card, t.panel.with_alpha(0.98f), t.accent.with_alpha(0.5f), 1.0f);
-        text_fit(c, tr("Phone transfer"), kRows.x, 198.0f, 40.0f, t.title, kRows.w);
-        text_fit(c, std::string(Nightshade::Systems::Describe(folder_system_).name), kRows.x, 244.0f, 28.0f, t.accent_pale, kRows.w);
-        qr_code(c, folder_phone_qr_, {kRows.x, 320.0f, 382.0f, 382.0f});
-        constexpr float left = 780.0f, width = 770.0f;
-        text_fit(c, tr("Scan the code with your phone, or open the address below."),
-                 left, 380.0f, 25.0f, t.copy, width);
-        const auto divider = folder_phone_.url.find('#');
-        text_fit(c, folder_phone_.url.substr(0, divider), left, 443.0f, 29.0f, t.title, width);
-        text_fit(c, folder_phone_.directory, left, 508.0f, 24.0f, t.copy, width);
-        if (divider != std::string::npos) {
-            text_fit(c, folder_phone_.url.substr(divider + 1, 32), left, 580.0f, 25.0f, t.accent_pale, width);
-            text_fit(c, folder_phone_.url.substr(divider + 33), left, 622.0f, 25.0f, t.accent_pale, width);
-        }
-        static constexpr Hint hints[] = {{Pad::circle, TR("Close")}};
-        draw_menu_hints(c, hints, 1, kRows.x, 894.0f, t.copy, kRows.w);
-        c.list.pop_opacity();
-        return;
+    c.list.push_opacity(opened);
+    glass(c, kPanel, t.radius_card, t.panel.with_alpha(0.98f), t.accent.with_alpha(0.5f), 1.0f);
+    text_fit(c, tr("Phone transfer"), kRows.x, 198.0f, 40.0f, t.title, kRows.w);
+    text_fit(c, std::string(Nightshade::Systems::Describe(phone_transfer_system_).name),
+             kRows.x, 244.0f, 28.0f, t.accent_pale, kRows.w);
+    qr_code(c, phone_transfer_qr_, {kRows.x, 320.0f, 382.0f, 382.0f});
+    constexpr float left = 780.0f, width = 770.0f;
+    text_fit(c, tr("Scan the code with your phone, or open the address below."), left, 380.0f, 25.0f, t.copy, width);
+    const auto divider = phone_transfer_.url.find('#');
+    text_fit(c, phone_transfer_.url.substr(0, divider), left, 443.0f, 29.0f, t.title, width);
+    text_fit(c, phone_transfer_.label, left, 508.0f, 24.0f, t.copy, width);
+    if (divider != std::string::npos) {
+        text_fit(c, phone_transfer_.url.substr(divider + 1, 32), left, 580.0f, 25.0f, t.accent_pale, width);
+        text_fit(c, phone_transfer_.url.substr(divider + 33), left, 622.0f, 25.0f, t.accent_pale, width);
     }
+    static constexpr Hint hints[] = {{Pad::circle, TR("Close")}};
+    draw_menu_hints(c, hints, 1, kRows.x, 894.0f, t.copy, kRows.w);
+    c.list.pop_opacity();
+    return true;
+}
+
+void Launcher::draw_game_folders(Canvas& c, float opened) {
+    if (draw_phone_transfer(c, opened)) return;
+    const auto& t = th();
     const bool browsing = folder_mode_ == FolderMode::browse;
     const bool results = folder_mode_ == FolderMode::results;
     const char* title = results ? tr("Folders found") : browsing ? tr("Find games") : tr("Game folders");

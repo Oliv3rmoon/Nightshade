@@ -354,7 +354,13 @@ Some games have profiles of their own. **Tears of the Kingdom** keeps the consol
 - every Performance switch at its default, the console's 4 GiB of memory, a speed limit of 100%;
 - no mods and no cheats.
 
-It keeps the renderer, the console mode, the controls, the language, the audio and the overlay, and the settings file's own workarounds for the game (`gpu_debug`, `adaptive_clock`, `vertex_input_dynamic`). Nothing is written to the settings file: the next start of the game, or of any other, uses its settings as they are. If the game restarts on its own after an early fault, it stays in safe mode for that restart. The launch report says `Safe mode (this start only): ...`, and a crash report's session line ends with `safe mode`.
+A regular safe start keeps the renderer, console mode, controls, language, audio,
+overlay, and per-game workarounds. After a renderer initialization failure, the
+Home error's **Options** action offers the failed local Switch game with the other
+renderer when both are included. A graphics-memory failure offers 0.5× and the
+other Safe Launch settings. Quick Settings shows the choice beside **Start in
+safe mode** and waits for confirmation. Recovery applies to that game for one
+session, and the next ordinary start uses the saved settings.
 
 ## For testing a game that stops the GPU
 

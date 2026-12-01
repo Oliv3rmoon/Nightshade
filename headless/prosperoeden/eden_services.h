@@ -24,12 +24,13 @@
 #include <vector>
 
 namespace Nightshade::AutomaticCovers { class Worker; }
-namespace Nightshade::PhoneTransfer { class Server; }
+namespace Nightshade::PhoneTransfer { class Server; struct ServerConfig; }
 
 class EdenServices final : public pe::ui::Services {
 public:
     // launch_error: why the game chosen last time did not start (empty: nothing to report).
-    explicit EdenServices(std::string launch_error, Eden::Multiplayer::RoomClient& rooms);
+    explicit EdenServices(std::string launch_error, Eden::Multiplayer::RoomClient& rooms,
+                          Eden::GraphicsRecovery::Offer graphics_retry = {});
     // Downloads from the download sources stop while a game runs (the menu is gone then).
     ~EdenServices() override;
 
@@ -103,6 +104,8 @@ public:
     pe::ui::SystemSetup system_setup(Nightshade::Systems::System system) override;
     bool phone_transfer_available() override { return phone_transfer_configured_; }
     pe::ui::PhoneTransferSession start_phone_transfer(Nightshade::Systems::System, const std::string&) override;
+    bool phone_save_transfer_available(Nightshade::Systems::System) override;
+    pe::ui::PhoneTransferSession start_phone_save_transfer(const std::string&) override;
     void stop_phone_transfer() override;
     std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System system) override;
     Nightshade::Systems::DiscoveryResult discover_game_folders(
@@ -178,7 +181,7 @@ public:
     Nightshade::Collections::Result set_collection_membership(const std::string&, const std::string&, bool) override;
     std::optional<std::string> ask_collection_name(const std::atomic<bool>&) override;
     bool can_launch_game() override;
-    void arm_safe_launch(std::uint64_t title_id) override;
+    void arm_safe_launch(std::uint64_t title_id, const std::string& file) override;
 private:
     Nightshade::Systems::LibraryRoots LibraryRootsSnapshot();
     std::mutex system_roots_lock_;
@@ -195,11 +198,13 @@ private:
     Eden::Multiplayer::RoomClient& rooms_;
     int user_ = -1; // the PS5 user in front when the menu opened (negative: unknown)
     std::string launch_error_;
+    Eden::GraphicsRecovery::Offer graphics_retry_;
     std::string setup_; // what is missing from keys and firmware; empty when ready
     std::string CoverFor(const std::string& file, const std::string& local,
                          Nightshade::Systems::System system, const std::string& path, std::uint64_t title_id = 0);
     std::unique_ptr<Nightshade::AutomaticCovers::Worker> automatic_covers_;
     bool phone_transfer_configured_ = false;
+    pe::ui::PhoneTransferSession OpenPhoneTransfer(Nightshade::PhoneTransfer::ServerConfig, const std::string& label);
     std::atomic<bool> phone_transfer_finished_ = true;
     std::shared_ptr<Nightshade::PhoneTransfer::Server> phone_receiver_;
     std::thread phone_transfer_thread_;

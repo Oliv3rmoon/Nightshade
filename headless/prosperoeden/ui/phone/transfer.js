@@ -134,8 +134,9 @@ async function startPage() {
     try {
       session = await request("/v1/session");
       pair.hidden = true;
-      transfer.hidden = false;
-      find("destination").textContent = "Destination · " + session.system;
+      transfer.hidden = !session.accept_uploads;
+      find("title").textContent = session.accept_uploads ? "Send a game" : "Download a save";
+      find("destination").textContent = session.accept_uploads ? "Destination · " + session.system : session.game;
       currentFile.accept = session.extensions.join(",");
       showDownloads(session.downloads || []);
       status.textContent = "";
@@ -154,7 +155,7 @@ async function startPage() {
   transfer.addEventListener("submit", async event => {
     event.preventDefault();
     const file = currentFile.files[0];
-    if (current || !file || !session) return;
+    if (current || !file || !session?.accept_uploads) return;
     if (file.size <= 0 || file.size > session.max_bytes) {
       status.textContent = "Select a game file within this folder’s transfer limit.";
       return;
