@@ -556,6 +556,33 @@ EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-se
   --wii-dol build/wii-diagnostic/cloud-marker.dol
 ```
 
+### PlayStation 2 homebrew host assessment
+
+The Library recognizes R5900 `.elf` executables in the PlayStation 2 folder.
+The macOS arm64 test runs the original Harbor Lights diagnostic through
+Nightshade's libretro Session and checks the 640×448 picture, Cross input,
+and graphics context restoration. The assessed Play! build provides its own
+emulated system services. The test uses a temporary copy of the ELF and a
+disposable home directory for Play!'s files. Native PS5 playback remains planned.
+
+Build the diagnostic with [PS2SDK and gsKit](https://ps2dev.github.io/).
+
+```sh
+cmake -S tools/ps2-diagnostic -B build/ps2-diagnostic \
+  -DCMAKE_TOOLCHAIN_FILE="$PS2SDK/ps2dev.cmake" -DCMAKE_BUILD_TYPE=Release
+cmake --build build/ps2-diagnostic
+```
+
+Use the assessed macOS arm64 [Play! libretro build](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/)
+from [core commit `1f272327`](https://github.com/jpd002/Play-/tree/1f27232772e484bfb79364b751b84f41f4c87481).
+The check verifies the dylib's SHA-256
+`9009a85445248cdad1963a5b21b3961612ad8f3ecb308e48c3c197155d03495a`.
+
+```sh
+python3 -B tools/check-retro-session.py /path/to/play_libretro.dylib --core-id play \
+  --ps2-elf build/ps2-diagnostic/harbor-lights.elf
+```
+
 ## Host tools
 
 `make toolchain` checks them: `clang-18`, `lld-18` and the LLVM 18 tools, `cmake`, `ninja`,

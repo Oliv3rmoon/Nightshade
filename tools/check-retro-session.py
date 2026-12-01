@@ -8,6 +8,7 @@ import bz2
 import hashlib
 import json
 import os
+import platform
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,8 @@ checks = {"fceumm": "retro_nes_check.cpp", "bsnes": "retro_snes_check.cpp", "mgb
           "mednafen_pce": "retro_pce_check.cpp", "gw": "retro_gw_check.cpp", "blastem": "retro_genesis_check.cpp",
           "geolith": "retro_neogeo_check.cpp", "mednafen_saturn": "retro_saturn_check.cpp",
           "ppsspp": "retro_psp_check.cpp", "azahar": "retro_azahar_check.cpp", "vita3k": "retro_gl_homebrew_check.cpp",
-          "cemu": "retro_gl_homebrew_check.cpp", "dolphin": "retro_gl_homebrew_check.cpp"}
+          "cemu": "retro_gl_homebrew_check.cpp", "dolphin": "retro_gl_homebrew_check.cpp",
+          "play": "retro_ps2_host_check.cpp"}
 parser.add_argument("--core-id", choices=checks, default="mgba")
 parser.add_argument("--host-architecture", choices=["arm64", "x86_64"],
                     help="Compile the macOS session check for this core architecture")
@@ -41,6 +43,7 @@ parser.add_argument("--wiiu-rpx", type=Path, help="original Prism Crossing RPX f
 parser.add_argument("--wiiu-wuhb", type=Path, help="original Prism Crossing WUHB from tools/wiiu-diagnostic")
 parser.add_argument("--gamecube-dol", type=Path, help="original Lumen Ferry DOL from tools/gamecube-diagnostic")
 parser.add_argument("--wii-dol", type=Path, help="original Cloud Marker DOL from tools/wii-diagnostic")
+parser.add_argument("--ps2-elf", type=Path, help="original Harbor Lights ELF from tools/ps2-diagnostic")
 args = parser.parse_args()
 if args.host_architecture and sys.platform != "darwin":
     parser.error("--host-architecture is only supported on macOS")
@@ -54,6 +57,11 @@ if args.wiiu_wuhb and (args.core_id != "cemu" or not args.wiiu_wuhb.is_file()):
     parser.error("--wiiu-wuhb requires an existing WUHB and the Wii U RPX fixture")
 if args.wii_dol and (args.core_id != "dolphin" or not args.wii_dol.is_file()):
     parser.error("--wii-dol requires an existing DOL and --core-id dolphin")
+if args.ps2_elf and args.core_id != "play":
+    parser.error("--ps2-elf requires --core-id play")
+if args.core_id == "play" and (sys.platform != "darwin" or platform.machine() != "arm64" or
+                                args.host_architecture == "x86_64" or not args.ps2_elf or not args.ps2_elf.is_file()):
+    parser.error("--core-id play requires macOS arm64 and the original --ps2-elf fixture")
 gl_diagnostic = {"vita3k": ("--vita-vpk", args.vita_vpk), "cemu": ("--wiiu-rpx", args.wiiu_rpx),
                  "dolphin": ("--gamecube-dol or --wii-dol", args.gamecube_dol or args.wii_dol)}
 for core_id, (flag, path) in gl_diagnostic.items():
@@ -61,7 +69,7 @@ for core_id, (flag, path) in gl_diagnostic.items():
         parser.error(f"--core-id {core_id} requires Linux EGL and the original {flag} fixture")
     if path and args.core_id != core_id:
         parser.error(f"{flag} requires --core-id {core_id}")
-if args.seven_zip and (args.core_id in {"melondsds", "swanstation", "mednafen_saturn", "ppsspp", "azahar", *gl_diagnostic} or not args.seven_zip.is_file()):
+if args.seven_zip and (args.core_id in {"melondsds", "swanstation", "mednafen_saturn", "ppsspp", "azahar", "play", *gl_diagnostic} or not args.seven_zip.is_file()):
     parser.error("--seven-zip needs an existing archiver executable and a supported cartridge core")
 if args.chdman and (args.core_id not in {"swanstation", "mednafen_pce", "blastem", "mednafen_saturn"} or not args.chdman.is_file()):
     parser.error("--chdman needs an existing executable and a supported CD core")
@@ -75,6 +83,9 @@ gl_binary_sha256 = {
 if args.core_id in gl_binary_sha256:
     if hashlib.sha256(args.core.read_bytes()).hexdigest() != gl_binary_sha256[args.core_id]:
         parser.error(f"{args.core_id} must match the assessed Linux x86_64 build in docs/BUILDING.md")
+if args.core_id == "play" and hashlib.sha256(args.core.read_bytes()).hexdigest() != \
+        "9009a85445248cdad1963a5b21b3961612ad8f3ecb308e48c3c197155d03495a":
+    parser.error("Play! must match the assessed macOS arm64 build in docs/BUILDING.md")
 receipt_bound = args.core_id in {"mesen", "mesens", "swanstation", "gearsystem", "mednafen_pce", "gw", "blastem",
                                 "geolith", "mednafen_saturn"}
 if receipt_bound:
@@ -107,6 +118,8 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
         command += ["-ldl"]
     if args.core_id in gl_diagnostic:
         command += ["-DGL_GLEXT_PROTOTYPES=1", "-lEGL", "-lGL"]
+    if args.core_id == "play":
+        command += ["-DNIGHTSHADE_PLAY_HOST_CHECK=1", "-Wno-deprecated-declarations", "-framework", "OpenGL"]
     if include != "/usr/include":
         command += ["-isystem", include]
     if args.host_architecture:
@@ -122,6 +135,8 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
         pbp = args.psp_pbp or args.psp_elf.with_suffix(".pbp")
         if pbp.is_file():
             run.append(str(pbp.resolve()))
+    if args.ps2_elf:
+        run.append(str(args.ps2_elf.resolve()))
     if args.core_id in gl_diagnostic:
         diagnostic = "wii" if args.core_id == "dolphin" and not args.gamecube_dol else args.core_id
         run += [str(gl_diagnostic[args.core_id][1].resolve()), diagnostic]
@@ -160,7 +175,16 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
                             packed / (cartridge.name + ".7z"), Path("cartridges") / cartridge.name, "readme.txt"],
                            cwd=fixtures, check=True)
         run.append(str(packed))
-    subprocess.run(run, check=True)
+    if args.core_id == "play":
+        home = Path(temp) / "play-home"
+        (home / "Documents").mkdir(parents=True)
+        (Path(temp) / "fixtures").mkdir()
+        env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home))
+        subprocess.run(run, cwd=home, env=env, check=True, timeout=60)
+        if not (home / "Documents" / "Play Data Files" / "vfs").is_dir():
+            raise SystemExit("Play! did not use the check's disposable home directory")
+    else:
+        subprocess.run(run, check=True)
     if args.wiiu_wuhb:
         subprocess.run([str(binary), str(args.core.resolve()), str(Path(temp) / "bundle-fixtures"),
                         str(args.wiiu_wuhb.resolve()), args.core_id], check=True)
