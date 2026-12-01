@@ -54,10 +54,10 @@ Nightshade 2 is where the project is going next: every system on the roadmap in 
 <p align="center"><sub>Concept art and a preview of the new launcher with sample games.</sub></p>
 
 <p align="center">
-  <img src="docs/images/nightshade-2-roadmap.jpg" width="100%" alt="The 30+ system roadmap: Switch runs on PS5 today; 12 systems are in development builds and not confirmed on a console yet; 18 are planned">
+  <img src="docs/images/nightshade-2-roadmap.jpg" width="100%" alt="Nightshade 2 concept roadmap covering more than 30 systems">
 </p>
 
-The roadmap covers 31 systems. Switch runs today. Twelve more (Switch 2, NES, Famicom Disk System, VS. System, SNES, Satellaview, Super Game Boy, Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS and Nintendo 64) have an emulator core wired into development builds and tested on a PC, not on a console. The other eighteen are planned. Emulation comes from the open-source projects behind each system, with their licences and credits kept.
+Switch runs on PS5 today. Development builds have PC-tested cores for Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, NES, Famicom Disk System, SNES, Nintendo DS, Nintendo 64, Virtual Boy and Pokémon Mini. Switch 2 uses a separate experimental runtime. See the [roadmap](docs/ROADMAP.md) for current system status.
 
 ### Update: 11 November 2026
 
@@ -180,7 +180,7 @@ Join [nightly on Discord](https://discord.gg/pSqgRU3YP9), complete verification 
 
 ### What is coming next (Nightshade 2)
 
-Nightshade 2 brings more of your library together: **Game Boy, Game Boy Color, Game Boy Advance, NES/FDS, SNES and Nintendo DS**, alongside Switch. Core settings open before a game launches, artwork reacts to actual gameplay, and the launcher includes a manual cover picker. Physical PS5 gameplay and performance validation for multi-system builds remain pending; follow [nightly on Discord](https://discord.gg/pSqgRU3YP9) and [nightly insider status](https://nightly-insider.nightly-ps5.workers.dev/testing/nightshade) for upcoming testing windows.
+Nightshade 2 brings more of your library together: **Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, NES/FDS, SNES and Nintendo DS**, alongside Switch. Core settings open before a game launches, artwork reacts to actual gameplay, and the launcher includes a manual cover picker. Physical PS5 gameplay and performance validation for multi-system builds remain pending; follow [nightly on Discord](https://discord.gg/pSqgRU3YP9) and [nightly insider status](https://nightly-insider.nightly-ps5.workers.dev/testing/nightshade) for upcoming testing windows.
 
 ## Testing builds
 

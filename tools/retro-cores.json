@@ -48,7 +48,8 @@
       "systems": [
         "gb",
         "gbc",
-        "gba"
+        "gba",
+        "sgb"
       ],
       "target": "mgba_libretro",
       "ps5_configure": {
@@ -88,8 +89,7 @@
       "license_file": "LICENSE.txt",
       "systems": [
         "snes",
-        "satellaview",
-        "sgb"
+        "satellaview"
       ],
       "target": "bsnes_libretro",
       "build_system": "make",

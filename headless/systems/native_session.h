@@ -27,14 +27,14 @@ inline bool NativeCoreIncluded(System system) {
     if (system == System::nds) return true;
 #endif
 #ifdef NIGHTSHADE_CORE_MGBA
-    if (system == System::gb || system == System::gbc || system == System::gba) return true;
+    if (system == System::gb || system == System::gbc || system == System::gba || system == System::sgb) return true;
 #endif
 #ifdef NIGHTSHADE_CORE_FCEUMM
     // VS coin/DIP controls still require integration.
     if (system == System::nes || system == System::fds) return true;
 #endif
 #ifdef NIGHTSHADE_CORE_BSNES
-    // Satellaview and Super Game Boy still need setup and runtime verification.
+    // Satellaview still needs setup and runtime verification.
     if (system == System::snes) return true;
 #endif
     (void)system;

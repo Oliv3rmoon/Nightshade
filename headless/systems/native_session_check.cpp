@@ -27,6 +27,7 @@ bool saving_blocked = false;
 bool disk_mode = false;
 bool snes_mode = false;
 bool ds_mode = false;
+bool sgb_mode = false;
 bool vb_mode = false;
 std::uint8_t vb_saved_frame = 0;
 bool pokemini_mode = false;
@@ -69,6 +70,18 @@ void Capture(const std::string& name) {
             }
         }
         assert(high > low + 24);
+    }
+    if (name == "SGB01-gameplay") {
+        // Look for the original cartridge's two PAL01 colors inside its game area.
+        bool red = false, green = false;
+        for (unsigned y = 100; y < 620 && !(red && green); ++y) {
+            for (unsigned x = 370; x < 910; ++x) {
+                const auto* color = pixels.data() + (y * 1280 + x) * 4;
+                red |= color[0] > 140 && color[1] < 100 && color[2] < 100;
+                green |= color[1] > 140 && color[0] < 100 && color[2] < 100;
+            }
+        }
+        assert(red && green);
     }
     stbi_flip_vertically_on_write(1);
     assert(stbi_write_png((output_path + "/" + name + ".png").c_str(), 1280, 720, 4, pixels.data(), 1280*4));
@@ -134,6 +147,11 @@ std::int32_t scePadReadState(std::int32_t, ps5::pad::Data* pad) {
             assert(ram[kPokeMiniFrameOffset] == pokemini_saved_frame && eeprom[0] == 0xb8);
             CheckPokeMiniSave(output_path + "/saves", 0xa7);
         }
+    }
+    if (sgb_mode && poll_count == 25) {
+        retro_system_av_info av{};
+        Nightshade::Systems::CoreApi("mgba").get_system_av_info(&av);
+        assert(av.geometry.base_width == 256 && av.geometry.base_height == 224);
     }
     if (ds_mode && poll_count >= 5 && poll_count <= 28) {
         const auto api = Nightshade::Systems::CoreApi("melondsds");
@@ -230,7 +248,7 @@ bool Display::swap() {
         if (poll_count == 40) Capture("PM03-restored-state");
         return true;
     }
-    if (poll_count == 25) Capture(ds_mode ? "DS01-gameplay" : snes_mode ? "SN01-gameplay" : "S01-gameplay");
+    if (poll_count == 25) Capture(sgb_mode ? "SGB01-gameplay" : ds_mode ? "DS01-gameplay" : snes_mode ? "SN01-gameplay" : "S01-gameplay");
     if (poll_count == 32) Capture(ds_mode ? "DS02-pause" : snes_mode ? "SN02-pause" : "S02-pause");
     if (poll_count == 40) Capture(ds_mode ? "DS03-restored-state" : snes_mode ? "SN03-restored-state" : "S03-restored-state");
     if (disk_mode && poll_count == 44) Capture("F01-disk-actions");
@@ -282,19 +300,22 @@ int main(int argc, char** argv) {
     const auto rom = Nightshade::Retro::Test::DiagnosticPokeMini();
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::pokemini));
 #else
-    const std::string system = "gb", core = "mgba";
-    const auto rom = Nightshade::Retro::Test::DiagnosticGB();
+    const std::string system = argv[3], core = "mgba";
+    sgb_mode = system == "sgb";
+    const auto rom = sgb_mode ? Nightshade::Retro::Test::DiagnosticSGB() : Nightshade::Retro::Test::DiagnosticGB();
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::gb));
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::sgb));
 #endif
-    const auto filename = "diagnostic." + (pokemini_mode ? "min" : vb_mode ? "vb" : ds_mode ? "nds" : snes_mode ? "sfc" : system);
+    const auto filename = "diagnostic." + (sgb_mode ? "gb" : pokemini_mode ? "min" : vb_mode ? "vb" : ds_mode ? "nds" : snes_mode ? "sfc" : system);
     const auto rom_path = output_path + "/" + filename;
     { std::ofstream file(rom_path, std::ios::binary); file.write(reinterpret_cast<const char*>(rom.data()), rom.size()); }
     Nightshade::Systems::Game game;
     game.system = Nightshade::Systems::Find(system)->system;
     game.name = "Nightshade diagnostic cartridge";
-    const auto key_filename = pokemini_mode || vb_mode ? filename : "diagnostic." + system;
+    const auto key_filename = sgb_mode || pokemini_mode || vb_mode ? filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
+    if (core == "mgba") Nightshade::Systems::ApplyMgbaDefaults(game.system, launch);
     if (system == "n64") launch.options = {{"mupen64plus-cpucore", "cached_interpreter"}};
     if (vb_mode) launch.options.clear(); // exercise the production right-stick default
     if (pokemini_mode) {
@@ -370,6 +391,7 @@ int main(int argc, char** argv) {
     };
     run();
     assert(poll_count == (disk_mode ? 76 : 43) && audio_energy > 10000);
+    if (sgb_mode) std::cout << "PASS: Super Game Boy palette and bordered gameplay use the production launch defaults\n";
     if (vb_mode) std::cout << "PASS: Virtual Boy framebuffer bands, A, right stick as second D-pad, and restored cartridge RAM\n";
     {
         Nightshade::Systems::CoreActivity activity;

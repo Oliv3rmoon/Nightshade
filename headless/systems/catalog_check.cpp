@@ -79,7 +79,7 @@ static void PlannedSystems(const fs::path& base) {
     for (std::size_t i = 0; i < existing.size(); ++i) assert(kSystems[i].id == existing[i]);
     assert(kSystems[21].system == System::ps2 && kSystems[22].system == System::ps3);
     // Even with every engine compiled in, only the integrated systems can start.
-    const std::set<System> runnable{System::n64, System::nds, System::gb, System::gbc, System::gba,
+    const std::set<System> runnable{System::n64, System::nds, System::gb, System::gbc, System::gba, System::sgb,
                                     System::nes, System::fds, System::snes};
     for (const auto& d : kSystems) assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
     assert(NativeSetupProblem(System::ps2, base.string()).empty() && NativeSetupProblem(System::ps3, base.string()).empty());
@@ -594,6 +594,8 @@ int main(int argc, char** argv) {
     assert(ids.size() == 23 && DefaultRoots(base.string()).size() == 22);
     assert(!Accepts(System::nes, "Game.nes.backup"));
     assert(Accepts(System::nes, "GAME.NES"));
+    assert(Describe(System::sgb).core == "mgba" && Describe(System::sgb).experimental);
+    assert(Accepts(System::sgb, "Game.gbc") && !Accepts(System::sgb, "Game.gba"));
     assert(!Accepts(System::switch2, "Game.nsp"));
     assert(!Accepts(System::nds, "game.cia"));
 

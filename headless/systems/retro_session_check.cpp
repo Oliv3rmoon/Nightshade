@@ -20,6 +20,7 @@ struct TestHost : Host {
     unsigned width = 160, height = 144;
     std::size_t frames = 0, samples = 0, polls = 0;
     unsigned buttons = 0;
+    unsigned sgb_colors = 0;
     std::uint64_t video_sum = 0, audio_sum = 0;
     std::vector<std::string> messages;
     void Video(const Frame& frame) override {
@@ -28,6 +29,24 @@ struct TestHost : Host {
         ++frames;
         const auto* data = static_cast<const unsigned char*>(frame.pixels);
         video_sum += std::accumulate(data, data + frame.pitch * frame.height, std::uint64_t{0});
+        if (width == 256) {
+            // Sample the Game Boy image inside the SGB border for two PAL01 colors.
+            for (unsigned x = 48; x < 56; ++x) {
+                const auto* p = data + 40 * frame.pitch;
+                if (frame.format == RETRO_PIXEL_FORMAT_RGB565) {
+                    std::uint16_t color;
+                    std::memcpy(&color, p + x * sizeof(color), sizeof(color));
+                    if (color == 0xf800) sgb_colors |= 1;
+                    if (color == 0x07c0 || color == 0x07e0) sgb_colors |= 2;
+                } else {
+                    std::uint32_t color;
+                    std::memcpy(&color, p + x * sizeof(color), sizeof(color));
+                    color &= 0xf8f8f8;
+                    if (color == 0xf80000) sgb_colors |= 1;
+                    if (color == 0x00f800) sgb_colors |= 2;
+                }
+            }
+        }
     }
     void Audio(std::span<const std::int16_t> audio, double rate) override {
         assert(rate >= 8000 && rate <= 384000 && audio.size() % 2 == 0);
@@ -50,6 +69,58 @@ static void Write(const fs::path& path, const std::vector<std::uint8_t>& bytes) 
 static std::vector<std::uint8_t> Read(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+static void CheckSuperGameBoy(const Api& api, const fs::path& base, Launch launch) {
+    launch.game_path = (base / "sgb.gb").string();
+    launch.game_key = "nightshade-system:sgb:test:sgb.gb";
+    launch.save_directory = (base / "saves/player-one/sgb").string();
+    launch.settings_directory = (base / "config/player-one/sgb").string();
+    launch.system_directory = (base / "firmware-not-supplied").string();
+    launch.options = {{"mgba_gb_model", "Super Game Boy"}, {"mgba_sgb_borders", "ON"}};
+    Write(launch.game_path, Test::DiagnosticSGB());
+
+    TestHost host;
+    host.width = 256;
+    host.height = 224;
+    Session session(host);
+    assert(session.Open(api, launch));
+    for (int frame = 0; frame < 20; ++frame) assert(session.Run());
+    assert(session.AV().geometry.base_width == 256 && session.AV().geometry.base_height == 224);
+    assert(host.frames && host.audio_sum && host.sgb_colors == 3);
+    auto* work = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+    assert(work && (work[1] & 1));
+    assert(session.SaveState(0));
+    host.buttons = 1u << RETRO_DEVICE_ID_JOYPAD_A;
+    for (int frame = 0; frame < 3; ++frame) assert(session.Run());
+    assert((work[1] & 1) == 0);
+    assert(session.LoadState(0));
+    work = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+    assert(work && (work[1] & 1));
+    assert(session.SaveOption("mgba_sgb_borders", "OFF"));
+    assert(session.SaveRam());
+    const auto first_battery = session.SaveBase() + ".srm";
+    const auto saved = Read(first_battery);
+    assert(saved.size() == 8192 && session.Close());
+
+    host.width = 160;
+    host.height = 144;
+    assert(session.Open(api, launch));
+    assert(std::memcmp(api.get_memory_data(RETRO_MEMORY_SAVE_RAM), saved.data(), saved.size()) == 0);
+    for (int frame = 0; frame < 3; ++frame) assert(session.Run());
+    assert(session.AV().geometry.base_width == 160 && session.AV().geometry.base_height == 144);
+    assert(session.Close());
+    const auto first_saved = Read(first_battery);
+
+    launch.save_directory = (base / "saves/player-two/sgb").string();
+    launch.settings_directory = (base / "config/player-two/sgb").string();
+    host.width = 256;
+    host.height = 224;
+    assert(session.Open(api, launch));
+    assert(session.SaveBase() + ".srm" != first_battery && !fs::exists(session.SaveBase() + ".state0"));
+    for (int frame = 0; frame < 3; ++frame) assert(session.Run());
+    assert(session.Close() && Read(first_battery) == first_saved);
+    assert(!fs::exists(launch.system_directory));
+    std::cout << "PASS: Super Game Boy palette, border toggle, audio and input, state, battery reload, and profile isolation\n";
 }
 int main(int argc, char** argv) {
     if (argc == 3 && std::string_view(argv[1]) == "--write-archive-fixtures") {
@@ -220,6 +291,7 @@ int main(int argc, char** argv) {
         Test::CheckZip(api, zip_host, advance, "diagnostic.gba", Test::DiagnosticGBA());
         if (argc == 4) Test::Check7z(api, zip_host, advance, fs::path(argv[3]) / "diagnostic.gba.7z");
     }
+    CheckSuperGameBoy(api, base, launch);
     dlclose(library);
     std::cout << "PASS: actual mGBA GB/GBC/GBA diagnostics, video/audio/input, battery saves, states, checksum rejection, revision mismatch, repeat launch, exclusive session, profile isolation\n";
     std::cout << "frames=" << host.frames << " audio_frames=" << host.samples << " input_polls=" << host.polls << '\n';

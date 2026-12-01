@@ -34,6 +34,38 @@ inline std::vector<std::uint8_t> DiagnosticGB(bool color = false) {
     std::copy(std::begin(code), std::end(code), rom.begin() + 0x150);
     return rom;
 }
+inline std::vector<std::uint8_t> DiagnosticSGB() {
+    auto rom = DiagnosticGB();
+    rom[0x101] = 0x00; rom[0x102] = 0x02; // JP $0200 for the SGB prelude
+    rom[0x146] = 0x03; // SGB capable
+    rom[0x14b] = 0x33; // Extended licensee field (required for the SGB flag)
+    rom[0x14d] = 0;
+    for (unsigned i = 0x134; i <= 0x14c; ++i) rom[0x14d] = rom[0x14d] - rom[i] - 1;
+
+    // PAL01 with four colors: white backdrop, red, green and blue. The main GB
+    // program draws tile colors 1 and 2, making the packet visible in a real frame.
+    constexpr std::uint8_t palette[]{0x01, 0xff,0x7f, 0x1f,0x00, 0xe0,0x03, 0x00,0x7c,
+        0x1f,0x00, 0xe0,0x03, 0x00,0x7c, 0};
+    auto out = rom.begin() + 0x200;
+    const auto write_joypad = [&](std::uint8_t lines) {
+        const std::uint8_t write[]{0x3e, lines, 0xe0, 0x00}; // LD A,lines; LDH ($ff00),A
+        out = std::copy(std::begin(write), std::end(write), out);
+    };
+    *out++ = 0xf3; // DI
+    write_joypad(0x00);
+    write_joypad(0x30);
+    for (auto byte : palette) {
+        for (unsigned bit = 0; bit < 8; ++bit) {
+            write_joypad((byte >> bit) & 1 ? 0x10 : 0x20);
+            write_joypad(0x30);
+        }
+    }
+    write_joypad(0x20);
+    write_joypad(0x30);
+    const std::uint8_t resume[]{0xc3, 0x50, 0x01}; // JP $0150
+    std::copy(std::begin(resume), std::end(resume), out);
+    return rom;
+}
 #include "diagnostic_gba.inc"
 inline std::vector<std::uint8_t> DiagnosticGBA() {
     std::vector<std::uint8_t> rom(32768, 0);
