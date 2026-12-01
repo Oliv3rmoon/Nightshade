@@ -324,6 +324,10 @@ msgstr "Foldery gier"
 msgid "No required firmware"
 msgstr "Nie wymaga oprogramowania układowego"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Wznów od zapisanej klatki"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Osiągnięto limit wyszukiwania. Wyniki mogą być niepełne."

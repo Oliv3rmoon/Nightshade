@@ -174,6 +174,14 @@ void DrawList::image(std::uint32_t texture, const Rect &r, const Rect &uv, Color
     set4(i.extra, uv.x, uv.y, uv.x + uv.w, uv.y + uv.h);
 }
 
+void DrawList::filtered_image(std::uint32_t texture, const Rect& r, const Rect& uv,
+                              unsigned source_width, unsigned source_height, bool lcd)
+{
+    image(texture, r, uv, Color::rgb(0xffffff));
+    set4(instances_.back().params, static_cast<float>(source_width), static_cast<float>(source_height),
+         lcd ? 1.0f : 0.0f, static_cast<float>(Shape::filtered_image));
+}
+
 void DrawList::rounded_image(std::uint32_t texture, const Rect &r, const Rect &uv, float radius,
                              Color tint)
 {

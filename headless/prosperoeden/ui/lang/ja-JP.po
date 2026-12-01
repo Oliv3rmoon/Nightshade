@@ -296,6 +296,10 @@ msgstr "エミュレーター"
 msgid "No required firmware"
 msgstr "ファームウェアは不要です"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "保存したフレームから再開"
+
 #: pe/ui/systems.cpp
 msgid "System setup"
 msgstr "システムのセットアップ"

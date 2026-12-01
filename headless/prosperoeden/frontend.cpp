@@ -175,7 +175,7 @@ int SaveCapture(const std::string& path, int width, int height) {
 #endif
 
 std::string RunApp(const std::string& launch_error, bool first_start, Eden::Multiplayer::RoomClient& rooms,
-                   bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report) {
+                   bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report, bool* resume_frame) {
     const auto opened = Clock::now();
     // What Settings > Video asks for, and what opened.
     int output = std::clamp(Eden::LoadPreferences().output, 0, static_cast<int>(std::size(Eden::kOutputKeys)) - 1);
@@ -432,6 +432,7 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
         selected_game = launcher.selected_game();
         if (!launcher.done()) selected_game.clear();
         if (system_settings) *system_settings = !selected_game.empty() && launcher.system_settings_requested();
+        if (resume_frame) *resume_frame = !selected_game.empty() && launcher.frame_resume_requested();
         if(const auto* scene=launcher.loading_scene(); scene && !selected_game.empty()) {
             Eden::Loading::Art art; art.width=scene->atlas.width;art.height=scene->atlas.height;art.rgba=scene->atlas.rgba;
             Eden::Loading::SetRuntimeArt(std::move(art),true);
@@ -464,9 +465,10 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
 } // namespace
 
 std::string SelectProsperoEdenGame(Eden::Multiplayer::RoomClient& rooms, const std::string& launch_error,
-                                 bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report) {
+                                 bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report, bool* resume_frame) {
     if (system_settings) *system_settings = false;
+    if (resume_frame) *resume_frame = false;
     // The first time is the app opening; afterwards the launcher returns from a game.
     static bool first_start = true;
-    return RunApp(launch_error, std::exchange(first_start, false), rooms, system_settings, report);
+    return RunApp(launch_error, std::exchange(first_start, false), rooms, system_settings, report, resume_frame);
 }

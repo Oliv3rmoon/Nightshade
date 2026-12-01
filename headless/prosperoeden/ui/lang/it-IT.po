@@ -324,6 +324,10 @@ msgstr "Cartelle dei giochi"
 msgid "No required firmware"
 msgstr "Nessun firmware richiesto"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Riprendi dal fotogramma salvato"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Limite di ricerca raggiunto. I risultati potrebbero essere incompleti."

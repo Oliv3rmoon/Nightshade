@@ -324,6 +324,10 @@ msgstr "Pastas de jogos"
 msgid "No required firmware"
 msgstr "Nenhum firmware necessário"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Retomar do quadro salvo"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Limite de busca atingido. Os resultados podem estar incompletos."

@@ -324,6 +324,10 @@ msgstr "Oyun klasörleri"
 msgid "No required firmware"
 msgstr "Donanım yazılımı gerekmiyor"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Kayıtlı kareden sürdür"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Tarama sınırına ulaşıldı. Sonuçlar eksik olabilir."

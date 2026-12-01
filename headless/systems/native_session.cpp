@@ -41,6 +41,14 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using namespace ps5::pad;
 
+std::string SystemDirectory(System system) {
+    return std::string(Eden::kDataDir) + "/systems/" + std::string(Describe(system).id);
+}
+
+std::string ProfileDirectory(System system, std::string_view profile_key) {
+    return SystemDirectory(system) + "/profiles/" + std::string(profile_key);
+}
+
 using Retro::BatterySnapshot::RestorePoint;
 struct SnapshotEntry {
     RestorePoint point;
@@ -869,7 +877,9 @@ public:
                 uv.h = static_cast<float>(height) / hardware.Height();
                 if (hardware_bottom_left) { uv.y = uv.h; uv.h = -uv.h; }
             }
-            list.image(frame_texture, placement, uv, pe::gfx::Color::rgb(0xffffff));
+            const auto filter = session.PictureFilter();
+            if (filter == Retro::ScreenFilter::off) list.image(frame_texture, placement, uv, pe::gfx::Color::rgb(0xffffff));
+            else list.filtered_image(frame_texture, placement, uv, width, height, filter == Retro::ScreenFilter::lcd);
         }
         using pe::gfx::Color;
         const auto text = [&](std::string_view s, float x, float y, float size, unsigned color, float width = 0) {
@@ -1150,7 +1160,8 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                                 const std::string& font_path, const Eden::Preferences& preferences,
                                 const std::function<bool()>& remember, bool settings_only = false,
                                 std::optional<Compatibility::Draft>* report = nullptr,
-                                const std::function<void(unsigned, bool, std::span<const std::uint8_t>)>& record_activity = {}) {
+                                const std::function<void(unsigned, bool, std::span<const std::uint8_t>)>& record_activity = {},
+                                bool resume_frame = false) {
     if (report) report->reset();
     launch.compatibility_report = report != nullptr;
     NativeHost host;
@@ -1194,7 +1205,8 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
             return "The Nintendo 64 core did not report interpreter-only CPU settings.";
     }
 #endif
-    bool running = !settings_only && session.Open(api, launch);
+    bool running = !settings_only && (resume_frame ? session.OpenForContinue(api, launch) : session.Open(api, launch));
+    if (resume_frame && !running) return session.Error();
     if (running) host.mapping = session.PlayerOneMapping().value_or(host.profile_mapping);
     if (settings_only && session.Options().empty()) return "This emulator does not expose game settings before launch.";
     if (!running && session.Options().empty()) return session.Error();
@@ -1478,6 +1490,7 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                     if (session.SaveRamForExit()) {
                         clean_return = true;
                         exit_saved = session.SaveStatus() == Retro::SaveReadiness::current;
+                        (void)session.SaveFrameResume();
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
                         if (achievement_http) achievement_http->Drain(std::chrono::milliseconds(1500));
 #endif
@@ -1549,7 +1562,13 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
 }
 } // namespace
 
-std::string RunNativeSession(const std::string& key, bool settings_only, std::optional<Compatibility::Draft>* report) {
+bool HasNativeFrameResume(System system, std::string_view profile_key, std::string_view game_key) {
+    return system != System::psp && system != System::n3ds && !profile_key.empty() && NativeCoreIncluded(system) &&
+        Retro::FrameResume::Exists(Retro::SaveBaseFor(ProfileDirectory(system, profile_key) + "/saves", game_key));
+}
+
+std::string RunNativeSession(const std::string& key, bool settings_only, std::optional<Compatibility::Draft>* report,
+                             bool resume_frame) {
     if (report) report->reset();
     const auto identity = ParseKey(key);
     if (!identity || !NativeCoreIncluded(identity->system)) return "This console's emulator is not included in this build.";
@@ -1630,10 +1649,9 @@ std::string RunNativeSession(const std::string& key, bool settings_only, std::op
 #ifdef NIGHTSHADE_CORE_AZAHAR_REVISION
     if (launch.core_id == "azahar") launch.core_revision = NIGHTSHADE_CORE_AZAHAR_REVISION;
 #endif
-    const std::string system_dir = std::string(Eden::kDataDir) + "/systems/" + std::string(Describe(game->system).id);
-    launch.system_directory = system_dir + "/bios";
+    launch.system_directory = SystemDirectory(game->system) + "/bios";
     launch.save_profile_key = profiles[static_cast<std::size_t>(index)].Key();
-    const auto profile_directory = system_dir + "/profiles/" + launch.save_profile_key;
+    const auto profile_directory = ProfileDirectory(game->system, launch.save_profile_key);
     launch.save_directory = profile_directory + "/saves";
     launch.settings_directory = profile_directory + "/config";
 #if defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY) && NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY
@@ -1659,6 +1677,6 @@ std::string RunNativeSession(const std::string& key, bool settings_only, std::op
                 (void)RecentFrames::Publish(Eden::ConfigFile("recent-frames"), launch.save_profile_key, key,
                                             Eden::LoadRecentGames(), frame);
             }
-        });
+        }, resume_frame);
 }
 } // namespace Nightshade::Systems

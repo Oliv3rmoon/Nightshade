@@ -311,7 +311,7 @@ void Launcher::launch(const std::string &file, const std::string &title, const s
 }
 
 void Launcher::start_game(const std::string &file, const std::string &title, const std::string &cover,
-                          std::uint64_t safe_title)
+                          std::uint64_t safe_title, bool resume_frame)
 {
     if (const auto problem = services_.game_launch_problem(file); !problem.empty()) {
         say(problem, true);
@@ -333,6 +333,7 @@ void Launcher::start_game(const std::string &file, const std::string &title, con
         cue(Cue::error);
         return;
     }
+    frame_resume_requested_ = resume_frame;
     launch_safe_ = safe_title != 0;
     launch_title_ = title;
     launch_cover_ = cover;

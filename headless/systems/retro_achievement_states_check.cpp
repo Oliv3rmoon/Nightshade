@@ -240,6 +240,21 @@ int main(int argc, char** argv) {
     assert(session.UndoLoadState() && !session.CanUndoLoadState());
     assert(session.Close());
 
+    {
+        LocalEvaluator original;
+        const AchievementLaunch first{original, RC_CONSOLE_NINTENDO, Achievements::Mode::softcore, kSetRevision};
+        assert(session.Open(api, launch, &first));
+        play(false, 30);
+        play(true, 4);
+        const auto hits = original.hits;
+        assert(hits > 0 && session.SaveRamForExit() && session.SaveFrameResume() == FrameResume::SaveResult::saved);
+        assert(session.Close());
+        LocalEvaluator restored;
+        const AchievementLaunch next{restored, RC_CONSOLE_NINTENDO, Achievements::Mode::softcore, kSetRevision};
+        assert(session.OpenForContinue(api, launch, &next) && restored.hits == hits && core_input() == 1);
+        assert(restored.frames == 0 && !session.CanUndoLoadState() && session.Close());
+    }
+
     LocalEvaluator hardcore;
     const AchievementLaunch hard{hardcore, RC_CONSOLE_NINTENDO, Achievements::Mode::hardcore, kSetRevision};
     auto without_profile = launch;
@@ -247,6 +262,7 @@ int main(int argc, char** argv) {
     assert(!session.Open(api, without_profile, &hard));
     const AchievementLaunch unsupported{hardcore, UINT32_MAX, Achievements::Mode::hardcore, kSetRevision};
     assert(!session.Open(api, launch, &unsupported));
+    assert(!session.OpenForContinue(api, launch, &hard));
     assert(session.Open(api, launch, &hard));
     assert(!session.AllowsSaveStates() && !session.CanUndoLoadState());
     const auto before_hard = core_loads;
@@ -255,7 +271,7 @@ int main(int argc, char** argv) {
     session.IdleAchievements();
     play(true, 35);
     assert(hardcore.idle == 1 && hardcore.frames == 35 && hardcore.hits > 0);
-    assert(session.SaveRamForExit() && session.Close());
+    assert(session.SaveRamForExit() && session.SaveFrameResume() == FrameResume::SaveResult::unavailable && session.Close());
     dlclose(library);
     std::cout << "PASS: FCEUmm achievement frame/idle, atomic state formats, matching progress, rollback, Undo and Hardcore\n";
 }

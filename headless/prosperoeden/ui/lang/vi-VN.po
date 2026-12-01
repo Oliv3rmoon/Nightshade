@@ -296,6 +296,10 @@ msgstr "Trình giả lập"
 msgid "No required firmware"
 msgstr "Không cần phần sụn"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Tiếp tục từ khung hình đã lưu"
+
 #: pe/ui/systems.cpp
 msgid "System setup"
 msgstr "Thiết lập hệ thống"

@@ -2059,6 +2059,10 @@ msgstr ""
 msgid "Restoring automatic cover..."
 msgstr ""
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr ""
+
 #: pe/ui/compatibility_prompt.cpp
 msgid "Review your report before exporting it."
 msgstr ""

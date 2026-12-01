@@ -95,8 +95,11 @@ inline std::string NativeSetupProblem(System system, const std::string& data_dir
     if (const auto problem = NativeMediaProblem(system, game_path); !problem.empty()) return std::string(problem);
     return NativeFirmwareProblem(system, data_directory, game_path);
 }
+bool HasNativeFrameResume(System system, std::string_view profile_key, std::string_view game_key);
+
 // Called only after the launcher has released its display/audio/input resources.
 // An empty result means a normal return to the library; otherwise show the reason.
 std::string RunNativeSession(const std::string& key, bool settings_only = false,
-                             std::optional<Compatibility::Draft>* report = nullptr);
+                             std::optional<Compatibility::Draft>* report = nullptr,
+                             bool resume_frame = false);
 } // namespace Nightshade::Systems

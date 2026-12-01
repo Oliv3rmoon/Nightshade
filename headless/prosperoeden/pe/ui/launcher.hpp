@@ -85,6 +85,7 @@ class Launcher
         return selected_game_;
     }
     bool system_settings_requested() const { return system_settings_requested_; }
+    bool frame_resume_requested() const { return frame_resume_requested_; }
     bool managing_game_folders() const { return modal_ == Modal::game_folders; }
     bool game_folders_scanning() const { return folder_scan_.valid(); }
     bool library_scanning() const { return scan_.valid(); }
@@ -211,7 +212,7 @@ class Launcher
                 std::uint64_t safe_title = 0);
     // Starts it now.
     void start_game(const std::string &file, const std::string &title, const std::string &cover,
-                    std::uint64_t safe_title = 0);
+                    std::uint64_t safe_title = 0, bool resume_frame = false);
     void draw_screen(Canvas &c, Screen screen);
     // A screen's title and the line beside it, at the top; its hints at the bottom, with what the
     // menu last said (or `status`) at their right.
@@ -668,6 +669,7 @@ class Launcher
     std::future<CoverChange> cover_change_task_;
     std::unordered_map<std::string, std::string> cover_changes_;
     bool system_settings_requested_ = false;
+    bool frame_resume_requested_ = false;
     std::string launch_title_;
     std::string launch_cover_;
     bool launch_safe_ = false; // the game starting runs in safe mode

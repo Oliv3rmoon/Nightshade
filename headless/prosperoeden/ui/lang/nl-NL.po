@@ -324,6 +324,10 @@ msgstr "Gamemappen"
 msgid "No required firmware"
 msgstr "Geen firmware vereist"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Hervatten vanaf opgeslagen frame"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Zoeklimiet bereikt. De resultaten kunnen onvolledig zijn."

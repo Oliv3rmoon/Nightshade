@@ -24,6 +24,7 @@ inline constexpr char kJournal[] = "restore-journal";
 inline constexpr char kTarget[] = "restore-target";
 inline constexpr char kOriginal[] = "restore-original";
 inline constexpr char kRecovery[] = "recovery";
+inline constexpr char kFrameResume[] = "frame-resume";
 inline constexpr std::string_view kJournalMagic = "NSRSTOR1";
 
 inline const char* SnapshotName(RestorePoint point) {
@@ -47,19 +48,35 @@ struct Storage {
     File snapshots;
     int open_error;
 
-    explicit Storage(const std::string& save_base)
+    explicit Storage(const std::string& save_base, bool create_snapshots = false)
         : base(save_base), stem(base.filename().string()),
           live(Detail::OpenSaveParent(base, live_error)),
-          snapshots(live.fd < 0 ? -1 :
-              ::openat(live.fd, (stem + ".snapshots").c_str(), Detail::kDirectory)),
+          snapshots(live.fd < 0 ? -1 : OpenSnapshots(live.fd, stem + ".snapshots", create_snapshots)),
           open_error(live.fd < 0 ? live_error : snapshots.fd < 0 ? errno : 0) {}
 
     std::string LiveName(std::size_t member) const { return stem + extensions[member]; }
+
+private:
+    static int OpenSnapshots(int parent, const std::string& name, bool create) {
+        int fd = ::openat(parent, name.c_str(), Detail::kDirectory);
+        if (fd >= 0 || errno != ENOENT || !create) return fd;
+        if (::mkdirat(parent, name.c_str(), 0700) != 0 && errno != EEXIST) return -1;
+        return ::openat(parent, name.c_str(), Detail::kDirectory);
+    }
 };
 
 inline bool Absent(int directory, const char* name) {
     struct stat status{};
     return ::fstatat(directory, name, &status, AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT;
+}
+
+// Call under the save-base lock before a fresh start or verified restore.
+// Unexpected file types cannot be loaded as a checkpoint and are left alone.
+inline bool ForgetFrameResume(int directory) {
+    struct stat status{};
+    if (::fstatat(directory, kFrameResume, &status, AT_SYMLINK_NOFOLLOW) != 0) return errno == ENOENT;
+    if (!S_ISREG(status.st_mode) || status.st_nlink != 1) return true;
+    return ::unlinkat(directory, kFrameResume, 0) == 0 && Detail::Sync(directory);
 }
 
 inline Digest HashBytes(std::span<const std::uint8_t> bytes) {
@@ -279,6 +296,9 @@ inline RestoreResult Replay(const Storage& storage, const Digest& scope) {
         const auto current = LiveMember(storage, i);
         if (current != target->members[i] && current != recovery->members[i]) return RestoreResult::live_conflict;
     }
+    // An authorized restore starts from its battery save, even if its bytes
+    // happen to equal the live save. Keep disabling older frame checkpoints on replay.
+    if (!ForgetFrameResume(directory)) return RestoreResult::journal_pending;
     for (std::size_t i = 0; i < target->members.size(); ++i) {
         const auto& desired = target->members[i];
         const auto& original = recovery->members[i];

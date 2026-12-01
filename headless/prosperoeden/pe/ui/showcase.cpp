@@ -1256,12 +1256,18 @@ void Launcher::press_continue(Key key)
         if (index / kContinueColumns < (static_cast<int>(home_.recents.size()) - 1) / kContinueColumns)
             next = std::min(index + kContinueColumns, static_cast<int>(home_.recents.size()) - 1);
         break;
-    case Key::cross: {
+    case Key::cross:
+    case Key::square: {
         const auto game = home_.recents[static_cast<std::size_t>(index)];
+        const bool resume = key == Key::square;
+        if (resume && !game.resumable_frame) return;
         launch_from_ = {kLeft + (index % kContinueColumns) * (kContinueWidth + kContinueGap),
                         kGridTop - 50.0f + (index / kContinueColumns) * (kContinueHeight + kContinueGap),
                         kContinueWidth, 224.0f};
-        launch(game.file, game.title, game.cover);
+        if (resume)
+            start_game(game.file, game.title, game.cover, 0, true); // Classic save storage is local to the profile.
+        else
+            launch(game.file, game.title, game.cover);
         return;
     }
     default:
@@ -1316,9 +1322,11 @@ void Launcher::draw_continue(Canvas& c)
                      t.accent_pale, card.w - 40.0f);
         c.list.pop_opacity();
     }
-    static constexpr Hint kHints[] = {{Pad::cross, TR("Play")}, {Pad::circle, TR("Back")},
-                                      {Pad::l1, TR("Sections"), Pad::r1}};
-    draw_showcase_footer(c, kHints + (has_games ? 0 : 1), has_games ? 3 : 2);
+    static constexpr Hint kHints[] = {{Pad::square, TR("Resume saved frame")}, {Pad::cross, TR("Play")},
+                                      {Pad::circle, TR("Back")}, {Pad::l1, TR("Sections"), Pad::r1}};
+    const bool resumable = has_games && (selected == home_.recents.end() ? home_.recents.front() : *selected).resumable_frame;
+    const int skip = !has_games ? 2 : !resumable ? 1 : 0;
+    draw_showcase_footer(c, kHints + skip, static_cast<int>(std::size(kHints)) - skip);
 }
 
 void Launcher::draw_showcase_library(Canvas &c)

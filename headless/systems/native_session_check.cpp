@@ -35,6 +35,7 @@
 #endif
 #include <cassert>
 #include <fstream>
+#include <numeric>
 #include <iostream>
 #include <EGL/eglext.h>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -1770,6 +1771,70 @@ int main(int argc, char** argv) {
         assert(error.empty() && undo_history == 1 && swaps > 30);
         std::cout << "PASS: rendered pause menu Undo, remapped shortcut, state slots and exact single-use restoration\n";
 
+        auto resume_launch = launch;
+        resume_launch.save_directory = output_path + "/frame-resume-profile/saves";
+        resume_launch.settings_directory = output_path + "/frame-resume-profile/config";
+        const auto resume_base = Nightshade::Retro::SaveBaseFor(resume_launch.save_directory, resume_launch.game_key);
+        const auto battery = resume_base + ".srm";
+        unsigned resume_history = 0, completed = 0;
+        std::optional<Nightshade::Compatibility::Draft> resume_report;
+        const auto run_frame_choice = [&](bool resume) {
+            poll_count = swaps = 0;
+            return Nightshade::Systems::RunPresentedSession(game, resume_launch, argv[1], Eden::Preferences{},
+                [&] { ++resume_history; return true; }, false, &resume_report,
+                [&](unsigned, bool saved, std::span<const std::uint8_t> frame) {
+                    assert(saved && !frame.empty());
+                    ++completed;
+                }, resume);
+        };
+        const auto resume_script = [&](std::function<void()> check) {
+            scripted_buttons.assign(14, 0);
+            scripted_actions.clear();
+            scripted_captures.clear();
+            scripted_actions[2] = std::move(check); // Poll 1 opens the host before the core is loaded.
+            tap(kButtonTouchPad | kButtonL1);
+            tap(kButtonDown); tap(kButtonDown); tap(kButtonDown);
+            tap(kButtonCross);
+        };
+        assert(!Nightshade::Retro::FrameResume::Exists(resume_base));
+        resume_script([&] { assert(marker() != 0x7a); });
+        scripted_actions[16] = [&] { marker() = 0x7a; };
+        assert(run_frame_choice(false).empty() && completed == 1 && resume_history == 1);
+        assert(Nightshade::Retro::FrameResume::Exists(resume_base));
+        resume_script([&] { assert(marker() == 0x7a); });
+        scripted_captures[13] = "RS01-resumed-gameplay";
+        assert(run_frame_choice(true).empty() && completed == 2 && resume_history == 2);
+
+        auto saved_region = resume_launch.options;
+        resume_launch.options["fceumm_region"] = "PAL";
+        const auto settings_failure = run_frame_choice(true);
+        assert(settings_failure.find("settings or save changed") != std::string::npos &&
+               poll_count == 1 && swaps == 0 && completed == 2 && resume_history == 2 && !resume_report);
+        resume_launch.options = std::move(saved_region);
+        {
+            std::fstream save(battery, std::ios::in | std::ios::out | std::ios::binary);
+            assert(save);
+            save.seekp(0x5e);
+            save.put('Z');
+            assert(save);
+        }
+        const auto resume_failure = run_frame_choice(true);
+        assert(resume_failure.find("Choose Play") != std::string::npos &&
+               poll_count == 1 && swaps == 0 && completed == 2 && resume_history == 2 && !resume_report);
+        assert(Nightshade::Retro::FrameResume::Exists(resume_base));
+        auto written_byte = [&] {
+            std::ifstream save(battery, std::ios::binary);
+            save.seekg(0x5e);
+            return save.get();
+        };
+        assert(written_byte() == 'Z');
+        resume_script([&] {
+            assert(marker() != 0x7a);
+            assert(!Nightshade::Retro::FrameResume::Exists(resume_base));
+        });
+        assert(run_frame_choice(false).empty() && completed == 3 && resume_history == 3 && written_byte() == 'Z');
+        std::cout << "PASS: classic presenter saves its frame on return, resumes before poll, rejects changed settings and saves, and allows explicit fresh Play\n";
+
         auto picture_launch = launch;
         picture_launch.settings_directory = output_path + "/picture-profile/config";
         picture_launch.save_directory = output_path + "/picture-profile/saves";
@@ -1846,6 +1911,41 @@ int main(int argc, char** argv) {
         show_picture();
         assert(picture_history == 2);
         std::cout << "PASS: picture scaling prelaunch and pause menus, integer pixel readback, and next-launch Fit\n";
+
+        picture_launch.settings_directory = output_path + "/filter-profile/config";
+        picture_launch.save_directory = output_path + "/filter-profile/saves";
+        using Patch = std::array<std::uint8_t, 96 * 96 * 4>;
+        const auto picture_sample = [&](Patch& sample, const char* capture) {
+            begin_picture_script();
+            next([&] {
+                glReadPixels(592, 312, 96, 96, GL_RGBA, GL_UNSIGNED_BYTE, sample.data());
+                assert(glGetError() == GL_NO_ERROR);
+            });
+            scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = capture;
+            tap(kButtonTouchPad | kButtonL1);
+            tap(kButtonDown); tap(kButtonDown); tap(kButtonDown); tap(kButtonCross);
+            show_picture();
+        };
+        Patch original_pixels{}, crt_pixels{}, lcd_pixels{};
+        picture_sample(original_pixels, "PX07-filter-off");
+        const auto choose_filter = [&] { tap(kButtonUp); tap(kButtonUp); tap(kButtonUp); tap(kButtonRight); };
+        begin_picture_script();
+        choose_filter();
+        tap(kButtonCircle);
+        show_picture(true);
+        picture_sample(crt_pixels, "PX08-crt-scanlines");
+        begin_picture_script();
+        choose_filter();
+        tap(kButtonCircle);
+        show_picture(true);
+        picture_sample(lcd_pixels, "PX09-lcd-grid");
+        const auto changes = [](const Patch& a, const Patch& b) {
+            return std::inner_product(a.begin(), a.end(), b.begin(), 0u, std::plus<>{},
+                [](int original, int filtered) { return static_cast<unsigned>(std::abs(original - filtered)); });
+        };
+        assert(changes(original_pixels, crt_pixels) > 200 && changes(original_pixels, lcd_pixels) > 200 &&
+               changes(crt_pixels, lcd_pixels) > 200);
+        std::cout << "PASS: distinct CRT scanlines and LCD grid reach the real classic GPU display after choosing them in Settings\n";
 
         const auto before_defaults_history = picture_history;
         picture_launch.settings_directory = output_path + "/system-default-profile/config";

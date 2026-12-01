@@ -43,7 +43,7 @@ void main()
     vec2 size = a_rect.zw;
     // Grow shapes by their softness plus one output pixel for anti-aliasing;
     // glyph and image quads map texels exactly and are not grown.
-    float pad = (shape == 1 || shape == 3) ? 0.0 : a_params.z + 1.0 / u_viewport.x;
+    float pad = (shape == 1 || shape == 3 || shape == 9) ? 0.0 : a_params.z + 1.0 / u_viewport.x;
     vec2 local = mix(vec2(-pad), size + vec2(pad), corner);
     vec2 virt = a_rect.xy + local;
     vec2 unit = local / max(size, vec2(1e-3));
@@ -128,9 +128,20 @@ void main()
         float d = round_box(v_local, v_half, radius);
         color = vec4(fill.rgb, fill.a * (1.0 - smoothstep(-v_params.z, v_params.z, d)));
     }
-    else if (shape == 3)
+    else if (shape == 3 || shape == 9)
     {
         color = texture(u_texture, v_uv) * fill;
+        if (shape == 9)
+        {
+            vec2 source_pixel = v_st * v_params.xy;
+            vec2 edge = abs(fract(source_pixel) - 0.5);
+            // Fade fine patterns smoothly when approaching one output pixel per source pixel.
+            vec2 detail = 1.0 - smoothstep(vec2(0.27), vec2(0.65), fwidth(source_pixel));
+            vec2 gap = smoothstep(vec2(0.29), vec2(0.49), edge) * detail;
+            float brightness = v_params.z > 0.5 ? (1.0 - 0.23 * gap.x) * (1.0 - 0.23 * gap.y) :
+                                                   1.0 - 0.36 * gap.y;
+            color.rgb *= brightness;
+        }
     }
     else if (shape == 8)
     {

@@ -57,6 +57,7 @@ enum class Shape : std::uint8_t
     triangle = 5,       // isosceles triangle pointing up inside the rect
     rounded_rect_h = 7, // rounded_rect with a left-to-right gradient
     rounded_image = 8,  // image clipped to a rounded rect
+    filtered_image = 9, // gameplay image with a source-pixel display pattern
 };
 
 // One instanced quad; field order matches the vertex attributes.
@@ -114,6 +115,8 @@ class DrawList
     // Upward triangle filling r; outline > 0 draws only a stroke of that width.
     void triangle(const Rect &r, Color fill, float outline = 0.0f);
     void image(std::uint32_t texture, const Rect &r, const Rect &uv, Color tint);
+    void filtered_image(std::uint32_t texture, const Rect& r, const Rect& uv,
+                        unsigned source_width, unsigned source_height, bool lcd);
     // The image clipped to a rounded rectangle (covers, frosted panels).
     void rounded_image(std::uint32_t texture, const Rect &r, const Rect &uv, float radius,
                        Color tint);

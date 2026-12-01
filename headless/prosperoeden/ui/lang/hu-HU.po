@@ -324,6 +324,10 @@ msgstr "Játékmappák"
 msgid "No required firmware"
 msgstr "Nem szükséges firmware"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Folytatás a mentett képkockától"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "A keresés elérte a határt. A találatok hiányosak lehetnek."

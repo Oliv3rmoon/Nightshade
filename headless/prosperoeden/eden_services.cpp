@@ -908,7 +908,8 @@ pe::ui::Home EdenServices::home() {
             if (const auto game = Nightshade::Systems::Resolve(name, roots.roots))
                 home.recents.push_back({name, game->name, SelectedCover(name, game->cover), game->system,
                                         activity.seconds, activity.last_exit_saved,
-                                        Nightshade::RecentFrames::Current(frames, profile_key, name)});
+                                        Nightshade::RecentFrames::Current(frames, profile_key, name),
+                                        Nightshade::Systems::HasNativeFrameResume(game->system, profile_key, name)});
         } else if (IsFile(Eden::GamesPath("roms/" + name))) {
             home.recents.push_back({name, GameTitle(name), EnsureCover(name), Nightshade::Systems::System::switch1,
                                     activity.seconds, false});

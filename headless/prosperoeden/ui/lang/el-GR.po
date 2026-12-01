@@ -296,6 +296,10 @@ msgstr "Εξομοιωτής"
 msgid "No required firmware"
 msgstr "Δεν απαιτείται υλικολογισμικό"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Συνέχεια από αποθηκευμένο καρέ"
+
 #: pe/ui/systems.cpp
 msgid "System setup"
 msgstr "Ρύθμιση συστήματος"

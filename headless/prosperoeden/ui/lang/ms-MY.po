@@ -296,6 +296,10 @@ msgstr "Emulator"
 msgid "No required firmware"
 msgstr "Perisian tegar tidak diperlukan"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Sambung dari bingkai tersimpan"
+
 #: pe/ui/systems.cpp
 msgid "System setup"
 msgstr "Persediaan sistem"

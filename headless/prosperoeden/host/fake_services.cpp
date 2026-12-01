@@ -329,7 +329,8 @@ ui::Home FakeServices::home()
             const auto activity = Eden::ReadRecentActivity(profile, key);
             home.recents.push_back({game->file, game->name, game->cover, game->system,
                                     activity.seconds, activity.last_exit_saved,
-                                    game->system == Nightshade::Systems::System::switch1 ? std::string{} : recent_classic_frame});
+                                    game->system == Nightshade::Systems::System::switch1 ? std::string{} : recent_classic_frame,
+                                    game->system != Nightshade::Systems::System::switch1 && recent_frame_resumable});
         }
     } else if (has_history && setup_ready)
     {
