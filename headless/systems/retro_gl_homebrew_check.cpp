@@ -19,6 +19,22 @@
 namespace fs = std::filesystem;
 using namespace Nightshade::Retro;
 
+#define RETRO_GL_CHECK_API(X) \
+    X(api_version); X(init); X(deinit); X(set_environment); \
+    X(set_video_refresh); X(set_audio_sample); X(set_audio_sample_batch); \
+    X(set_input_poll); X(set_input_state); X(get_system_info); \
+    X(get_system_av_info); X(set_controller_port_device); X(load_game); \
+    X(unload_game); X(run); X(reset); X(serialize_size); \
+    X(serialize); X(unserialize); X(get_memory_data); X(get_memory_size)
+
+#ifdef NIGHTSHADE_CHECK_VITA_STATIC
+extern "C" {
+#define DECLARE(name) decltype(retro_##name) vita3k_retro_##name
+RETRO_GL_CHECK_API(DECLARE);
+#undef DECLARE
+}
+#endif
+
 namespace {
 struct Diagnostic {
     std::string_view core, revision, key, extension;
@@ -161,16 +177,18 @@ int main(int argc, char** argv) {
         assert((viewport == std::array<GLint, 4>{11, 13, 201, 207}));
         assert(glIsEnabled(GL_SCISSOR_TEST) && glGetError() == GL_NO_ERROR);
     };
+    Api api{};
+#ifdef NIGHTSHADE_CHECK_VITA_STATIC
+    assert(expect_vita_interpreter);
+#define BIND(name) api.name = &vita3k_retro_##name
+#else
     void* library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!library) { std::cerr << dlerror() << '\n'; return 1; }
-    Api api{};
 #define BIND(name) api.name = reinterpret_cast<decltype(api.name)>(dlsym(library, "retro_" #name)); assert(api.name)
-    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment); BIND(set_video_refresh);
-    BIND(set_audio_sample); BIND(set_audio_sample_batch); BIND(set_input_poll); BIND(set_input_state);
-    BIND(get_system_info); BIND(get_system_av_info); BIND(set_controller_port_device);
-    BIND(load_game); BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size);
-    BIND(serialize); BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#endif
+    RETRO_GL_CHECK_API(BIND);
 #undef BIND
+#undef RETRO_GL_CHECK_API
 
     const std::string key = wiiu_bundle ? "nightshade-system:wiiu:test:prism-crossing.wuhb" : std::string(fixture.key);
     Launch launch{original.string(), key, std::string(fixture.core),
@@ -239,7 +257,9 @@ int main(int argc, char** argv) {
     assert(std::distance(fs::directory_iterator(saves), fs::directory_iterator()) == 1);
     assert(Read(original) == original_bytes);
 
+#ifndef NIGHTSHADE_CHECK_VITA_STATIC
     dlclose(library);
+#endif
     eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroyContext(display, frontend);
     eglDestroySurface(display, surface);
