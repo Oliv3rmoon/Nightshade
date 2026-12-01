@@ -29,6 +29,10 @@ a registered folder (or highlight **Find games** to use the default), and press
 session. Keep the pairing screen open while sending. **Circle** closes the
 receiver. The app starts a new pairing session each time.
 
+For a PlayStation Vita homebrew package, select **PS Vita** and send the
+`.vpk`. The uploaded package can appear in the Nightshade library. Vita
+playback on PS5 is still in development.
+
 If a transfer is interrupted, open the latest pairing link, select the same file
 again, and choose **Send game**. Nightshade keeps accepted bytes in that
 destination's `.nightshade-upload` folder. Choose a filesystem with hard-link
@@ -55,6 +59,11 @@ c++ -std=c++20 -pthread -DCPPHTTPLIB_OPENSSL_SUPPORT \\
   /tmp/nightshade-phone-sha.o $(pkg-config --libs openssl) -o /tmp/phone-transfer-host
 python3 -B tools/check-phone-transfer.py /tmp/phone-transfer-host
 ```
+
+To check delivery into a Vita game folder, add
+`--vita-vpk build/vita-diagnostic/ripple-lights.vpk` to the verification command.
+See the [Vita homebrew assessment](BUILDING.md#playstation-vita-homebrew-host-assessment)
+for the fixture build.
 
 Use an empty, existing test game folder for a manual browser check. Port `0`
 selects an available port and the receiver prints the transfer link.
