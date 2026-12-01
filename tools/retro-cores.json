@@ -1,6 +1,31 @@
 {
   "version": 1,
   "cores": {
+    "geolith": {
+      "repository": "https://github.com/libretro/geolith-libretro.git",
+      "revision": "b165a0dfbfcb3b048f6da3f61cbeab2cc57f9a43",
+      "license": "BSD-3-Clause",
+      "license_file": "LICENSE",
+      "systems": [
+        "neogeo"
+      ],
+      "target": "geolith_libretro",
+      "build_system": "make",
+      "makefile": "libretro/Makefile",
+      "make_options": {
+        "NIGHTSHADE_GEOLITH": "1"
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/geolith-portable-build.patch",
+          "sha256": "2a3bb2488f54ee470742d2ab3f1c7d924eb3fb4d49314b2447ef847cb5dce64b"
+        },
+        {
+          "path": "tools/retro-patches/geolith-nightshade-aes.patch",
+          "sha256": "e0cfd13df84140aa1511df977a82942c71bc125add50a47cf567475ef8c44d32"
+        }
+      ]
+    },
     "blastem": {
       "repository": "https://github.com/libretro/blastem.git",
       "revision": "1935a96634f89ff43ee43bcdbeb1d7257c70afdb",

@@ -61,6 +61,10 @@ inline constexpr std::size_t kPceSystemCardSize = 256 * 1024;
 inline constexpr std::size_t kSegaCdBiosSize = 128 * 1024;
 inline constexpr std::array<std::string_view, 3> kSegaCdBiosNames{
     "bios_CD_U.bin", "bios_CD_E.bin", "bios_CD_J.bin"};
+inline constexpr std::string_view kNeoGeoAesBios = "aes.zip";
+inline constexpr std::size_t kNeoGeoAesBiosLimit = 8u << 20;
+inline constexpr std::size_t kNeoGeoFirmwareSize = 256u << 10; // selected BIOS and zoom ROM
+inline constexpr std::size_t kNeoGeoCardSize = 2048;
 
 inline constexpr bool IsCdImageExtension(std::string_view extension) {
     return extension == ".cue" || extension == ".chd";
@@ -83,8 +87,27 @@ inline std::string SegaCdFirmwareProblemInDirectory(const std::filesystem::path&
         ". Use bios_CD_U.bin for North America, bios_CD_E.bin for Europe, or bios_CD_J.bin for Japan.";
 }
 
+inline std::string NeoGeoFirmwareProblemInDirectory(const std::filesystem::path& directory) {
+    std::error_code error;
+    if (std::filesystem::is_directory(std::filesystem::symlink_status(directory, error)) && !error) {
+        const auto path = directory / kNeoGeoAesBios;
+        const int file = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+        if (file >= 0) {
+            struct stat status{};
+            std::array<std::uint8_t, 4> signature{};
+            const bool valid = ::fstat(file, &status) == 0 && S_ISREG(status.st_mode) && status.st_size >= 22 &&
+                static_cast<std::uintmax_t>(status.st_size) <= kNeoGeoAesBiosLimit &&
+                Firmware::ReadAt(file, signature.data(), signature.size(), 0) &&
+                signature == std::array<std::uint8_t, 4>{'P', 'K', 3, 4};
+            (void)::close(file);
+            if (valid) return {};
+        }
+    }
+    return "Neo Geo AES games need a readable aes.zip in " + directory.string() + ".";
+}
+
 inline bool NativeFirmwareRequired(System system, std::string_view game_path = {}) {
-    if (system == System::fds || system == System::segacd) return true;
+    if (system == System::fds || system == System::segacd || system == System::neogeo) return true;
     if (system != System::satellaview && system != System::pcengine) return false;
     if (game_path.empty()) return true;
     auto extension = std::filesystem::path(game_path).extension().string();
@@ -105,6 +128,7 @@ inline std::string NativeFirmwareProblem(System system, const std::string& data_
     if (system == System::satellaview) return BsxFirmwareProblemInDirectory(data / "systems/satellaview/bios");
     if (system == System::pcengine) return PceCdFirmwareProblemInDirectory(data / "systems/pcengine/bios");
     if (system == System::segacd) return SegaCdFirmwareProblemInDirectory(data / "systems/segacd/bios");
+    if (system == System::neogeo) return NeoGeoFirmwareProblemInDirectory(data / "systems/neogeo/bios");
     return {};
 }
 } // namespace Nightshade::Systems

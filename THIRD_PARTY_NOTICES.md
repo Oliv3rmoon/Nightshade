@@ -89,6 +89,11 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   `COPYING` and the bundled libchdr, LZMA and zlib notices. Distribute the
   matching source archive, patches, and build inputs with builds that include
   the core.
+- **[Geolith](https://github.com/libretro/geolith-libretro)**, BSD-3-Clause.
+  The Neo Geo AES adapter uses the revision and patches in
+  `tools/retro-cores.json`. Preserve `LICENSE` and the bundled Musashi, Z80,
+  YMFM, Speex, miniz and libretro-common notices. Include the matching source
+  archive, patches and build inputs with builds that include the core.
 - **[Mesen-S](https://github.com/libretro/Mesen-S)** by M. Bibaud (Sour) and
   contributors, GPL-3.0-or-later. The optional Satellaview adapter uses the
   pinned revision and Nightshade patches in `tools/retro-cores.json`. Keep its

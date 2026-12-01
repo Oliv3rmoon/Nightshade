@@ -28,7 +28,7 @@ constexpr std::size_t kMaxRom = 128u << 20, kMaxState = 64u << 20;
 constexpr std::size_t kStateHeader = 112;
 constexpr auto kMaxArchive = Systems::kMaxRomArchiveBytes;
 constexpr std::size_t kBlastEmMaxCartridge = (16u << 20) + 512; // includes a possible SMD copier header
-constexpr unsigned kBlastEmBiosMemory = 0x10000; // original BIOS selected by the pinned core
+constexpr unsigned kLoadedFirmwareMemory = 0x10000; // original firmware selected by the pinned core
 using Digest = std::array<std::uint8_t, 32>;
 Digest Hash(const void* bytes, std::size_t size) {
     self_update_sha256 hash;
@@ -196,7 +196,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     const bool blastem = launch.core_id == "blastem";
     const bool sega_cd = blastem && system == Systems::System::segacd;
     const bool genesis = blastem && !sega_cd;
-    const bool only_memory = gamewatch || gearsystem || genesis;
+    const bool neogeo = launch.core_id == "geolith";
+    const bool only_memory = gamewatch || gearsystem || genesis || neogeo;
     bool streamed_disc = playstation;
     if (load_game) {
         const std::filesystem::path game_path(launch.game_path);
@@ -210,8 +211,22 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
             else if (gearsystem) Fail("Choose a Master System or Game Gear cartridge from its matching library.");
             else if (genesis) Fail("Choose a supported cartridge from the Genesis / Mega Drive library.");
             else if (sega_cd) Fail("Choose a supported disc image from the Sega CD library.");
+            else if (neogeo) Fail("Choose a .neo cartridge from the Neo Geo library.");
             else Fail("Choose a supported PC Engine cartridge or CD image from the PC Engine library.");
             return failed();
+        }
+        if (neogeo) {
+            if (const auto problem = Systems::NeoGeoFirmwareProblemInDirectory(launch.system_directory); !problem.empty()) {
+                Fail(problem);
+                return failed();
+            }
+            std::error_code error;
+            const auto bios = std::filesystem::canonical(launch.system_directory, error);
+            if (error) {
+                Fail("The Neo Geo firmware folder is unavailable.");
+                return failed();
+            }
+            launch_.system_directory = bios.string();
         }
         const bool pc_engine_cd = pc_engine && Systems::IsCdImageExtension(extension);
         streamed_disc = playstation || pc_engine_cd || sega_cd;
@@ -357,7 +372,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         Fail("The emulator core does not support streamed disc images.");
         return failed();
     }
-    if ((gamewatch || gearsystem) && info.need_fullpath) {
+    if ((gamewatch || gearsystem || neogeo) && info.need_fullpath) {
         Fail("This emulator core must load games from memory.");
         return failed();
     }
@@ -376,18 +391,27 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     const auto& path = archived_ ? archived_->virtual_path : launch_.game_path;
     const retro_game_info game{path.c_str(), use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
     if (!api_.load_game(&game)) {
-        Fail((gamewatch || blastem) && !core_error_.empty() ? core_error_ : "The emulator could not load this game.");
+        Fail((gamewatch || blastem || neogeo) && !core_error_.empty() ? core_error_ : "The emulator could not load this game.");
         return failed();
     }
     loaded_ = true;
     if (sega_cd) {
-        const auto* firmware = api_.get_memory_data(kBlastEmBiosMemory);
-        if (!firmware || api_.get_memory_size(kBlastEmBiosMemory) != Systems::kSegaCdBiosSize ||
+        const auto* firmware = api_.get_memory_data(kLoadedFirmwareMemory);
+        if (!firmware || api_.get_memory_size(kLoadedFirmwareMemory) != Systems::kSegaCdBiosSize ||
             !api_.get_memory_data(RETRO_MEMORY_SAVE_RAM) || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != 8192) {
             Fail("The Sega CD core did not provide the selected firmware or game save memory.");
             return failed();
         }
         game_digest_ = CombineDigest(game_digest_, Hash(firmware, Systems::kSegaCdBiosSize));
+    }
+    if (neogeo) {
+        const auto* firmware = api_.get_memory_data(kLoadedFirmwareMemory);
+        if (!firmware || api_.get_memory_size(kLoadedFirmwareMemory) != Systems::kNeoGeoFirmwareSize ||
+            !api_.get_memory_data(RETRO_MEMORY_SAVE_RAM) || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != Systems::kNeoGeoCardSize) {
+            Fail("The Neo Geo AES core did not provide the selected firmware and memory card.");
+            return failed();
+        }
+        game_digest_ = CombineDigest(game_digest_, Hash(firmware, Systems::kNeoGeoFirmwareSize));
     }
     if (launch.core_id == "swanstation" && (api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != (128u << 10) ||
                                            !api_.get_memory_data(RETRO_MEMORY_SAVE_RAM))) {

@@ -332,6 +332,21 @@ for Europe, or `bios_CD_J.bin` for Japan. Launch selects the disc's matching
 BIOS. Each game and profile has its own internal backup RAM. Save states
 are tied to the selected firmware and the contents of the disc.
 
+### Neo Geo AES development builds
+
+Build the pinned Geolith core with `tools/build-retro-core.py geolith`. For
+the native build, pass `--platform ps5 --toolchain tools/retro-ps5.cmake` and
+set `NIGHTSHADE_ENABLE_GEOLITH=ON` for the OpenGL build. Set
+`NIGHTSHADE_GEOLITH_BUILD` to select another verified native build directory.
+
+Put `.neo` AES cartridges in `systems/neogeo/games` or a registered Neo Geo
+folder. A ZIP or 7z archive can contain one `.neo`. Put your `aes.zip` in
+`systems/neogeo/bios`. It needs `000-lo.lo` and the BIOS selected by the
+game's Region setting. Use `neo-po.bin` for Japan or `neo-epo.bin` for the
+other regions. Both files are 128 KiB. Nightshade stores each cartridge's
+memory card by game and player profile. Save states depend on the cartridge
+and the loaded firmware.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

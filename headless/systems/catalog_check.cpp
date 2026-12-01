@@ -13,6 +13,7 @@
 #define NIGHTSHADE_CORE_MEDNAFEN_PCE 1
 #define NIGHTSHADE_CORE_GW 1
 #define NIGHTSHADE_CORE_BLASTEM 1
+#define NIGHTSHADE_CORE_GEOLITH 1
 #define NIGHTSHADE_CORE_MEDNAFEN_VB 1
 #define NIGHTSHADE_CORE_POKEMINI 1
 #include "catalog.h"
@@ -94,7 +95,8 @@ static void PlannedSystems(const fs::path& base) {
     const std::set<System> runnable{System::n64, System::nds, System::gb, System::gbc, System::gba, System::sgb,
                                     System::nes, System::fds, System::snes, System::vs, System::satellaview,
                                     System::virtualboy, System::pokemini, System::ps1, System::mastersystem,
-                                    System::gamegear, System::pcengine, System::gamewatch, System::genesis, System::segacd};
+                                    System::gamegear, System::pcengine, System::gamewatch, System::genesis, System::segacd,
+                                    System::neogeo};
     for (const auto& d : kSystems) {
         assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
         if (runnable.contains(d.system)) assert(d.status == Status::development);
@@ -708,7 +710,6 @@ static void DeferredCatalogSystems(const fs::path& base) {
     constexpr Fixture fixtures[]{
         {System::psp, "psp", "Example.ISO"},
         {System::saturn, "saturn", "Example.CCD"}, {System::dreamcast, "dreamcast", "Example.GDI"},
-        {System::neogeo, "neogeo", "Example.ZIP"},
     };
     std::vector<Root> roots;
     std::set<std::string> expected;
@@ -732,7 +733,8 @@ static void DeferredCatalogSystems(const fs::path& base) {
         assert(resolved && resolved->path == game.path && resolved->system == game.system);
     }
     assert(expected.empty() && Tree(base) == before);
-    assert(!AcceptsArchiveMember(System::neogeo, "Example.bin")); // a set stays an archive
+    assert(!AcceptsArchiveMember(System::neogeo, "Example.bin"));
+    assert(AcceptsArchiveMember(System::neogeo, "Cartridges/Original.NEO"));
 }
 
 static void PlayStationCatalog(const fs::path& base) {
