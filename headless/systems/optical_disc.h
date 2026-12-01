@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Disc-header offsets and magic checks adapted from PlayTendoh (premohq and contributors),
-// port/retro/library.cpp at 404d32e20a9d418aecf64cfe1038e067ba2bb421.
 #pragma once
 
 #include <array>

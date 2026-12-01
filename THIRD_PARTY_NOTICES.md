@@ -3,7 +3,7 @@
 ProsperoEden is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). It
 builds on the following projects, each under its own license.
 
-## Launcher and catalog adaptations
+## Launcher and catalog source notices
 
 - **[PlayTendoh](https://github.com/premohq/PlayTendoh)** by premohq and
   contributors, GPL-3.0-or-later. The following adaptations use source from
@@ -19,15 +19,16 @@ builds on the following projects, each under its own license.
     adapted in `headless/systems/discovery.cpp`.
   - Incremental ROM header checks and the cache record layout from
     [`port/app/discovery.cpp`](https://github.com/premohq/PlayTendoh/blob/2da3a423ebdd353d4c7eafa3acc7822686a70722/port/app/discovery.cpp)
-    adapted in `headless/systems/probe_cache.h` and `headless/systems/catalog.cpp`.
+    adapted in `headless/systems/probe_cache.h`, `headless/systems/catalog.cpp`,
+    and `headless/prosperoeden/eden_services.cpp`.
   - Case-insensitive Wii U folder lookup from
     `patches/cemu/0053-PS5-a-game-whose-Code-Content-and-Meta-have-capitals.patch`
     in `headless/systems/catalog.cpp`.
   - Accessibility rules from `port/app/menu_access.h` and
     `port/app/menu_canvas.h` in `headless/systems/pause_menu_access.h` and
     `headless/systems/native_session.cpp`.
-  The adaptations are distributed under GPL-3.0-or-later with the notice in
-  [LICENSE](LICENSE).
+  Nightshade modified these sources through 30 November 2026. The adaptations
+  are distributed under GPL-3.0-or-later with the notice in [LICENSE](LICENSE).
 
 ## Emulator
 
