@@ -193,4 +193,45 @@ int main(int argc, char** argv) {
     }
     assert(host.warnings >= 10);
     std::cout << "PASS: legacy/v1/v2/intl metadata, next-launch persistence, per-player/game/core isolation, stable moves, atomic retry, defaults, malformed/symlink preservation and failed-load recovery\n";
+
+    struct PortsHost : TestHost {
+        std::vector<unsigned> reads, rumbles;
+        std::int16_t Input(unsigned port, unsigned, unsigned, unsigned) override {
+            reads.push_back(port);
+            return static_cast<std::int16_t>(10 + port);
+        }
+        bool Rumble(unsigned port, retro_rumble_effect, std::uint16_t) override {
+            rumbles.push_back(port);
+            return true;
+        }
+    } ports_host;
+    static std::vector<unsigned> assigned;
+    static retro_input_state_t input;
+    auto ports_api = api;
+    ports_api.set_controller_port_device = [](unsigned port, unsigned device) {
+        assert(device == RETRO_DEVICE_JOYPAD);
+        assigned.push_back(port);
+    };
+    ports_api.set_input_state = [](retro_input_state_t callback) { input = callback; };
+    launch.settings_directory.clear();
+    for (const auto& [core, expected] : std::array{
+             std::pair{"testcore", std::vector<unsigned>{0}},
+             std::pair{"mesen", std::vector<unsigned>{0, 1}},
+             std::pair{"fceumm", std::vector<unsigned>{0, 1, 2, 3}}}) {
+        launch.core_id = core;
+        assigned.clear(); ports_host.reads.clear(); ports_host.rumbles.clear();
+        Session session(ports_host);
+        assert(session.Open(ports_api, launch) && assigned == expected);
+        retro_rumble_interface rumble{};
+        assert(environment(RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE, &rumble));
+        for (unsigned port = 0; port <= kMaxJoypadPorts; ++port) {
+            const bool assigned_port = port < expected.size();
+            const auto value = static_cast<std::int16_t>(assigned_port ? 10 + port : 0);
+            assert(input(port, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK) == value);
+            assert(rumble.set_rumble_state(port, RETRO_RUMBLE_STRONG, 65535) == assigned_port);
+        }
+        assert(ports_host.reads == expected && ports_host.rumbles == expected);
+        assert(session.Close());
+    }
+    std::cout << "PASS: controller registration and callbacks stay within each core's supported ports\n";
 }

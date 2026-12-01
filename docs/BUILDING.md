@@ -245,17 +245,18 @@ and set `NIGHTSHADE_ENABLE_SWANSTATION=ON` for the OpenGL build. Use
 Put `.cue`, `.chd` or `.pbp` files in `systems/ps1/games` or a registered
 PlayStation folder. A CUE sheet uses `BINARY` tracks in its own directory or
 subdirectories. Keep the sheet and tracks together. Nightshade hashes the
-disc and its referenced tracks in chunks, and the emulator reads the original
-files by path. A CUE track appears in the library through its sheet. Nightshade
-opens the first disc in a PBP and currently has no disc-swap controls.
+disc and its referenced tracks in chunks at launch. Large disc images can take
+longer to open. The emulator reads the original files by path, and a CUE track
+appears in the library through its sheet. Nightshade opens the first disc in a
+PBP and currently has no disc-swap controls.
 Games that require SBI subchannel files are unsupported in this build.
 
 The core runs with a CPU interpreter, a software renderer and one
-Nightshade-managed memory card for each game and profile. The bundled OpenBIOS
-provides a fallback boot ROM. Optional user-provided regional `scph5500.bin`,
-`scph5501.bin` or `scph5502.bin` files belong in `systems/ps1/bios`. The PC
-diagnostic verified disc gameplay with its own test firmware. Booting games
-with the bundled OpenBIOS still needs verification.
+Nightshade-managed memory card for each game and profile. It supports two
+standard digital controllers. The bundled OpenBIOS supplies a fallback boot
+ROM and has booted the original PlayStation diagnostic on PC. Optional
+user-provided regional `scph5500.bin`, `scph5501.bin` or `scph5502.bin` files
+belong in `systems/ps1/bios`.
 
 ### Experimental Virtual Boy core
 
