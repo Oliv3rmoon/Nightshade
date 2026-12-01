@@ -568,6 +568,8 @@ int main(int argc, char** argv) {
         // A game that faulted early in its boot is restarted (at most four times per launch).
         std::string relaunch_game;
         unsigned guest_fault_retries = 0;
+        std::optional<Nightshade::Compatibility::Draft> pending_report;
+        bool relaunch_report = false;
 #ifdef EDEN_DEV_VULKAN
         std::string recovery_mode;
         std::ifstream(Eden::AppFile("backend-recovery.txt")) >> recovery_mode;
@@ -614,6 +616,7 @@ int main(int argc, char** argv) {
         Eden::StopLimit::End();  // whatever game ran before is gone
         std::string selected_game;
         bool system_settings = false;
+        bool report_this_session = false;
         Eden::Crash::SetSession("launcher", false);
 #ifdef PS5_NATIVE
         // A Vulkan session at 120 Hz handed the output back at 60 Hz as it closed; the launcher
@@ -633,6 +636,7 @@ int main(int argc, char** argv) {
 #endif
         if (!relaunch_game.empty()) {
             selected_game = std::exchange(relaunch_game, {});
+            report_this_session = std::exchange(relaunch_report, false);
         } else if (!forwarded_game.empty()) {
             guest_fault_retries = 0;
             forwarded_session = true;
@@ -667,11 +671,13 @@ int main(int argc, char** argv) {
             throw std::runtime_error("Development ROM not found");
         } else {
             Eden::BootTrace::Line("opening the launcher");
-            selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings);
+            selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings, std::exchange(pending_report, {}));
+            report_this_session = !selected_game.empty();
         }
 #else
         Eden::BootTrace::Line("opening the launcher");
-        selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings);
+        selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings, std::exchange(pending_report, {}));
+        report_this_session = !selected_game.empty();
 #endif
         Eden::BootTrace::Line("launcher closed: %s", selected_game.empty() ? "no game (quit)" : "a game was chosen");
         }
@@ -688,9 +694,11 @@ int main(int argc, char** argv) {
         }
         try {
         launch_error.clear();
+        pending_report.reset();
 #if defined(PS5_NATIVE) && defined(EDEN_PS5_OPENGL)
         if (Nightshade::Systems::IsSystemKey(selected_game)) {
-            launch_error = Nightshade::Systems::RunNativeSession(selected_game, system_settings);
+            launch_error = Nightshade::Systems::RunNativeSession(selected_game, system_settings,
+                report_this_session ? &pending_report : nullptr);
             continue;
         }
 #endif
@@ -2126,6 +2134,8 @@ int main(int argc, char** argv) {
                 if (left_while_loading) {
                     std::lock_guard lock(completion->mutex);
                     completion->return_to_menu = true;
+                } else if (report_this_session && game) {
+                    pending_report = Nightshade::Compatibility::SwitchDraft(system.GetApplicationProcessBuildID());
                 }
 #endif
                 const auto session_start = std::chrono::steady_clock::now();
@@ -2450,6 +2460,7 @@ int main(int argc, char** argv) {
                         Eden::GuestFaultMayRetry(completion->guest_fault)) {
                         ++guest_fault_retries;
                         relaunch_game = selected_game;
+                        relaunch_report = report_this_session;
                         Eden::SafeLaunch::Again();  // a safe start stays safe when it starts again
                         return_to_menu = true;
                         LOG_WARNING(Frontend, "EDEN_GUEST_FAULT_RETRY {} after {:.1f} s: {}", guest_fault_retries,
@@ -2499,7 +2510,7 @@ int main(int argc, char** argv) {
             LOG_INFO(Frontend, "EDEN_DEVICE_FRONTEND_PASS");
         }
 #ifdef PS5_NATIVE
-        if (return_to_menu) continue;
+        if (return_to_menu || pending_report) continue;
 #endif
         passed("HEADLESS_COMPLETE");
 #ifdef EDEN_DEV_PROFILE

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "catalog.h"
+#include "../compatibility_report.h"
 #include "../update_check/self_update_sha256.h"
 
 #include <algorithm>
@@ -47,7 +48,7 @@ inline std::optional<std::string_view> CueToken(std::string_view& text) {
 }
 
 inline bool AddDiscFile(const fs::path& path, self_update_sha256& hash, std::string_view magic = {},
-                        std::string* cue = nullptr) {
+                        std::string* cue = nullptr, self_update_sha256* report = nullptr) {
     const int file = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (file < 0) return false;
     struct Close { int file; ~Close() { (void)::close(file); } } close{file};
@@ -59,6 +60,7 @@ inline bool AddDiscFile(const fs::path& path, self_update_sha256& hash, std::str
     std::array<std::uint8_t, 8> length {};
     for (unsigned i = 0; i < length.size(); ++i) length[i] = static_cast<std::uint8_t>(left >> (8 * i));
     self_update_sha256_add(&hash, length.data(), length.size());
+    if (report) self_update_sha256_add(report, length.data(), length.size());
     if (cue) cue->reserve(static_cast<std::size_t>(left));
     std::array<char, 65536> buffer;
     while (left) {
@@ -72,6 +74,7 @@ inline bool AddDiscFile(const fs::path& path, self_update_sha256& hash, std::str
         magic.remove_prefix(expected);
         if (cue) cue->append(chunk);
         self_update_sha256_add(&hash, chunk.data(), chunk.size());
+        if (report) self_update_sha256_add(report, chunk.data(), chunk.size());
         left -= bytes;
     }
     struct stat after {};
@@ -79,7 +82,7 @@ inline bool AddDiscFile(const fs::path& path, self_update_sha256& hash, std::str
 }
 
 inline bool AddCueTracks(const fs::path& parent, std::string_view cue, self_update_sha256& hash,
-                         std::string_view disc_name, std::string& problem) {
+                         std::string_view disc_name, std::string& problem, self_update_sha256* report) {
     if (std::any_of(cue.begin(), cue.end(), [](unsigned char c) {
             return c == 127 || (c < 32 && c != '\t' && c != '\r' && c != '\n');
         })) return false;
@@ -113,7 +116,7 @@ inline bool AddCueTracks(const fs::path& parent, std::string_view cue, self_upda
                 return false;
             }
         }
-        if (!AddDiscFile(directory / relative.filename(), hash)) {
+        if (!AddDiscFile(directory / relative.filename(), hash, {}, nullptr, report)) {
             problem = "The " + std::string(disc_name) + " track is missing, empty or unreadable: " + std::string(*filename);
             return false;
         }
@@ -124,7 +127,8 @@ inline bool AddCueTracks(const fs::path& parent, std::string_view cue, self_upda
 
 // Hash real media in bounded chunks. The emulator streams the original files by path.
 inline std::optional<std::array<std::uint8_t, 32>> InspectDiscMedia(const std::filesystem::path& path,
-                                                                 System system, std::string& problem) {
+                                                                 System system, std::string& problem,
+                                                                 Compatibility::Content* report = nullptr) {
     using namespace DiscMedia;
     const bool playstation = system == System::ps1;
     std::string_view disc_name = "PC Engine CD";
@@ -132,12 +136,13 @@ inline std::optional<std::array<std::uint8_t, 32>> InspectDiscMedia(const std::f
     else if (system == System::segacd) disc_name = "Sega CD";
     else if (system == System::saturn) disc_name = "Sega Saturn";
     const auto extension = Lower(path.extension().string());
-    self_update_sha256 hash;
+    self_update_sha256 hash, tracks;
     self_update_sha256_start(&hash);
+    if (report && extension == ".cue") self_update_sha256_start(&tracks);
     self_update_sha256_add(&hash, extension.data(), extension.size());
     if (extension == ".cue") {
         std::string cue;
-        if (!AddDiscFile(path, hash, {}, &cue) || !AddCueTracks(path.parent_path(), cue, hash, disc_name, problem)) {
+        if (!AddDiscFile(path, hash, {}, &cue) || !AddCueTracks(path.parent_path(), cue, hash, disc_name, problem, report ? &tracks : nullptr)) {
             if (problem.empty()) problem = "The " + std::string(disc_name) + " CUE sheet is unreadable, malformed or contains no tracks.";
             return {};
         }
@@ -153,6 +158,12 @@ inline std::optional<std::array<std::uint8_t, 32>> InspectDiscMedia(const std::f
     }
     std::array<std::uint8_t, 32> digest;
     self_update_sha256_finish(&hash, digest.data());
+    if (report) {
+        if (extension == ".cue") {
+            report->kind = Compatibility::ContentKind::disc_tracks;
+            self_update_sha256_finish(&tracks, report->digest.data());
+        } else *report = {Compatibility::ContentKind::disc_image, digest};
+    }
     return digest;
 }
 } // namespace Nightshade::Systems

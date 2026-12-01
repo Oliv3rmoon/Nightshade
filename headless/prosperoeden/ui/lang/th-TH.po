@@ -3098,3 +3098,30 @@ msgstr "เล่นไม่ถึง 1 นาที"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "บันทึกเกมเมื่อออกแล้ว"
+
+msgid "Played"
+msgstr "เล่นได้"
+
+msgid "Played with issues"
+msgstr "เล่นได้แต่มีปัญหา"
+
+msgid "Could not play"
+msgstr "เล่นไม่ได้"
+
+msgid "Compatibility report"
+msgstr "รายงานความเข้ากันได้"
+
+msgid "Saved on this console."
+msgstr "บันทึกบนคอนโซลนี้แล้ว"
+
+msgid "Review your report before exporting it."
+msgstr "ตรวจสอบรายงานก่อนส่งออก"
+
+msgid "Not now"
+msgstr "ไม่ใช่ตอนนี้"
+
+msgid "Choose a result"
+msgstr "เลือกผลลัพธ์"
+
+msgid "Export JSON"
+msgstr "ส่งออก JSON"

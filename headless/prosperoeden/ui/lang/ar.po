@@ -3098,3 +3098,30 @@ msgstr "وقت اللعب أقل من دقيقة"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "تم حفظ تقدم اللعبة عند الخروج"
+
+msgid "Played"
+msgstr "تم اللعب"
+
+msgid "Played with issues"
+msgstr "تم اللعب مع مشكلات"
+
+msgid "Could not play"
+msgstr "تعذر اللعب"
+
+msgid "Compatibility report"
+msgstr "تقرير التوافق"
+
+msgid "Saved on this console."
+msgstr "تم الحفظ على وحدة التحكم هذه."
+
+msgid "Review your report before exporting it."
+msgstr "راجع تقريرك قبل تصديره."
+
+msgid "Not now"
+msgstr "ليس الآن"
+
+msgid "Choose a result"
+msgstr "اختر نتيجة"
+
+msgid "Export JSON"
+msgstr "تصدير JSON"

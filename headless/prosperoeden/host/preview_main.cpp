@@ -14,9 +14,11 @@
 #include "pe/gfx/gl_program.hpp"
 #include "pe/gfx/system_fonts.hpp"
 #include "pe/ui/launcher.hpp"
+#include "pe/ui/compatibility_prompt.hpp"
 #include "pe/ui/video_profiles.hpp"
 #include "../../cover_art.h"
 #include "../../game_collections_store.h"
+#include "../../systems/disc_media.h"
 
 #include <array>
 #include <EGL/egl.h>
@@ -32,6 +34,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <optional>
@@ -1912,6 +1915,105 @@ void check_collections(Stage& stage) {
     if (stage.ok) std::fprintf(stderr, "PASS: collection creation, two console types, removal, restart, drive absence, profile isolation and corruption guard\n");
 }
 
+void check_compatibility_reports(Stage& stage) {
+    namespace fs = std::filesystem;
+    using namespace Nightshade::Compatibility;
+    using Nightshade::Systems::System;
+    const auto check = [&](bool match, const char* description) {
+        if (!match) { stage.ok = false; std::fprintf(stderr, "error: reports: %s\n", description); }
+        return match;
+    };
+    const auto folder = fs::path(stage.output) / "local-report-check";
+    if (!check(fs::create_directory(folder), "test directory must be fresh")) return;
+    const auto read = [](const fs::path& path) {
+        std::ifstream stream(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+    };
+    const auto report_file = folder / kExportName;
+    const auto staging = folder / (std::string(kExportName) + ".pending");
+    Digest digest{};
+    digest.fill(0xab);
+    const Draft report{System::nes, {ContentKind::game_bytes, digest}};
+    constexpr std::string_view release = "01.500.000";
+    constexpr auto menu = pe::ui::kDefaultMenuBinding;
+    const auto render = [&](const pe::ui::CompatibilityPrompt& prompt) {
+        stage.list.clear();
+        prompt.Draw(stage.list, stage.fonts);
+        stage.batch.sync_font_texture(stage.fonts.texture, *stage.fonts.font);
+        stage.batch.draw(stage.list, pe::gfx::fit_viewport(stage.width, stage.height), stage.width, stage.height);
+        return !stage.list.instances().empty() && glGetError() == GL_NO_ERROR;
+    };
+    {
+        pe::ui::CompatibilityPrompt prompt(report, release, folder.string(), menu);
+        check(prompt.Open() && render(prompt) && !fs::exists(report_file), "opening preview wrote or failed to draw a report");
+        prompt.Press(Key::cross); // Initial focus is Not now.
+        check(!prompt.Open() && !fs::exists(report_file), "default selection exported a report");
+    }
+    {
+        pe::ui::CompatibilityPrompt prompt(report, release, folder.string(), menu);
+        prompt.Press(Key::down); prompt.Press(Key::down); prompt.Press(Key::cross);
+        check(prompt.Open() && !fs::exists(report_file), "an unselected outcome permitted export");
+        prompt.Press(Key::right); prompt.Press(Key::right); // choose issues
+        const auto preview = prompt.Preview();
+        auto fields = nlohmann::json::parse(preview, nullptr, false);
+        std::string expected_id;
+        for (unsigned i = 0; i < digest.size(); ++i) expected_id += "ab";
+        check(preview.size() <= kMaxReportBytes && fields == nlohmann::json{
+            {"schema", "nightshade-compatibility/1"}, {"release", release}, {"system", "nes"}, {"core", "fceumm"},
+            {"content_type", "game-sha256"}, {"content_id", expected_id}, {"outcome", "issues"}},
+            "report fields or selected outcome were not exact");
+        prompt.Press(Key::down);
+        check(render(prompt) && !fs::exists(report_file), "preview selection performed publication");
+        check(fs::create_directory(staging), "export failure fixture could not be prepared");
+        prompt.Press(Key::cross);
+        check(prompt.Open() && !fs::exists(report_file) && fs::is_directory(staging), "failed export published or removed staging");
+        fs::remove(staging);
+        prompt.Press(Key::cross);
+        check(prompt.Open() && read(report_file) == preview && render(prompt), "export bytes differed from the shown report");
+        struct stat info{};
+        check(::stat(report_file.c_str(), &info) == 0 && (info.st_mode & 0777) == 0600, "export permissions were not local-only");
+        prompt.Press(Key::cross);
+        check(!prompt.Open(), "export completion could not be dismissed");
+    }
+    auto remapped = menu;
+    std::swap(remapped[0], remapped[2]);
+    pe::ui::CompatibilityPrompt dismissed(report, release, folder.string(), remapped);
+    dismissed.Press(Key::cross);
+    check(dismissed.Open(), "the prompt bypassed menu keybinds");
+    dismissed.Press(Key::square);
+    check(!dismissed.Open() && read(report_file) == Encode(report, release, Outcome::issues), "mapped dismissal changed the export");
+    check(fs::create_directory(staging) && !Export(folder.string(), report, release, Outcome::played) &&
+          read(report_file) == Encode(report, release, Outcome::issues) && fs::remove(staging),
+          "failed replacement altered the previous explicit export");
+    check(Encode(report, "account/name", Outcome::played).empty() && Encode(report, release, static_cast<Outcome>(99)).empty(),
+          "untrusted release or outcome escaped schema validation");
+    Digest no_build{};
+    check(!SwitchDraft(no_build) && !SwitchDraft(std::span(digest).first(8)), "invalid Switch content made a report");
+    const auto switch_report = SwitchDraft(digest);
+    check(switch_report && switch_report->content.digest != digest &&
+          Encode(*switch_report, release, Outcome::played).find("switch-build-sha256") != std::string::npos,
+          "the Switch build identity was not separately derived and labeled");
+
+    // A save-state fingerprint still binds the whole CUE. The compatibility
+    // identifier uses only framed track bytes, even if the owner renames them.
+    const auto cue = [&](std::string_view track) {
+        std::ofstream(folder / "Diagnostic.cue") << "REM private-note\nFILE \"" << track << "\" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00\n";
+    };
+    std::ofstream(folder / "my-name-01.bin", std::ios::binary) << "original diagnostic track bytes";
+    std::string problem;
+    Content first{}, renamed{}, changed{};
+    cue("my-name-01.bin");
+    const auto old_disc = Nightshade::Systems::InspectDiscMedia(folder / "Diagnostic.cue", System::ps1, problem, &first);
+    fs::rename(folder / "my-name-01.bin", folder / "different-name.bin");
+    cue("different-name.bin");
+    const auto new_disc = Nightshade::Systems::InspectDiscMedia(folder / "Diagnostic.cue", System::ps1, problem, &renamed);
+    std::ofstream(folder / "different-name.bin", std::ios::binary | std::ios::app) << 'x';
+    const auto changed_disc = Nightshade::Systems::InspectDiscMedia(folder / "Diagnostic.cue", System::ps1, problem, &changed);
+    check(old_disc && new_disc && changed_disc && old_disc != new_disc && first.kind == ContentKind::disc_tracks &&
+          first.digest == renamed.digest && first.digest != changed.digest, "CUE filenames altered the report identity or changed bytes did not");
+    if (stage.ok) std::fprintf(stderr, "PASS: compatibility default dismissal, exact bounded preview, explicit local export, retention on failure and content identity\n");
+}
+
 void opening_tour(Stage &s)
 {
     s.services.connected_controllers = 0b0001;
@@ -2233,6 +2335,10 @@ int main(int argc, char **argv)
                 output, nullptr, {}, {}, make_tour, true, {}};
     stage.pixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4);
     stbi_flip_vertically_on_write(1);
+    if (std::getenv("PE_CHECK_REPORTS")) {
+        check_compatibility_reports(stage);
+        return stage.ok ? 0 : 1;
+    }
     if (std::getenv("PE_CHECK_COLLECTIONS")) {
         check_collections(stage);
         return stage.ok ? 0 : 1;

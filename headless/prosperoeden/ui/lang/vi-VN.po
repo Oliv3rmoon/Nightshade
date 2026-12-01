@@ -3098,3 +3098,30 @@ msgstr "Đã chơi dưới 1 phút"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "Đã lưu tiến độ khi thoát"
+
+msgid "Played"
+msgstr "Đã chơi được"
+
+msgid "Played with issues"
+msgstr "Chơi được nhưng có lỗi"
+
+msgid "Could not play"
+msgstr "Không thể chơi"
+
+msgid "Compatibility report"
+msgstr "Báo cáo tương thích"
+
+msgid "Saved on this console."
+msgstr "Đã lưu trên máy này."
+
+msgid "Review your report before exporting it."
+msgstr "Xem lại báo cáo trước khi xuất."
+
+msgid "Not now"
+msgstr "Để sau"
+
+msgid "Choose a result"
+msgstr "Chọn kết quả"
+
+msgid "Export JSON"
+msgstr "Xuất JSON"

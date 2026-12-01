@@ -3098,3 +3098,30 @@ msgstr "Meno di 1 min di gioco"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "Partita salvata all’uscita"
+
+msgid "Played"
+msgstr "Ho giocato"
+
+msgid "Played with issues"
+msgstr "Ho giocato con problemi"
+
+msgid "Could not play"
+msgstr "Non ho potuto giocare"
+
+msgid "Compatibility report"
+msgstr "Rapporto di compatibilità"
+
+msgid "Saved on this console."
+msgstr "Salvato su questa console."
+
+msgid "Review your report before exporting it."
+msgstr "Controlla il rapporto prima di esportarlo."
+
+msgid "Not now"
+msgstr "Non ora"
+
+msgid "Choose a result"
+msgstr "Scegli un risultato"
+
+msgid "Export JSON"
+msgstr "Esporta JSON"

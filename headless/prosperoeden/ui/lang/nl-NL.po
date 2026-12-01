@@ -3098,3 +3098,30 @@ msgstr "Minder dan 1 min gespeeld"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "Spelvoortgang opgeslagen bij afsluiten"
+
+msgid "Played"
+msgstr "Gespeeld"
+
+msgid "Played with issues"
+msgstr "Gespeeld met problemen"
+
+msgid "Could not play"
+msgstr "Kon niet spelen"
+
+msgid "Compatibility report"
+msgstr "Compatibiliteitsrapport"
+
+msgid "Saved on this console."
+msgstr "Opgeslagen op deze console."
+
+msgid "Review your report before exporting it."
+msgstr "Controleer het rapport voordat je het exporteert."
+
+msgid "Not now"
+msgstr "Niet nu"
+
+msgid "Choose a result"
+msgstr "Kies een resultaat"
+
+msgid "Export JSON"
+msgstr "JSON exporteren"

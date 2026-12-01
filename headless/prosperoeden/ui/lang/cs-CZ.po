@@ -3098,3 +3098,30 @@ msgstr "Odehráno méně než 1 min"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "Pozice byla při ukončení uložena"
+
+msgid "Played"
+msgstr "Hráno"
+
+msgid "Played with issues"
+msgstr "Hráno s problémy"
+
+msgid "Could not play"
+msgstr "Nepodařilo se hrát"
+
+msgid "Compatibility report"
+msgstr "Hlášení o kompatibilitě"
+
+msgid "Saved on this console."
+msgstr "Uloženo na této konzoli."
+
+msgid "Review your report before exporting it."
+msgstr "Před exportem si hlášení zkontrolujte."
+
+msgid "Not now"
+msgstr "Teď ne"
+
+msgid "Choose a result"
+msgstr "Vyberte výsledek"
+
+msgid "Export JSON"
+msgstr "Exportovat JSON"

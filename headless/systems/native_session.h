@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "catalog.h"
+#include "../compatibility_report.h"
 #include "native_firmware.h"
 
 namespace Nightshade::Systems {
@@ -81,5 +82,6 @@ inline std::string NativeSetupProblem(System system, const std::string& data_dir
 }
 // Called only after the launcher has released its display/audio/input resources.
 // An empty result means a normal return to the library; otherwise show the reason.
-std::string RunNativeSession(const std::string& key, bool settings_only = false);
+std::string RunNativeSession(const std::string& key, bool settings_only = false,
+                             std::optional<Compatibility::Draft>* report = nullptr);
 } // namespace Nightshade::Systems

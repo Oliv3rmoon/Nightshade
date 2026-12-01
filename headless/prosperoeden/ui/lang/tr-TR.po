@@ -3098,3 +3098,30 @@ msgstr "Oynama süresi: 1 dk altında"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "Oyun çıkışta kaydedildi"
+
+msgid "Played"
+msgstr "Oynandı"
+
+msgid "Played with issues"
+msgstr "Sorunlarla oynandı"
+
+msgid "Could not play"
+msgstr "Oynanamadı"
+
+msgid "Compatibility report"
+msgstr "Uyumluluk raporu"
+
+msgid "Saved on this console."
+msgstr "Bu konsola kaydedildi."
+
+msgid "Review your report before exporting it."
+msgstr "Dışa aktarmadan önce raporu gözden geçirin."
+
+msgid "Not now"
+msgstr "Şimdi değil"
+
+msgid "Choose a result"
+msgstr "Bir sonuç seçin"
+
+msgid "Export JSON"
+msgstr "JSON dışa aktar"

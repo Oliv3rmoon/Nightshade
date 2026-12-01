@@ -3098,3 +3098,30 @@ msgstr "Pelattu alle 1 min"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "Pelitilanne tallennettu lopetettaessa"
+
+msgid "Played"
+msgstr "Peli toimi"
+
+msgid "Played with issues"
+msgstr "Pelissä oli ongelmia"
+
+msgid "Could not play"
+msgstr "Peli ei toiminut"
+
+msgid "Compatibility report"
+msgstr "Yhteensopivuusraportti"
+
+msgid "Saved on this console."
+msgstr "Tallennettu tälle konsolille."
+
+msgid "Review your report before exporting it."
+msgstr "Tarkista raportti ennen vientiä."
+
+msgid "Not now"
+msgstr "Ei nyt"
+
+msgid "Choose a result"
+msgstr "Valitse tulos"
+
+msgid "Export JSON"
+msgstr "Vie JSON"

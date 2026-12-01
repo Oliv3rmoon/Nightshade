@@ -3864,6 +3864,7 @@ endif()
                 "${launcher_dir}/pe/ui/browse.cpp"
                 "${launcher_dir}/pe/ui/community.cpp"
                 "${launcher_dir}/pe/ui/collections.cpp"
+                "${launcher_dir}/pe/ui/compatibility_prompt.cpp"
                 "${launcher_dir}/pe/ui/cover_art.cpp"
                 "${launcher_dir}/pe/ui/game_options.cpp"
                 "${launcher_dir}/pe/ui/profiles.cpp"

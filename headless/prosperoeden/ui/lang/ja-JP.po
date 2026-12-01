@@ -3098,3 +3098,30 @@ msgstr "プレイ時間 1分未満"
 #: pe/ui/showcase.cpp
 msgid "Game save preserved on exit"
 msgstr "終了時にセーブ済み"
+
+msgid "Played"
+msgstr "プレイできた"
+
+msgid "Played with issues"
+msgstr "問題はあったがプレイできた"
+
+msgid "Could not play"
+msgstr "プレイできなかった"
+
+msgid "Compatibility report"
+msgstr "互換性レポート"
+
+msgid "Saved on this console."
+msgstr "この本体に保存しました。"
+
+msgid "Review your report before exporting it."
+msgstr "レポートを確認してから書き出してください。"
+
+msgid "Not now"
+msgstr "今はしない"
+
+msgid "Choose a result"
+msgstr "結果を選択"
+
+msgid "Export JSON"
+msgstr "JSONを書き出す"

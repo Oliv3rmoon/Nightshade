@@ -78,7 +78,7 @@ while their engines are being integrated.
 
 ### Trust
 
-- **A compatibility list that fills itself** - an optional report when a game ends. You see each report before it is sent and the answer under the cursor is "Not now". A report carries nothing that ties your sessions together, games are identified by their contents and never by file or folder names, and the list shows how many reports stand behind each result, so a single report is never presented as proof. *Planned.*
+- **Compatibility reports** - an optional report when a supported game ends. **Not now** is selected first. Review the release, system, core, game content identifier, and selected outcome, then export the JSON to a local file. *Preview and local export built. The public report service and aggregate counts are planned.*
 - **Builds that check themselves** - a package is refused when its program image is more than twice the size of the largest Nightshade build known to have run on a console (a cautious limit, not a measured PS5 one) or when its files are incomplete, and an engine is refused at build time when it was linked in a way that would break it silently. *Built.*
 - **A status on every system** - the system picker and game details show whether the system runs on PS5, is in development or is planned. *Built.*
 
