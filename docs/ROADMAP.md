@@ -84,7 +84,7 @@ while their engines are being integrated.
 
 ### Trust
 
-- **Compatibility reports** - an optional report when a supported game ends. **Not now** is selected first. Review the release, system, core, game content identifier, and selected outcome, then export the JSON to a local file. *Preview and local export built. The public report service and aggregate counts are planned.*
+- **Compatibility reports** - an optional report when a supported game ends. **Not now** is selected first. Review the release, system, core, game content identifier, and selected outcome. Export the JSON locally or send it to a configured HTTPS log. [The log service](../tools/compatibility-log/README.md) shows aggregate results in a browser and counts a retried submission once. *Built and host-tested. A public deployment and PS5 verification are pending.*
 - **Builds that check themselves** - a package is refused when its program image is more than twice the size of the largest Nightshade build known to have run on a console (a cautious limit, not a measured PS5 one) or when its files are incomplete, and an engine is refused at build time when it was linked in a way that would break it silently. *Built.*
 - **A status on every system** - the system picker and game details show whether the system runs on PS5, is in development or is planned. *Built.*
 

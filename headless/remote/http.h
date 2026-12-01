@@ -53,6 +53,7 @@ extern "C"
         int https_only;            /* disallow HTTP, including redirects, for public services */
         int no_redirects;          /* keep a credential-bearing request on its original endpoint */
         const char *user_agent;   /* NULL: use the common client identifier */
+        const char *idempotency_key; /* optional lower-case 128-bit hex receipt */
     } remote_http_request;
 
     typedef struct remote_http_result

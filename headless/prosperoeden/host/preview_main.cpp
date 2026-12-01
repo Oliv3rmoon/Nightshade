@@ -2091,6 +2091,35 @@ void check_compatibility_reports(Stage& stage) {
         prompt.Press(Key::cross);
         check(!prompt.Open(), "export completion could not be dismissed");
     }
+    {
+        std::vector<std::pair<std::string, std::string>> submitted;
+        pe::ui::CompatibilityPrompt prompt(report, release, folder.string(), menu,
+            [&](const std::string& bytes, const std::string& receipt, const std::atomic<bool>& stop) {
+                submitted.emplace_back(bytes, receipt);
+                return submitted.size() > 1 && !stop.load();
+            }, "https://compatibility.example");
+        for (int i = 0; i < 3; ++i) prompt.Press(Key::down);
+        prompt.Press(Key::cross); // An outcome is needed before sending.
+        prompt.Press(Key::right);
+        const auto expected = prompt.Preview();
+        prompt.Press(Key::down);
+        prompt.Press(Key::down);
+        check(prompt.Open() && render(prompt) && submitted.empty(),
+              "review and outcome selection must not submit the report");
+        prompt.Press(Key::cross);
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (prompt.Open() && std::chrono::steady_clock::now() < until) {
+            prompt.Tick();
+            prompt.Press(Key::cross);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        if (check(!prompt.Open(), "send, failed response retry, and completion did not finish")) {
+            check(submitted.size() == 2 && submitted[0] == submitted[1] &&
+                      submitted[0].first == expected && submitted[0].second.size() == 32,
+                  "one explicit send and retry changed approved bytes or idempotency receipt");
+            check(read(report_file) == Encode(report, release, Outcome::issues), "public send changed local export");
+        }
+    }
     auto remapped = menu;
     std::swap(remapped[0], remapped[2]);
     pe::ui::CompatibilityPrompt dismissed(report, release, folder.string(), remapped);
@@ -2127,7 +2156,7 @@ void check_compatibility_reports(Stage& stage) {
     const auto changed_disc = Nightshade::Systems::InspectDiscMedia(folder / "Diagnostic.cue", System::ps1, problem, &changed);
     check(old_disc && new_disc && changed_disc && old_disc != new_disc && first.kind == ContentKind::disc_tracks &&
           first.digest == renamed.digest && first.digest != changed.digest, "CUE filenames altered the report identity or changed bytes did not");
-    if (stage.ok) std::fprintf(stderr, "PASS: compatibility default dismissal, exact bounded preview, explicit local export, retention on failure and content identity\n");
+    if (stage.ok) std::fprintf(stderr, "PASS: compatibility default dismissal, exact bounded preview, explicit local export and send, retry receipt, retention on failure and content identity\n");
 }
 
 void opening_tour(Stage &s)

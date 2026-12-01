@@ -144,6 +144,12 @@ int remote_http_run(const remote_http_request *request, remote_http_result *resu
         (void)snprintf(line, sizeof(line), "api-version: %s", request->api_version);
         headers = curl_slist_append(headers, line);
     }
+    if (request->idempotency_key != NULL && strlen(request->idempotency_key) == 32 &&
+        strspn(request->idempotency_key, "0123456789abcdef") == 32)
+    {
+        (void)snprintf(line, sizeof(line), "Idempotency-Key: %s", request->idempotency_key);
+        headers = curl_slist_append(headers, line);
+    }
     if (request->body != NULL)
     {
         (void)snprintf(line, sizeof(line), "Content-Type: %s",
