@@ -361,6 +361,7 @@ struct Recent
     Nightshade::Systems::System system = Nightshade::Systems::System::switch1;
     unsigned played_seconds = 0;
     bool last_exit_saved = false;
+    std::string last_frame{};
 };
 
 // The home screen's content.

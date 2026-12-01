@@ -878,9 +878,13 @@ int main(int argc, char** argv) {
         poll_count = swaps = 0;
         saving_frames = last_saving_poll = 0;
         const auto error = Nightshade::Systems::RunPresentedSession(game, launch, argv[1], Eden::Preferences{},
-            [] { ++remembered; return true; }, false, nullptr, [&](unsigned, bool saved) {
+            [] { ++remembered; return true; }, false, nullptr, [&](unsigned, bool saved, std::span<const std::uint8_t> frame) {
                 ++activity_records;
                 activity_save = saved;
+                if (core == "fceumm") {
+                    assert(frame.size() == Nightshade::RecentFrames::kImageBytes && frame[2] == 2 && frame[16] == 24);
+                    assert(std::any_of(frame.begin() + 18, frame.end(), [](auto byte) { return byte != 0; }));
+                }
             });
         if (!error.empty()) std::cerr << error << '\n';
         assert(error.empty() && swaps > (scripted_buttons.empty() ? 30u : 0u) && remembered > 0);

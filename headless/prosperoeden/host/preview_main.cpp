@@ -18,6 +18,7 @@
 #include "pe/ui/video_profiles.hpp"
 #include "../../cover_art.h"
 #include "../../game_collections_store.h"
+#include "../../recent_frames.h"
 #include "../../systems/disc_media.h"
 
 #include <array>
@@ -1757,6 +1758,13 @@ void check_continue(Stage& stage) {
     if (!expect(Eden::SaveRecentGame(switch_game.file, file) && Eden::SaveRecentGame(classic.file, file) &&
                 Eden::RecordRecentActivity(switch_game.file, 3800, false, file) &&
                 Eden::RecordRecentActivity(classic.file, 420, true, file), "fixture did not save")) return;
+    const auto frame_cache = stage.output + "/recent-frames";
+    constexpr auto player = "11111111111111111111111111111111";
+    const std::array<std::uint8_t, 4> blue{26, 120, 244, 255};
+    const auto image = Nightshade::RecentFrames::Encode(blue, 1, 1, 4.0 / 3.0);
+    if (!expect(Nightshade::RecentFrames::Publish(frame_cache, player, classic.file, {classic.file}, image),
+                "could not write the original gameplay thumbnail fixture")) return;
+    services.recent_classic_frame = Nightshade::RecentFrames::Current(frame_cache, player, classic.file);
     const auto open = [&] {
         stage.restart();
         stage.wait(1.0f);
@@ -1765,6 +1773,18 @@ void check_continue(Stage& stage) {
         return expect(stage.launcher->section_shown() == 5, "the Continue tab did not open");
     };
     if (!open()) return;
+    const auto viewport = pe::gfx::fit_viewport(stage.width, stage.height);
+    const int px = static_cast<int>(275.0f * viewport.scale + viewport.offset_x);
+    const int py = stage.height - 1 - static_cast<int>(310.0f * viewport.scale + viewport.offset_y);
+    const auto at = (static_cast<std::size_t>(py) * stage.width + px) * 4;
+    const auto frame_visible = [&] { return stage.pixels[at] < 50 && stage.pixels[at + 2] > 210; };
+    for (int i = 0; i < 180; ++i) {
+        stage.frame();
+        stage.render();
+        if (frame_visible()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    if (!expect(frame_visible(), "the classic card did not show its saved gameplay frame")) return;
     stage.shoot("continue-wall");
     stage.press({Key::right, Key::cross});
     stage.wait(1.0f);
@@ -1783,7 +1803,7 @@ void check_continue(Stage& stage) {
     stage.press({Key::cross});
     stage.wait(1.0f);
     if (expect(stage.launcher->selected_game() == classic.file, "selected classic card did not launch its original key"))
-        std::puts("PASS: Continue cards render, launch Switch and classic games, and preserve unavailable history");
+        std::puts("PASS: Continue cards render a gameplay thumbnail, launch both systems, and preserve unavailable history");
 }
 
 void check_collections(Stage& stage) {
