@@ -7,9 +7,9 @@ import json
 import os
 import shutil
 import subprocess
-import tarfile
 import tempfile
 
+from retro_azahar_source import archive_tree
 from retro_source import digest, prepare
 
 
@@ -26,17 +26,6 @@ def acquire(pin, name, checkout, cache, component_receipts):
 def copy_source(source, destination):
     shutil.copytree(source, destination, symlinks=True, dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns(".nightshade-revision"))
-
-
-def archive_tree(source, output):
-    def normalized(entry):
-        entry.uid = entry.gid = entry.mtime = 0
-        entry.uname = entry.gname = ""
-        entry.mode = 0o755 if entry.isdir() or entry.mode & 0o111 else 0o644
-        return entry
-
-    with tarfile.open(output, "w", format=tarfile.PAX_FORMAT) as archive:
-        archive.add(source, arcname="source", filter=normalized)
 
 
 def stage(args):
@@ -86,11 +75,15 @@ def stage(args):
         for path in lock["headers"]:
             shutil.copyfile(ROOT / path, headers / Path(path).name)
         archive = result / "source.tar"
-        archive_tree(source, archive)
+        with archive.open("wb") as stream:
+            archive_tree(source, stream)
+        archive_digest = digest(archive)
+        if archive_digest != lock["source_archive_sha256"]:
+            raise SystemExit("The prepared Azahar source archive differs from its lock.")
         receipt = {
             "scope": "experimental 3DSX homebrew development",
             "source_lock_sha256": digest(LOCK),
-            "source_archive_sha256": digest(archive),
+            "source_archive_sha256": archive_digest,
             "components": components,
         }
         (result / "source-receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")

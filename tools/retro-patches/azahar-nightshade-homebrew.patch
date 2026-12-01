@@ -1279,6 +1279,86 @@ index 0000000000000000000000000000000000000000..fb104a08ca9ec4bb556dbdb55ab18a4b
 +};
 +
 +} // namespace Loader
+diff --git a/src/network/artic_base/artic_base_client.cpp b/src/network/artic_base/artic_base_client.cpp
+index f624944201dd58dc5bbb3ff1ebf2ed9d9f0f4ff8..0c37d00f142a6bd22e1907446eeda0c028c8b5fb 100644
+--- a/src/network/artic_base/artic_base_client.cpp
++++ b/src/network/artic_base/artic_base_client.cpp
+@@ -232,6 +232,9 @@ Client::~Client() {
+ }
+ 
+ bool Client::Connect() {
++#ifdef NIGHTSHADE_AZAHAR_HOMEBREW
++    return false;
++#else
+     if (connected)
+         return true;
+ 
+@@ -387,12 +390,15 @@ bool Client::Connect() {
+ 
+     connected = true;
+     return true;
++#endif
+ }
+ 
+ std::shared_ptr<Client::UDPStream> Client::NewUDPStream(
+     const std::string stream_id, size_t buffer_size,
+     const std::chrono::milliseconds& read_interval) {
+-
++#ifdef NIGHTSHADE_AZAHAR_HOMEBREW
++    return nullptr;
++#else
+     auto req = NewRequest("#" + stream_id);
+ 
+     auto resp = Send(req);
+@@ -410,9 +416,14 @@ std::shared_ptr<Client::UDPStream> Client::NewUDPStream(
+                                                       buffer_size, read_interval));
+ 
+     return udp_streams.back();
++#endif
+ }
+ 
+ void Client::StopImpl(bool from_error) {
++#ifdef NIGHTSHADE_AZAHAR_HOMEBREW
++    static_cast<void>(from_error);
++    stopped = true;
++#else
+     bool expected = false;
+     if (!stopped.compare_exchange_strong(expected, true))
+         return;
+@@ -443,6 +454,7 @@ void Client::StopImpl(bool from_error) {
+     // Close main socket
+     shutdown(main_socket, SHUT_RDWR);
+     closesocket(main_socket);
++#endif
+ }
+ 
+ std::optional<std::pair<void*, size_t>> Client::Response::GetResponseBuffer(u32 buffer_id) const {
+@@ -595,6 +607,17 @@ bool Client::SetNonBlock(SocketHolder sockFD, bool nonBlocking) {
+     return true;
+ }
+ 
++#ifdef NIGHTSHADE_AZAHAR_HOMEBREW
++// Compatibility archive types can retain these methods without a remote
++// application loader. The homebrew core supplies no socket transport.
++bool Client::Read(SocketHolder, void*, size_t, const std::chrono::nanoseconds&) {
++    return false;
++}
++
++bool Client::Write(SocketHolder, const void*, size_t, const std::chrono::nanoseconds&) {
++    return false;
++}
++#else
+ bool Client::Read(SocketHolder sockFD, void* buffer, size_t size,
+                   const std::chrono::nanoseconds& timeout) {
+     size_t read_bytes = 0;
+@@ -644,6 +667,7 @@ bool Client::Write(SocketHolder sockFD, const void* buffer, size_t size,
+     }
+     return write_bytes == size;
+ }
++#endif
+ 
+ std::optional<ArticBaseCommon::DataPacket> Client::SendRequestPacket(
+     const ArticBaseCommon::RequestPacket& req, bool expect_response,
 diff --git a/src/video_core/CMakeLists.txt b/src/video_core/CMakeLists.txt
 index 528072c9a7469d50aed423bf3cd2dbe96c2a96ed..821f2d7109f49959a634ea3b35e28fcff92d7720 100644
 --- a/src/video_core/CMakeLists.txt

@@ -25,6 +25,19 @@ inline std::uint64_t BigEndian(std::span<const std::uint8_t> data) {
     return value;
 }
 
+// The development launcher accepts standalone 32-bit PowerPC RPX programs.
+inline bool IsDiagnosticRpx(std::span<const std::uint8_t> bytes) {
+    constexpr std::array<std::uint8_t, 9> signature{0x7f, 'E', 'L', 'F', 1, 2, 1, 0xca, 0xfe};
+    constexpr std::size_t elf_header = 52, section_header = 40;
+    if (bytes.size() < elf_header || !std::ranges::equal(bytes.first(signature.size()), signature) ||
+        BigEndian(bytes.subspan(16, 2)) != 0xfe01 || BigEndian(bytes.subspan(18, 2)) != 20 ||
+        BigEndian(bytes.subspan(40, 2)) != elf_header || BigEndian(bytes.subspan(46, 2)) != section_header) return false;
+    const auto table = BigEndian(bytes.subspan(32, 4));
+    const auto count = BigEndian(bytes.subspan(48, 2));
+    return table >= elf_header && table <= bytes.size() && count > 0 && count <= 256 &&
+           count <= (bytes.size() - table) / section_header;
+}
+
 struct Region {
     std::uint64_t start = 0, size = 0;
     bool Contains(std::uint64_t offset, std::uint64_t length) const {
