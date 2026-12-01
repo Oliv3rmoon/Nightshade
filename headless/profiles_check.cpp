@@ -3,6 +3,7 @@
 // layout, the choice kept in the settings file, a console that had one user before profiles could
 // be chosen, and each profile's own recently played games.
 #include "profiles.h"
+#include "recent_frames.h"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -122,6 +123,33 @@ int main() {
     assert(Eden::LoadRecentGames(settings) == std::vector<std::string>{"First.nsp"});
     const auto first_activity = Eden::ReadRecentActivity(Eden::Settings::Load(settings), "First.nsp");
     assert(first_activity.seconds == 120 && first_activity.last_exit_saved);
+    {
+        namespace frames = Nightshade::RecentFrames;
+        const std::string cache = std::string(folder) + "/recent-frames";
+        const std::array<std::uint8_t, 8> original{240, 150, 60, 255, 255, 180, 90, 255};
+        const auto tga = frames::Encode(original, 2, 1, 2.0);
+        assert(tga.size() == frames::kImageBytes && tga[18] == 0);
+        const auto middle = 18 + frames::kWidth * (frames::kHeight / 2) * 3;
+        assert(tga[middle] == 60 && tga[middle + 1] == 150 && tga[middle + 2] == 240);
+        assert(frames::Encode(original, 2, 2, 1.0).empty());
+        const auto first = profiles[0].Key();
+        const auto second = profiles[2].Key();
+        assert(frames::Publish(cache, first, "First.nsp", {"First.nsp"}, tga));
+        const auto first_path = frames::Current(cache, first, "First.nsp");
+        struct stat stats{};
+        assert(::stat(first_path.c_str(), &stats) == 0 && (stats.st_mode & 0777) == 0600);
+        assert(frames::Current(cache, second, "First.nsp").empty());
+        assert(!frames::Publish(cache, first, "Evicted.nsp", {"First.nsp"}, tga));
+        assert(frames::Publish(cache, second, "First.nsp", {"First.nsp"}, tga));
+        assert(frames::Publish(cache, first, "New.nsp", {"New.nsp"}, tga));
+        assert(!std::filesystem::exists(first_path) && !frames::Current(cache, second, "First.nsp").empty());
+        assert(!frames::Current(cache, first, "New.nsp").empty());
+        const auto linked_cache = cache + "-link";
+        std::filesystem::create_directory_symlink(cache, linked_cache);
+        assert(!frames::Publish(linked_cache, first, "New.nsp", {"New.nsp"}, tga));
+        assert(frames::Current(linked_cache, first, "New.nsp").empty());
+        std::puts("PASS: classic screenshot is bounded, profile-local, safely staged and evicted with history");
+    }
 
     // Settings are each profile's own: the ones under Settings and each game's. A new profile
     // starts with those of the one that made it, and what one changes the other never sees.

@@ -13,6 +13,7 @@
 #include "pause_menu_access.h"
 #include "assets_dir.h"
 #include "profiles.h"
+#include "recent_frames.h"
 #include "audio_out_init.h"
 #include "pe/audio/mixer.hpp"
 #include "pe/core/file.hpp"
@@ -1100,7 +1101,7 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                                 const std::string& font_path, const Eden::Preferences& preferences,
                                 const std::function<bool()>& remember, bool settings_only = false,
                                 std::optional<Compatibility::Draft>* report = nullptr,
-                                const std::function<void(unsigned, bool)>& record_activity = {}) {
+                                const std::function<void(unsigned, bool, std::span<const std::uint8_t>)>& record_activity = {}) {
     if (report) report->reset();
     launch.compatibility_report = report != nullptr;
     NativeHost host;
@@ -1476,11 +1477,24 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
     if (running && report) {
         if (const auto content = session.ReportContent()) *report = Compatibility::Draft{game.system, *content};
     }
+    std::vector<std::uint8_t> recent_frame;
+    if (record_activity && clean_return && !host.hardware_frame && host.texture && host.error.empty()) {
+        try {
+            recent_frame = RecentFrames::Encode(host.rgba, host.width, host.height, session.AV().geometry.aspect_ratio);
+        } catch (const std::bad_alloc&) {
+            // The ordinary game save already succeeded and the title can return to the launcher.
+        }
+    }
     const bool saved = session.Close();
     if (!saved) return session.Error();
     if (record_activity && history_saved && clean_return && host.error.empty()) {
         const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(play_time).count();
-        record_activity(static_cast<unsigned>(std::clamp<std::int64_t>(seconds, 0, std::numeric_limits<unsigned>::max())), exit_saved);
+        try {
+            record_activity(static_cast<unsigned>(std::clamp<std::int64_t>(seconds, 0, std::numeric_limits<unsigned>::max())),
+                            exit_saved, recent_frame);
+        } catch (const std::bad_alloc&) {
+            // Play history and its thumbnail are optional after a complete save and exit.
+        }
     }
     return host.error;
 }
@@ -1577,8 +1591,12 @@ std::string RunNativeSession(const std::string& key, bool settings_only, std::op
             const bool last = Eden::SaveLastGame(key);
             const bool recent = Eden::SaveRecentGame(key);
             return last && recent;
-        }, settings_only, report, [&](unsigned seconds, bool saved) {
+        }, settings_only, report, [&](unsigned seconds, bool saved, std::span<const std::uint8_t> frame) {
             (void)Eden::RecordRecentActivity(key, seconds, saved);
+            if (!frame.empty()) {
+                (void)RecentFrames::Publish(Eden::ConfigFile("recent-frames"), launch.save_profile_key, key,
+                                            Eden::LoadRecentGames(), frame);
+            }
         });
 }
 } // namespace Nightshade::Systems

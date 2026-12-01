@@ -1294,7 +1294,12 @@ void Launcher::draw_continue(Canvas& c)
         c.list.push_opacity(arrive(static_cast<int>(i)));
         focus_ring(c, card, t.radius_card, focused);
         glass(c, card, t.radius_card, t.panel.with_alpha(0.94f), t.panel_edge, 1.0f);
-        cover_fill(c, game.cover, {x + 10.0f, y + 10.0f, card.w - 20.0f, 224.0f}, t.radius_card);
+        const Rect image{x + 10.0f, y + 10.0f, card.w - 20.0f, 224.0f};
+        const auto frame = c.textures.cover(game.last_frame, image.w);
+        if (frame.texture != 0)
+            c.list.rounded_image(frame.texture, image, {0.0f, 0.0f, 1.0f, 1.0f}, t.radius_card, kWhite);
+        else
+            cover_fill(c, game.cover, image, t.radius_card);
         text_fit(c, game.title, x + 20.0f, y + 269.0f, t.size_text, t.title, card.w - 40.0f);
         const auto& system = Nightshade::Systems::Describe(game.system);
         std::string play_info(system.short_name);

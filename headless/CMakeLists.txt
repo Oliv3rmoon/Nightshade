@@ -3630,7 +3630,8 @@ else()
     target_link_libraries(eden-devices-check PRIVATE core eden-pad eden-device-mock)
     target_compile_options(eden-devices-check PRIVATE -fno-rtti)
     # The player profiles (profiles.h): Eden's profile file and the choice in the settings file.
-    add_executable(eden-profiles-check "${EDEN_PORT_DIR}/profiles_check.cpp")
+    add_executable(eden-profiles-check "${EDEN_PORT_DIR}/profiles_check.cpp"
+        "${EDEN_PORT_DIR}/update_check/self_update_sha256.c")
     target_link_libraries(eden-profiles-check PRIVATE core)
     target_compile_options(eden-profiles-check PRIVATE -UNDEBUG)
     # save-sync.json kept in step with the profiles (save_sync_config.h).
