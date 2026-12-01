@@ -3074,3 +3074,27 @@ msgstr "Colecțiile nu au putut fi citite."
 
 msgid "No available games in this collection."
 msgstr "Niciun joc disponibil în această colecție."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Continuă"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Jocurile jucate recent apar aici."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "Timp de joc: {0} h {1} min"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "Timp de joc: {0} min"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Timp de joc: sub 1 min"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "Progres salvat la ieșire"

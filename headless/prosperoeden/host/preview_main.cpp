@@ -1729,6 +1729,60 @@ void showcase_pictures(Stage &s)
 }
 
 // The first seconds after the app is started, one frame per call of frame().
+void check_continue(Stage& stage) {
+    auto& services = stage.services;
+    services.has_server = false;
+    const auto available = services.games();
+    if (available.empty()) { stage.ok = false; return; }
+    const auto switch_game = available.front();
+    auto classic = switch_game;
+    classic.name = "Original Orchard NES";
+    classic.system = Nightshade::Systems::System::nes;
+    classic.file = Nightshade::Systems::Key({classic.system, "fixture-usb", "Original Orchard.nes"});
+    classic.title_id = 0;
+    classic.cover.clear();
+    services.extra_games = {classic};
+    services.recent_activity_settings = stage.output + "/continue-settings.json";
+    const auto& file = services.recent_activity_settings;
+    const auto expect = [&](bool result, const char* reason) {
+        if (!result) {
+            std::fprintf(stderr, "error: Continue: %s\n", reason);
+            stage.ok = false;
+        }
+        return result;
+    };
+    if (!expect(Eden::SaveRecentGame(switch_game.file, file) && Eden::SaveRecentGame(classic.file, file) &&
+                Eden::RecordRecentActivity(switch_game.file, 3800, false, file) &&
+                Eden::RecordRecentActivity(classic.file, 420, true, file), "fixture did not save")) return;
+    const auto open = [&] {
+        stage.restart();
+        stage.wait(1.0f);
+        stage.press({Key::l1});
+        stage.wait(0.8f);
+        return expect(stage.launcher->section_shown() == 5, "the Continue tab did not open");
+    };
+    if (!open()) return;
+    stage.shoot("continue-wall");
+    stage.press({Key::right, Key::cross});
+    stage.wait(1.0f);
+    if (!expect(stage.launcher->selected_game() == services.game_path(switch_game.file),
+                "selected Switch card did not use the ordinary launch path")) return;
+    if (!open()) return;
+    services.removed.push_back(classic.file);
+    stage.wait(1.1f);
+    stage.press({Key::cross});
+    stage.wait(1.0f);
+    if (!expect(stage.launcher->selected_game() == services.game_path(switch_game.file) &&
+                Eden::LoadRecentGames(file).front() == classic.file,
+                "an unplugged game's card did not disappear while keeping its history")) return;
+    services.removed.clear();
+    if (!open()) return;
+    stage.press({Key::cross});
+    stage.wait(1.0f);
+    if (expect(stage.launcher->selected_game() == classic.file, "selected classic card did not launch its original key"))
+        std::puts("PASS: Continue cards render, launch Switch and classic games, and preserve unavailable history");
+}
+
 void check_collections(Stage& stage) {
     namespace fs = std::filesystem;
     using Nightshade::Collections::Result;
@@ -2085,7 +2139,7 @@ int main(int argc, char **argv)
     // PE_THEME=slate: the tour in another of the build's themes. Without it, Canopy: the tour's
     // walks and checks follow Canopy's layout, whichever theme a new install starts with.
     {
-        const char *theme = std::getenv("PE_CHECK_COLLECTIONS") ? "nightly" : std::getenv("PE_THEME");
+        const char *theme = std::getenv("PE_CHECK_COLLECTIONS") || std::getenv("PE_CHECK_CONTINUE") ? "nightly" : std::getenv("PE_THEME");
         pe::ui::Preferences preferences = services.preferences();
         preferences.theme = theme != nullptr && theme[0] != 0 ? theme : "canopy";
         // The card naming the community shows once, at a first start: only where the screens ask
@@ -2181,6 +2235,10 @@ int main(int argc, char **argv)
     stbi_flip_vertically_on_write(1);
     if (std::getenv("PE_CHECK_COLLECTIONS")) {
         check_collections(stage);
+        return stage.ok ? 0 : 1;
+    }
+    if (std::getenv("PE_CHECK_CONTINUE")) {
+        check_continue(stage);
         return stage.ok ? 0 : 1;
     }
     const char *which_tour = std::getenv("PE_TOUR");

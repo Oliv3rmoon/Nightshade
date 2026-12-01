@@ -3074,3 +3074,27 @@ msgstr "تعذرت قراءة المجموعات."
 
 msgid "No available games in this collection."
 msgstr "لا توجد ألعاب متاحة في هذه المجموعة."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "متابعة"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "ستظهر هنا الألعاب التي لعبتها مؤخرا."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "وقت اللعب: {0} س و{1} د"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "وقت اللعب: {0} د"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "وقت اللعب أقل من دقيقة"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "تم حفظ تقدم اللعبة عند الخروج"

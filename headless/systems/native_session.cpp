@@ -1098,7 +1098,8 @@ public:
 };
 std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                                 const std::string& font_path, const Eden::Preferences& preferences,
-                                const std::function<bool()>& remember, bool settings_only = false) {
+                                const std::function<bool()>& remember, bool settings_only = false,
+                                const std::function<void(unsigned, bool)>& record_activity = {}) {
     NativeHost host;
     host.system = game.system;
     if (!settings_only) host.joypad_ports = Retro::JoypadPorts(launch.core_id, game.system);
@@ -1172,9 +1173,15 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
     };
 #endif
     bool history_saved = false;
+    bool clean_return = false, exit_saved = false;
+    Clock::duration play_time{};
     auto next_frame = Clock::now();
+    auto activity_tick = next_frame;
     auto autosave = next_frame + std::chrono::seconds(30);
     while (host.error.empty()) {
+        const auto now = Clock::now();
+        if (history_saved && !host.paused) play_time += now - activity_tick;
+        activity_tick = now;
         if (host.audio.errors() > 20) { host.error = "The game audio output stopped responding."; break; }
         host.ReadPad();
         const auto pressed = host.pad.buttons & ~host.previous_buttons;
@@ -1416,6 +1423,8 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                     if (session.SaveStatus() != Retro::SaveReadiness::unavailable &&
                         !host.Present(session, game.name, {}, selection, slot, nullptr, false, false, true)) break;
                     if (session.SaveRamForExit()) {
+                        clean_return = true;
+                        exit_saved = session.SaveStatus() == Retro::SaveReadiness::current;
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
                         if (achievement_http) achievement_http->Drain(std::chrono::milliseconds(1500));
 #endif
@@ -1463,6 +1472,10 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
     host.audio.stop();
     const bool saved = session.Close();
     if (!saved) return session.Error();
+    if (record_activity && history_saved && clean_return && host.error.empty()) {
+        const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(play_time).count();
+        record_activity(static_cast<unsigned>(std::clamp<std::int64_t>(seconds, 0, std::numeric_limits<unsigned>::max())), exit_saved);
+    }
     return host.error;
 }
 } // namespace
@@ -1557,6 +1570,8 @@ std::string RunNativeSession(const std::string& key, bool settings_only) {
             const bool last = Eden::SaveLastGame(key);
             const bool recent = Eden::SaveRecentGame(key);
             return last && recent;
-        }, settings_only);
+        }, settings_only, [&](unsigned seconds, bool saved) {
+            (void)Eden::RecordRecentActivity(key, seconds, saved);
+        });
 }
 } // namespace Nightshade::Systems

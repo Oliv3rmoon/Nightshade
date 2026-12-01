@@ -61,6 +61,8 @@ int Launcher::section() const
         return 2;
     case Screen::about:
         return th().showcase ? 3 : 4; // Nightshade's About is a row of Settings
+    case Screen::continue_wall:
+        return kContinueSection;
     default: // Settings, and its own pages: game files, language
         return 3;
     }
@@ -76,11 +78,15 @@ bool Launcher::at_section() const
     if (screen_ == Screen::multiplayer)
         return room_page_ == RoomPage::choice && !room_edit_.valid();
     return screen_ == Screen::home || screen_ == Screen::library || screen_ == Screen::settings ||
-           screen_ == Screen::about;
+           screen_ == Screen::about || screen_ == Screen::continue_wall;
 }
 
 void Launcher::go_section(int target)
 {
+    if (target == kContinueSection && th().showcase) {
+        if (screen_ != Screen::continue_wall) open(Screen::continue_wall, true);
+        return;
+    }
     target = std::clamp(target, 0, kSections - 1);
     const int from = section();
     const bool forward = target > from;

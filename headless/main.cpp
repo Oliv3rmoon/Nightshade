@@ -2477,6 +2477,14 @@ int main(int argc, char** argv) {
                 }
 #endif
 #endif
+#ifdef PS5_NATIVE
+                if (game && !streamed && completion->guest_fault.empty() && !completion->stream_lost &&
+                    !completion->room_lost && (return_to_menu || completion->exited)) {
+                    const auto seconds = static_cast<unsigned>(std::clamp(session_seconds, 0.0,
+                        static_cast<double>(std::numeric_limits<unsigned>::max())));
+                    (void)Eden::RecordRecentActivity(rom_name, seconds, false);
+                }
+#endif
                 if (game) LOG_INFO(Frontend, "EDEN_GAME_SESSION_END {}", cycle + 1);
             }
         }

@@ -3074,3 +3074,27 @@ msgstr "Не вдалося прочитати колекції."
 
 msgid "No available games in this collection."
 msgstr "У цій колекції немає доступних ігор."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Продовжити"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Тут з’являться нещодавні ігри."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "Час гри: {0} год {1} хв"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "Час гри: {0} хв"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Час гри: менше 1 хв"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "Поступ збережено під час виходу"

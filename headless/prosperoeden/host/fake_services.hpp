@@ -443,6 +443,7 @@ class FakeServices : public ui::Services
     }
     std::string game_path(const std::string &file) override
     {
+        if (Nightshade::Systems::IsSystemKey(file)) return file;
         return "/games/roms/" + file;
     }
     bool docked(std::uint64_t title_id) override;
@@ -474,6 +475,7 @@ class FakeServices : public ui::Services
     }
     // The collections check uses the normal settings store with temporary data.
     std::string collection_settings;
+    std::string recent_activity_settings;
     std::optional<std::string> typed_collection_name;
     std::optional<std::vector<Nightshade::Collections::Group>> collections() override;
     Nightshade::Collections::Result create_collection(const std::string&, const std::string&) override;

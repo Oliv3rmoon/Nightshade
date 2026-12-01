@@ -3074,3 +3074,27 @@ msgstr "Koleksi tidak dapat dibaca."
 
 msgid "No available games in this collection."
 msgstr "Tidak ada game yang tersedia di koleksi ini."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Lanjutkan"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Game yang baru dimainkan akan muncul di sini."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "Bermain {0} jam {1} mnt"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "Bermain {0} mnt"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Bermain kurang dari 1 mnt"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "Progres disimpan saat keluar"

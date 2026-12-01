@@ -456,6 +456,10 @@ msgstr ""
 msgid "Console mode"
 msgstr ""
 
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr ""
+
 #: pe/ui/home.cpp
 msgid "CONTINUE PLAYING"
 msgstr ""
@@ -973,6 +977,10 @@ msgstr ""
 
 #: pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/systems.cpp
 msgid "Game folders"
+msgstr ""
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
 msgstr ""
 
 #: pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp
@@ -2663,6 +2671,10 @@ msgstr ""
 msgid "Unavailable"
 msgstr ""
 
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr ""
+
 #: pe/ui/save_sync.cpp
 msgid "Understood"
 msgstr ""
@@ -2908,6 +2920,10 @@ msgstr ""
 msgid "Your next adventure"
 msgstr ""
 
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr ""
+
 #: pe/ui/save_sync.cpp
 msgid "Your save data is checked against the server's."
 msgstr ""
@@ -2971,6 +2987,10 @@ msgstr ""
 msgid "{0} games installed"
 msgstr ""
 
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr ""
+
 #. {0} is a GitHub repository, such as blackbearreloaded/ProsperoTV (unchanged): GitHub now sends requests for it to another account's repository, which Nightshade does not install from.
 #: pe/ui/apps.cpp
 msgid "{0} has moved to another account, so its release is not offered."
@@ -2994,6 +3014,10 @@ msgstr ""
 #. {0} is an app's name, {1} its new version, such as 01.000.110.
 #: pe/ui/apps.cpp
 msgid "{0} is updated to {1}."
+msgstr ""
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
 msgstr ""
 
 #. Exactly one mod, in the list of what a game comes with (Update 1.2.0, 2 DLC, 1 mod). See '{0} game'.

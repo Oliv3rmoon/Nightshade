@@ -3074,3 +3074,27 @@ msgstr "Kolekce se nepodařilo načíst."
 
 msgid "No available games in this collection."
 msgstr "V této kolekci nejsou dostupné žádné hry."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Pokračovat"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Zde se zobrazí nedávno hrané hry."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "Odehráno {0} h {1} min"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "Odehráno {0} min"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Odehráno méně než 1 min"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "Pozice byla při ukončení uložena"

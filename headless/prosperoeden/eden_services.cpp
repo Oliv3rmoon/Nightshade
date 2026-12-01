@@ -898,12 +898,16 @@ pe::ui::Home EdenServices::home() {
             Eden::Report("history", "Could not seed recent games from last played game");
         history.push_back(home.last_file);
     }
+    const auto profile = Eden::Settings::Load(Eden::SettingsFile());
     for (const auto& name : history) {
+        const auto activity = Eden::ReadRecentActivity(profile, name);
         if (Nightshade::Systems::IsSystemKey(name)) {
             if (const auto game = Nightshade::Systems::Resolve(name, roots.roots))
-                home.recents.push_back({name, game->name, SelectedCover(name, game->cover)});
+                home.recents.push_back({name, game->name, SelectedCover(name, game->cover), game->system,
+                                        activity.seconds, activity.last_exit_saved});
         } else if (IsFile(Eden::GamesPath("roms/" + name))) {
-            home.recents.push_back({name, GameTitle(name), EnsureCover(name)});
+            home.recents.push_back({name, GameTitle(name), EnsureCover(name), Nightshade::Systems::System::switch1,
+                                    activity.seconds, false});
         }
     }
     const int installed = CountInstalledGames();

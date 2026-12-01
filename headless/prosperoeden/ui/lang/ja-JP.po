@@ -3074,3 +3074,27 @@ msgstr "コレクションを読み込めませんでした。"
 
 msgid "No available games in this collection."
 msgstr "このコレクションに利用可能なゲームはありません。"
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "続ける"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "最近プレイしたゲームがここに表示されます。"
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "プレイ時間 {0}時間{1}分"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "プレイ時間 {0}分"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "プレイ時間 1分未満"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "終了時にセーブ済み"

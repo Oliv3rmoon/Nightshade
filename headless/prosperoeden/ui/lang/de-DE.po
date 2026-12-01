@@ -3074,3 +3074,27 @@ msgstr "Die Sammlungen konnten nicht gelesen werden."
 
 msgid "No available games in this collection."
 msgstr "In dieser Sammlung sind keine Spiele verfügbar."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Fortsetzen"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Hier stehen deine zuletzt gespielten Spiele."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "{0} Std. {1} Min. gespielt"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "{0} Min. gespielt"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Unter 1 Min. gespielt"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "Spielstand beim Beenden gesichert"

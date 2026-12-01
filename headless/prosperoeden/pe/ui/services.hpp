@@ -358,6 +358,9 @@ struct Recent
     std::string file;
     std::string title;
     std::string cover;
+    Nightshade::Systems::System system = Nightshade::Systems::System::switch1;
+    unsigned played_seconds = 0;
+    bool last_exit_saved = false;
 };
 
 // The home screen's content.

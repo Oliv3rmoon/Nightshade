@@ -412,9 +412,10 @@ void Launcher::press(Key key)
         return press_rail(key);
     if ((key == Key::l1 || key == Key::r1) && at_section())
     {
-        // Nightshade's tabs are the first four sections; About is a row of Settings there.
-        const int sections = th().showcase ? 4 : kSections;
-        int next = (section() + (key == Key::r1 ? 1 : sections - 1)) % sections;
+        const int current = section();
+        const int index = th().showcase && current == kContinueSection ? kSections - 1 : current;
+        int next = (index + (key == Key::r1 ? 1 : kSections - 1)) % kSections;
+        if (th().showcase && next == kSections - 1) next = kContinueSection;
         if (th().top_nav && !th().showcase && next == 1)
             next = key == Key::r1 ? 2 : 0;
         go_section(next);
@@ -435,6 +436,8 @@ void Launcher::press(Key key)
         return press_home(key);
     case Screen::library:
         return th().showcase ? press_showcase_library(key) : press_library(key);
+    case Screen::continue_wall:
+        return press_continue(key);
     case Screen::multiplayer:
         return press_multiplayer(key);
     case Screen::settings:
@@ -560,6 +563,8 @@ void Launcher::update(float dt)
         rail_active_[index].target = section() == i ? 1.0f : 0.0f;
         rail_active_[index].update(dt, 14.0f);
     }
+    rail_active_[kContinueSection].target = screen_ == Screen::continue_wall ? 1.0f : 0.0f;
+    rail_active_[kContinueSection].update(dt, 14.0f);
     library_.update(dt);
     grid_rows_.update(dt);
     shelf_.update(dt);
@@ -713,6 +718,8 @@ void Launcher::draw_screen(Canvas &c, Screen screen)
             return draw_home(c);
         case Screen::library:
             return draw_showcase_library(c);
+        case Screen::continue_wall:
+            return draw_continue(c);
         case Screen::settings:
             return draw_settings(c);
         default:
@@ -776,6 +783,8 @@ void Launcher::draw_screen(Canvas &c, Screen screen)
         return draw_home(c);
     case Screen::library:
         return draw_library(c);
+    case Screen::continue_wall:
+        return draw_continue(c);
     case Screen::multiplayer:
         return draw_multiplayer(c);
     case Screen::settings:
