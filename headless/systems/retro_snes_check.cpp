@@ -6,6 +6,7 @@
 #include "diagnostic_snes.h"
 #include "../update_check/self_update_sha256.h"
 #include <cassert>
+#include <cstring>
 #include <dlfcn.h>
 #include <filesystem>
 #include <fstream>
@@ -16,12 +17,18 @@ namespace fs = std::filesystem;
 struct TestHost : Host {
     unsigned buttons = 0;
     std::uint64_t frames = 0, samples = 0, audio_sum = 0, video_sum = 0;
+    std::uint32_t backdrop = 0;
     void Message(const std::string& text) override { std::cerr << text << '\n'; }
     void Video(const Frame& frame) override {
         assert(frame.width == 256 && frame.height >= 208 && frame.height <= 240);
         assert(frame.format == RETRO_PIXEL_FORMAT_XRGB8888);
-        const auto* pixels = static_cast<const std::uint32_t*>(frame.pixels);
-        video_sum = std::accumulate(pixels,pixels+frame.height*frame.pitch/4,std::uint64_t{0}); ++frames;
+        const auto* pixels = static_cast<const std::uint8_t*>(frame.pixels);
+        for (unsigned y = 0; y < frame.height; ++y) {
+            const auto* row = pixels + y * frame.pitch;
+            video_sum = std::accumulate(row, row + frame.width * 4, video_sum);
+        }
+        std::memcpy(&backdrop, pixels + frame.height / 2 * frame.pitch + frame.width / 2 * sizeof(backdrop), sizeof(backdrop));
+        ++frames;
     }
     void Audio(std::span<const std::int16_t> audio, double rate) override {
         assert(rate >= 8000 && rate <= 384000); samples += audio.size()/2;
@@ -53,6 +60,60 @@ static std::vector<std::uint8_t> Battery(Session& session) {
     SaveFiles files; assert(files.Decode({bytes.begin()+72,bytes.end()}));
     const auto& ram = files.Files().at("diagnostic.srm"); assert(ram.size()==8192);
     return ram;
+}
+static void CheckPlayback(const Api& api, const fs::path& base, Launch launch) {
+    const auto profile = base / "playback";
+    fs::create_directories(profile);
+    launch.game_path = (profile / "diagnostic.sfc").string();
+    launch.settings_directory = (profile / "config").string();
+    launch.save_directory = (profile / "saves").string();
+    launch.save_profile_key = "playback-proof";
+    auto program = Test::DiagnosticSNES(0x700000, 0x009100);
+    // Mirror a WRAM frame counter into cartridge RAM so the frontend can read it
+    // via the core's existing protected battery interface.
+    constexpr std::uint8_t counter[]{0xe6, 3, 0xa5, 3, 0x8f, 3, 0, 0x70, 0x6b}; // INC $03; LDA $03; STA $700003; RTL
+    std::copy(std::begin(counter), std::end(counter), program.begin() + 0x1100);
+    std::fill_n(program.begin() + 0x7fdc, 4, 0);
+    const auto checksum = std::accumulate(program.begin(), program.end(), 510u) & 0xffff;
+    const auto complement = checksum ^ 0xffff;
+    program[0x7fdc] = complement & 0xff; program[0x7fdd] = complement >> 8;
+    program[0x7fde] = checksum & 0xff; program[0x7fdf] = checksum >> 8;
+    Write(launch.game_path, program);
+    TestHost host;
+    Session session(host);
+    assert(session.InspectOptions(api, launch) && !session.TimeControlsEnabled());
+    assert(session.SaveOption("nightshade_time_controls", "on"));
+    assert(session.Open(api, launch) && session.TimeControlsEnabled() && !session.RewindFrame());
+    for (unsigned frame = 0; frame < 44; ++frame) assert(session.Run());
+    const auto old_picture = host.backdrop;
+    const auto old_samples = host.samples;
+    const auto old_ram = Battery(session);
+    const auto path = session.SaveBase() + ".savefs";
+    const auto old_save = Read(path);
+    assert(old_picture && old_samples && old_ram[1] == 0 && old_ram[4] == 0x6e);
+
+    host.buttons = 1u << RETRO_DEVICE_ID_JOYPAD_A;
+    for (unsigned frame = 0; frame < 2; ++frame) assert(session.Run(Playback::fast_forward));
+    for (unsigned frame = 0; frame < 2; ++frame) assert(session.Run(Playback::slow_motion));
+    assert(host.backdrop != old_picture && host.samples == old_samples);
+    const auto newer_ram = Battery(session);
+    assert(newer_ram[1] == 1 && newer_ram[3] == std::uint8_t(old_ram[3] + 4));
+    const auto newer_save = Read(path);
+    assert(newer_save != old_save);
+
+    const auto displayed = host.frames;
+    assert(session.RewindFrame() && host.frames == displayed + 1 && host.backdrop == old_picture);
+    assert(host.samples == old_samples && Read(path) == newer_save);
+    assert(Battery(session) == old_ram && Read(path) == old_save);
+    host.buttons = 0;
+    assert(session.Run() && host.samples > old_samples);
+    const auto resumed = Battery(session);
+    assert(resumed[1] == 0 && resumed[3] == std::uint8_t(old_ram[3] + 1));
+    const auto resumed_save = Read(path);
+    assert(session.Close() && Read(path) == resumed_save);
+    assert(session.Open(api, launch) && Battery(session) == resumed && session.Close());
+    assert(Read(launch.game_path) == program);
+    std::cout << "PASS: SNES opt-in playback, picture and WRAM rewind, protected battery saves and audio resume\n";
 }
 static void FilesCheck() {
     SaveFiles files; auto* vfs = files.Activate("/virtual");
@@ -158,6 +219,7 @@ int main(int argc, char** argv) {
         assert(session.Close() && Read(path)==std::vector<std::uint8_t>({7,8}));
     }
     assert(Read(launch.game_path)==Test::DiagnosticSNES());
+    CheckPlayback(api, base, launch);
     {
         TestHost zip_host;
         Test::CheckZip(api, zip_host, launch, "diagnostic.sfc", Test::DiagnosticSNES());
