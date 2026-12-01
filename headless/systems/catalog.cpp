@@ -4,6 +4,7 @@
 #include "directory_fd.h"
 #include "frontend_media.h"
 #include "homebrew_3ds_exec.h"
+#include "homebrew_vita.h"
 #include "homebrew_wiiu.h"
 #include "optical_disc.h"
 #include "probe_cache.h"
@@ -223,8 +224,17 @@ std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::pa
     const auto path = base / relative;
     Game result;
     result.system = root.system;
-    result.folder = GameFolder(root.system, path);
-    if (!result.folder && (!Accepts(root.system, relative.filename().string()) || !Regular(path))) return {};
+    std::optional<std::string> vita_title;
+    if (root.system == System::psvita) {
+        result.folder = Directory(path);
+        if (result.folder) vita_title = HomebrewVita::ReadFolderTitle(path);
+        else if (Accepts(root.system, relative.filename().string()) && Regular(path))
+            vita_title = HomebrewVita::ReadArchiveTitle(path);
+        if (!vita_title) return {};
+    } else {
+        result.folder = GameFolder(root.system, path);
+        if (!result.folder && (!Accepts(root.system, relative.filename().string()) || !Regular(path))) return {};
+    }
     const auto path_text = path.string();
     const bool use_cache = cache && ValidCachePath(path_text);
     // 7z and ZIPs without a definitive member hint stay
@@ -245,6 +255,7 @@ std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::pa
     if (result.key.empty()) return {};
     result.path = path_text;
     result.name = (result.folder ? relative.filename() : relative.stem()).string();
+    if (vita_title && !vita_title->empty()) result.name = std::move(*vita_title);
     result.format = result.folder ? "Folder" : relative.extension().string().substr(1);
     if (!result.folder) {
         for (char& c : result.format) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';

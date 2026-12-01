@@ -20,6 +20,7 @@
 #include "../../game_collections_store.h"
 #include "../../recent_frames.h"
 #include "../../systems/disc_media.h"
+#include "../../systems/vita_catalog_fixture.h"
 
 #include <array>
 #include <EGL/egl.h>
@@ -1733,6 +1734,61 @@ void showcase_pictures(Stage &s)
 }
 
 // The first seconds after the app is started, one frame per call of frame().
+void check_vita_catalog(Stage& stage) {
+    using namespace Nightshade::Systems;
+    using namespace Nightshade::Systems::Test;
+    auto& services = stage.services;
+    const auto expect = [&](bool result, const char* reason) {
+        if (!result) {
+            std::fprintf(stderr, "error: PS Vita catalog: %s\n", reason);
+            stage.ok = false;
+        }
+        return result;
+    };
+    const auto folder = std::filesystem::canonical(stage.output);
+    const auto file = folder / "Paper Comet.vpk";
+    {
+        std::ofstream fixture(file, std::ios::binary);
+        fixture << VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", SampleVitaSfo()}});
+        if (!expect(fixture.good(), "could not write the original VPK fixture")) return;
+    }
+    const auto scan = Scan({{System::psvita, "fixture", folder.string()}});
+    if (!expect(scan.issues.empty() && scan.games.size() == 1 && scan.games.front().name == "Paper Comet II",
+                "the VPK did not enter the real catalog")) return;
+    const auto& title = scan.games.front();
+    pe::ui::Game game;
+    game.file = title.key; game.name = title.name; game.system = title.system;
+    game.launch_problem = "PS Vita engine is not included in this development build yet.";
+    services.extra_games = {game};
+    services.has_server = false;
+    if (!expect(!services.system_setup(System::psvita).engine_available, "setup made Vita playable")) return;
+
+    stage.restart();
+    stage.wait(2.0f);
+    stage.press({Key::r1});
+    for (int i = 0; i < 400 && stage.launcher->library_shown() == 0; ++i) {
+        stage.frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    for (int i = 0; i < 20; ++i) stage.press({Key::up});
+    stage.press({Key::right, Key::right, Key::right, Key::cross});
+    stage.wait(0.8f);
+    stage.walk(0, static_cast<int>(kSystems.size()), 3);
+    stage.wait(0.8f);
+    stage.shoot("vita-picker");
+    stage.press({Key::square});
+    stage.wait(0.8f);
+    stage.shoot("vita-setup-unavailable");
+    stage.press({Key::circle, Key::cross});
+    stage.wait(0.8f);
+    if (!expect(stage.launcher->library_shown() == 1, "the Vita filter did not isolate its package")) return;
+    stage.press({Key::cross});
+    stage.wait(0.8f);
+    stage.shoot("vita-library-unavailable");
+    if (expect(stage.launcher->selected_game().empty(), "a planned Vita title committed a launch"))
+        std::puts("PASS: actual VPK scanner, rendered PS Vita picker and setup, Vita-only filter and refused launch");
+}
+
 void check_continue(Stage& stage) {
     auto& services = stage.services;
     services.has_server = false;
@@ -2301,7 +2357,8 @@ int main(int argc, char **argv)
     // PE_THEME=slate: the tour in another of the build's themes. Without it, Canopy: the tour's
     // walks and checks follow Canopy's layout, whichever theme a new install starts with.
     {
-        const char *theme = std::getenv("PE_CHECK_COLLECTIONS") || std::getenv("PE_CHECK_CONTINUE") ? "nightly" : std::getenv("PE_THEME");
+        const char *theme = std::getenv("PE_CHECK_COLLECTIONS") || std::getenv("PE_CHECK_CONTINUE") ||
+                            std::getenv("PE_CHECK_VITA") ? "nightly" : std::getenv("PE_THEME");
         pe::ui::Preferences preferences = services.preferences();
         preferences.theme = theme != nullptr && theme[0] != 0 ? theme : "canopy";
         // The card naming the community shows once, at a first start: only where the screens ask
@@ -2401,6 +2458,10 @@ int main(int argc, char **argv)
     }
     if (std::getenv("PE_CHECK_COLLECTIONS")) {
         check_collections(stage);
+        return stage.ok ? 0 : 1;
+    }
+    if (std::getenv("PE_CHECK_VITA")) {
+        check_vita_catalog(stage);
         return stage.ok ? 0 : 1;
     }
     if (std::getenv("PE_CHECK_CONTINUE")) {
