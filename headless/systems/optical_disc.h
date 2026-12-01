@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#ifndef MINIZ_NO_ZLIB_COMPATIBLE_NAMES
+#define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
+#endif
+#include "../../third_party/miniz/miniz.h"
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstddef>
@@ -9,10 +14,19 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 namespace Nightshade::Systems {
 
 enum class OpticalDisc { unknown, gamecube, wii };
+
+inline OpticalDisc IdentifyOpticalHeader(const std::array<std::uint8_t, 0x20>& header) {
+    if (header[0x18] == 0x5d && header[0x19] == 0x1c && header[0x1a] == 0x9e && header[0x1b] == 0xa3)
+        return OpticalDisc::wii;
+    if (header[0x1c] == 0xc2 && header[0x1d] == 0x33 && header[0x1e] == 0x9f && header[0x1f] == 0x3d)
+        return OpticalDisc::gamecube;
+    return OpticalDisc::unknown;
+}
 
 // Identify the console from the public disc header. Formats without a directly
 // readable header retain the library's extension-based behavior.
@@ -86,16 +100,40 @@ inline OpticalDisc ProbeOpticalDisc(const std::filesystem::path& path) {
         std::array<std::uint8_t, 8> pointer{};
         if (!read_at(pointer, 32)) return OpticalDisc::unknown;
         const auto first = le64(pointer.data());
-        // Only a stored first block exposes the disc magic without decompression.
-        if (!(first & stored)) return OpticalDisc::unknown;
         const auto start = first & ~stored;
         auto end = packed_size;
         if (blocks > 1) {
             if (!read_at(pointer, 40)) return OpticalDisc::unknown;
             end = le64(pointer.data()) & ~stored;
         }
-        if (end > packed_size || end < start || end - start != block_size) return OpticalDisc::unknown;
+        if (end > packed_size || end <= start) return OpticalDisc::unknown;
         offset = data_offset + start;
+        if (first & stored) {
+            if (end - start != block_size) return OpticalDisc::unknown;
+        } else {
+            // Bound the cost of a library probe independently of the advertised disc size.
+            // Only virtual block zero is needed, and its checksum covers the stored zlib bytes.
+            constexpr std::uint32_t max_probe_block = 2u << 20;
+            const auto packed_bytes = end - start;
+            if (block_size > max_probe_block || packed_bytes > std::uint64_t{block_size} + 64)
+                return OpticalDisc::unknown;
+            std::array<std::uint8_t, 4> checksum{};
+            std::vector<std::uint8_t> compressed(static_cast<std::size_t>(packed_bytes));
+            if (!read_at(checksum, 32 + std::uint64_t{blocks} * 8) || !read_at(compressed, offset) ||
+                mz_adler32(MZ_ADLER32_INIT, compressed.data(), compressed.size()) != le32(checksum.data()))
+                return OpticalDisc::unknown;
+            std::vector<std::uint8_t> decoded(block_size);
+            auto consumed = compressed.size();
+            auto produced = decoded.size();
+            tinfl_decompressor inflater{};
+            tinfl_init(&inflater);
+            const auto status = tinfl_decompress(&inflater, compressed.data(), &consumed, decoded.data(), decoded.data(),
+                &produced, TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+            if (status != TINFL_STATUS_DONE || consumed != compressed.size() || produced != decoded.size())
+                return OpticalDisc::unknown;
+            std::copy_n(decoded.begin(), header.size(), header.begin());
+            return IdentifyOpticalHeader(header);
+        }
     } else if (wbfs) {
         std::array<std::uint8_t, 13> container{};
         if (!read_at(container, 0) || container[0] != 'W' || container[1] != 'B' ||
@@ -116,11 +154,7 @@ inline OpticalDisc ProbeOpticalDisc(const std::filesystem::path& path) {
         offset = cluster * wbfs_sector;
     }
     if (!read_at(header, offset)) return OpticalDisc::unknown;
-    if (header[0x18] == 0x5d && header[0x19] == 0x1c && header[0x1a] == 0x9e && header[0x1b] == 0xa3)
-        return OpticalDisc::wii;
-    if (header[0x1c] == 0xc2 && header[0x1d] == 0x33 && header[0x1e] == 0x9f && header[0x1f] == 0x3d)
-        return OpticalDisc::gamecube;
-    return OpticalDisc::unknown;
+    return IdentifyOpticalHeader(header);
 }
 
 } // namespace Nightshade::Systems

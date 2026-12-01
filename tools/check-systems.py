@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from retro_host_archive import archive_objects
 
 root = Path(__file__).resolve().parents[1]
 includes = [os.environ.get("JSON_INCLUDE", ""), "/usr/include", "/usr/local/include", "/opt/homebrew/include"]
@@ -23,5 +24,5 @@ with tempfile.TemporaryDirectory(prefix="nightshade-systems-") as temp:
         command += ["-isystem", include]
     if os.environ.get("SYSTEMS_SANITIZE") == "1":
         command += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
-    subprocess.run(command, check=True)
+    subprocess.run([*command, *archive_objects(root, temp, seven_zip=False)], check=True)
     subprocess.run([str(executable), str(Path(temp) / "library")], check=True)

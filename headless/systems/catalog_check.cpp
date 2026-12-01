@@ -251,30 +251,38 @@ static void PlannedSystems(const fs::path& base) {
     assert(std::count_if(configured.roots.begin(), configured.roots.end(), [](const auto& r) { return r.system == System::ps3 && r.id == "usb"; }) == 1);
     assert(std::count_if(configured.roots.begin(), configured.roots.end(), [](const auto& r) { return r.system == System::ps2 && r.id == "default"; }) == 1);
 }
-// A GCZ with one stored block, or two independently stored blocks to exercise the next offset.
-static std::string StoredGcz(const std::string& disc_header, unsigned blocks) {
+// Create original one- or two-block discs with stored or zlib-compressed headers.
+static std::string Gcz(const std::string& disc_header, unsigned blocks, bool compress_first = false) {
     constexpr std::size_t block_size = 0x4000;
     const auto data_offset = 32 + blocks * 12;
-    std::string gcz(data_offset + blocks * block_size, '\0');
+    std::string gcz(data_offset, '\0');
     const auto store = [&](std::size_t at, std::uint64_t value, unsigned size) {
         for (unsigned i = 0; i < size; ++i) gcz[at + i] = static_cast<char>(value >> (8 * i));
     };
     store(0, 0xb10bc001, 4);
-    store(8, blocks * block_size, 8);
     store(16, blocks * block_size, 8);
     store(24, block_size, 4);
     store(28, blocks, 4);
-    gcz.replace(data_offset, disc_header.size(), disc_header);
     for (unsigned block = 0; block < blocks; ++block) {
-        store(32 + block * 8, (std::uint64_t{1} << 63) | block * block_size, 8);
-        std::uint32_t a = 1, b = 0;
-        const auto first = data_offset + block * block_size;
-        for (std::size_t i = first; i < first + block_size; ++i) {
-            a = (a + static_cast<unsigned char>(gcz[i])) % 65521;
-            b = (b + a) % 65521;
+        std::string payload(block_size, '\0');
+        if (!block) payload.replace(0, disc_header.size(), disc_header);
+        const bool compress_block = !block && compress_first;
+        if (compress_block) {
+            std::string encoded(mz_compressBound(payload.size()), '\0');
+            mz_ulong size = encoded.size();
+            assert(mz_compress(reinterpret_cast<unsigned char*>(encoded.data()), &size,
+                               reinterpret_cast<const unsigned char*>(payload.data()), payload.size()) == MZ_OK);
+            assert(size < block_size);
+            encoded.resize(size);
+            payload = std::move(encoded);
         }
-        store(32 + blocks * 8 + block * 4, (b << 16) | a, 4);
+        const auto offset = gcz.size() - data_offset;
+        store(32 + block * 8, offset | (compress_block ? 0 : std::uint64_t{1} << 63), 8);
+        const auto adler = mz_adler32(MZ_ADLER32_INIT, reinterpret_cast<const unsigned char*>(payload.data()), payload.size());
+        store(32 + blocks * 8 + block * 4, adler, 4);
+        gcz += payload;
     }
+    store(8, gcz.size() - data_offset, 8);
     return gcz;
 }
 
@@ -404,24 +412,39 @@ static void AdditionalCatalogFormats(const fs::path& base) {
     ciso[8] = 1;
     Put(optical / "Cube.ciso", ciso + gc);
 
-    const auto gcz_cube = StoredGcz(gc, 1);
-    const auto gcz_wii = StoredGcz(wii, 2);
+    const auto gcz_cube = Gcz(gc, 1);
+    const auto gcz_wii = Gcz(wii, 2);
+    const auto compressed_cube = Gcz(gc, 2, true);
+    const auto compressed_wii = Gcz(wii, 1, true);
     const auto wbfs_wii = FirstSlotWbfs(wii);
     Put(optical / "Cube.GCZ", gcz_cube);
     Put(optical / "Wii.gcz", gcz_wii);
+    Put(optical / "Compressed Cube.gcz", compressed_cube);
+    Put(optical / "Compressed Wii.gcz", compressed_wii);
     Put(optical / "Wii.WBFS", wbfs_wii);
     assert(ProbeOpticalDisc(optical / "Cube.GCZ") == OpticalDisc::gamecube);
     assert(ProbeOpticalDisc(optical / "Wii.gcz") == OpticalDisc::wii);
+    assert(ProbeOpticalDisc(optical / "Compressed Cube.gcz") == OpticalDisc::gamecube);
+    assert(ProbeOpticalDisc(optical / "Compressed Wii.gcz") == OpticalDisc::wii);
     assert(ProbeOpticalDisc(optical / "Wii.WBFS") == OpticalDisc::wii);
 
     auto unsupported_gcz = gcz_wii;
-    unsupported_gcz[39] = 0; // A first block marked compressed is never read as a raw header.
+    unsupported_gcz[39] = 0; // The compressed flag requires a valid zlib stream.
     Put(optical / "Unprobed.gcz", unsupported_gcz);
     const auto malformed = base / "optical-malformed";
     auto gcz_outside_payload = gcz_wii;
     gcz_outside_payload[10] = 1;
     Put(malformed / "Outside.gcz", gcz_outside_payload);
     Put(malformed / "Short.gcz", gcz_cube.substr(0, gcz_cube.size() - 1));
+    auto gcz_bad_checksum = compressed_wii;
+    gcz_bad_checksum[40] ^= 1;
+    Put(malformed / "Checksum.gcz", gcz_bad_checksum);
+    auto gcz_wrong_block_size = compressed_wii;
+    gcz_wrong_block_size[25] = static_cast<char>(0x80);
+    Put(malformed / "Block size.gcz", gcz_wrong_block_size);
+    auto gcz_oversize_probe = compressed_wii;
+    gcz_oversize_probe[26] = static_cast<char>(0x40);
+    Put(malformed / "Oversize discovery.gcz", gcz_oversize_probe);
     auto wbfs_hole = wbfs_wii;
     wbfs_hole[0x301] = 0;
     Put(malformed / "Hole.wbfs", wbfs_hole);
@@ -439,9 +462,10 @@ static void AdditionalCatalogFormats(const fs::path& base) {
     auto scanned = Scan(discs);
     using RoutedDisc = std::pair<System, std::string>;
     const std::set<RoutedDisc> expected{{System::gamecube, "Cube.ISO"}, {System::gamecube, "Cube.WIA"},
-        {System::gamecube, "Cube.ciso"}, {System::gamecube, "Cube.GCZ"}, {System::gamecube, "Unprobed.gcz"},
+        {System::gamecube, "Cube.ciso"}, {System::gamecube, "Cube.GCZ"}, {System::gamecube, "Compressed Cube.gcz"},
+        {System::gamecube, "Unprobed.gcz"},
         {System::wii, "Wii.iso"}, {System::wii, "Wii.rvz"}, {System::wii, "Wii.gcz"},
-        {System::wii, "Wii.WBFS"}, {System::wii, "Unprobed.gcz"}};
+        {System::wii, "Compressed Wii.gcz"}, {System::wii, "Wii.WBFS"}, {System::wii, "Unprobed.gcz"}};
     std::set<RoutedDisc> actual;
     assert(scanned.issues.empty() && scanned.games.size() == expected.size());
     for (const auto& game : scanned.games) {
@@ -453,6 +477,8 @@ static void AdditionalCatalogFormats(const fs::path& base) {
     assert(!Resolve(Key({System::gamecube, "usb", "Wii.rvz"}), discs));
     assert(!Resolve(Key({System::wii, "usb", "Cube.GCZ"}), discs));
     assert(!Resolve(Key({System::gamecube, "usb", "Wii.gcz"}), discs));
+    assert(!Resolve(Key({System::gamecube, "usb", "Compressed Wii.gcz"}), discs));
+    assert(!Resolve(Key({System::wii, "usb", "Compressed Cube.gcz"}), discs));
 
     const auto wiiu = base / "wiiu-casing";
     Put(wiiu / "Mixed/cOdE/game.rpx");
