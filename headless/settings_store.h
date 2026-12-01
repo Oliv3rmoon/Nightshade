@@ -21,7 +21,8 @@
 //                      "speed_limit": "100", "background_shader_cache": true },
 //     "game_files": "/mnt/ext1/eden",
 //     "games_folder": "/mnt/usb0/games",   (roms/ and updates/ apart from game_files; file only)
-//     "library": { "last_game": "Game [id].nsp", "recent": ["Game [id].nsp"] },
+//     "library": { "last_game": "Game [id].nsp", "recent": ["Game [id].nsp"],
+//                  "collections": [{ "name": "Weekend", "games": ["Game [id].nsp"] }] },
 //     "games": { "0100000000010000": { "console_mode": "handheld", "renderer": "opengl",
 //                                      "resolution": "0.75x", "upscaling_filter": "fsr",
 //                                      "astc_textures": "full",
@@ -340,8 +341,7 @@ inline std::string ProfileAt(const Json& whole) {
 
 // The settings of the profile that is playing, as one document: what every reader and writer of
 // settings below works on. For the first profile that is the file itself.
-inline Json Load(const std::string& file) {
-    Json whole = LoadWhole(file);
+inline Json ProfileView(Json whole) {
     const std::string at = ProfileAt(whole);
     if (at.empty()) return whole;
     const Json::json_pointer pointer(at);
@@ -350,6 +350,8 @@ inline Json Load(const std::string& file) {
         if (whole.contains(key)) view[key] = whole[key];
     return view;
 }
+
+inline Json Load(const std::string& file) { return ProfileView(LoadWhole(file)); }
 
 // Writes the playing profile's settings back into the file, and with them what is shared.
 inline bool Write(const Json& document, const std::string& file) {
@@ -364,6 +366,10 @@ inline bool Write(const Json& document, const std::string& file) {
     }
     Json own = document;
     for (const char* key : kSharedKeys) own.erase(key);
+    // A profile ID may consist entirely of decimal digits. Ensure the parent
+    // is an object before assigning the JSON pointer so it cannot infer an array.
+    if (!whole.contains("profile_settings")) whole["profile_settings"] = Json::object();
+    if (!whole.at("profile_settings").is_object()) return false;
     whole[Json::json_pointer(at)] = std::move(own);
     whole["version"] = 1;
     // The game files folder is the console's: a profile that changes it changes it for everyone.

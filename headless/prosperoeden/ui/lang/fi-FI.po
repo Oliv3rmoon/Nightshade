@@ -3053,3 +3053,24 @@ msgstr "Peli käyttää jo automaattista kansikuvaa."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Käytä kuvaa"
+
+msgid "Enter a collection name."
+msgstr "Anna kokoelmalle nimi."
+
+msgid "You already have a collection with that name."
+msgstr "Sinulla on jo samanniminen kokoelma."
+
+msgid "Collection limit reached."
+msgstr "Kokoelmien enimmäismäärä on saavutettu."
+
+msgid "Collections"
+msgstr "Kokoelmat"
+
+msgid "New collection"
+msgstr "Uusi kokoelma"
+
+msgid "Collections could not be read."
+msgstr "Kokoelmia ei voitu lukea."
+
+msgid "No available games in this collection."
+msgstr "Kokoelmassa ei ole saatavilla olevia pelejä."

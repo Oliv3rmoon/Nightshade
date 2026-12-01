@@ -3053,3 +3053,24 @@ msgstr "Deze game gebruikt al de automatische hoes."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Afbeelding gebruiken"
+
+msgid "Enter a collection name."
+msgstr "Voer een naam in voor de verzameling."
+
+msgid "You already have a collection with that name."
+msgstr "Je hebt al een verzameling met die naam."
+
+msgid "Collection limit reached."
+msgstr "De limiet voor verzamelingen is bereikt."
+
+msgid "Collections"
+msgstr "Verzamelingen"
+
+msgid "New collection"
+msgstr "Nieuwe verzameling"
+
+msgid "Collections could not be read."
+msgstr "De verzamelingen konden niet worden gelezen."
+
+msgid "No available games in this collection."
+msgstr "Deze verzameling bevat geen beschikbare games."

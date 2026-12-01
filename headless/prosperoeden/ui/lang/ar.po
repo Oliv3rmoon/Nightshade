@@ -3053,3 +3053,24 @@ msgstr "البحث في هذا المجلد"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "هل تريد التوقف عن استخدام هذا المجلد؟"
+
+msgid "Enter a collection name."
+msgstr "أدخل اسم المجموعة."
+
+msgid "You already have a collection with that name."
+msgstr "لديك مجموعة بهذا الاسم بالفعل."
+
+msgid "Collection limit reached."
+msgstr "تم بلوغ الحد المسموح للمجموعات."
+
+msgid "Collections"
+msgstr "المجموعات"
+
+msgid "New collection"
+msgstr "مجموعة جديدة"
+
+msgid "Collections could not be read."
+msgstr "تعذرت قراءة المجموعات."
+
+msgid "No available games in this collection."
+msgstr "لا توجد ألعاب متاحة في هذه المجموعة."

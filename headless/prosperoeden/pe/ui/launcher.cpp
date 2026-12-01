@@ -167,6 +167,8 @@ Launcher::~Launcher()
     if (seed_edit_.valid()) seed_edit_.wait();
     search_edit_stop_ = true;
     if (search_edit_.valid()) search_edit_.wait();
+    collection_edit_stop_ = true;
+    if (collection_edit_.valid()) collection_edit_.wait();
     if (app_open_.valid()) app_open_.wait();
     // The game list may still be reading; it uses the services this launcher was given.
     if (scan_.valid())
@@ -391,6 +393,8 @@ void Launcher::press(Key key)
         return press_pairing(key);
     if (modal_ == Modal::community)
         return press_community(key);
+    if (modal_ == Modal::collections)
+        return press_collections(key);
     if (modal_ == Modal::systems)
         return press_systems(key);
     if (modal_ == Modal::system_setup)
@@ -512,6 +516,7 @@ void Launcher::update(float dt)
     poll_game_folders();
     poll_cover_art();
     poll_search();
+    poll_collection_name();
     poll_sources(dt);
     poll_library_refresh(dt);
     poll_apps(dt);
@@ -1065,6 +1070,8 @@ void Launcher::draw(gfx::DrawList &list)
             draw_quick(c, opened);
         else if (modal_shown_ == Modal::community)
             draw_community(c, opened);
+        else if (modal_shown_ == Modal::collections)
+            draw_collections(c, opened);
         else if (modal_shown_ == Modal::systems)
             draw_systems(c, opened);
         else if (modal_shown_ == Modal::system_setup)

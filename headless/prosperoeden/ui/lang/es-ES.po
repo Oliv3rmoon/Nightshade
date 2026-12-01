@@ -3053,3 +3053,24 @@ msgstr "Este juego ya usa su carátula automática."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Usar imagen"
+
+msgid "Enter a collection name."
+msgstr "Introduce un nombre para la colección."
+
+msgid "You already have a collection with that name."
+msgstr "Ya tienes una colección con ese nombre."
+
+msgid "Collection limit reached."
+msgstr "Se ha alcanzado el límite de colecciones."
+
+msgid "Collections"
+msgstr "Colecciones"
+
+msgid "New collection"
+msgstr "Nueva colección"
+
+msgid "Collections could not be read."
+msgstr "No se han podido leer las colecciones."
+
+msgid "No available games in this collection."
+msgstr "No hay juegos disponibles en esta colección."

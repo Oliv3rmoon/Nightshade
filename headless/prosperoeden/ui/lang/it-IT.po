@@ -3053,3 +3053,24 @@ msgstr "Questo gioco usa già la copertina automatica."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Usa immagine"
+
+msgid "Enter a collection name."
+msgstr "Inserisci un nome per la raccolta."
+
+msgid "You already have a collection with that name."
+msgstr "Hai già una raccolta con questo nome."
+
+msgid "Collection limit reached."
+msgstr "Limite delle raccolte raggiunto."
+
+msgid "Collections"
+msgstr "Raccolte"
+
+msgid "New collection"
+msgstr "Nuova raccolta"
+
+msgid "Collections could not be read."
+msgstr "Impossibile leggere le raccolte."
+
+msgid "No available games in this collection."
+msgstr "Nessun gioco disponibile in questa raccolta."

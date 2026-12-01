@@ -3053,3 +3053,24 @@ msgstr "Эта игра уже использует автоматическую
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Применить"
+
+msgid "Enter a collection name."
+msgstr "Введите название коллекции."
+
+msgid "You already have a collection with that name."
+msgstr "У вас уже есть коллекция с таким названием."
+
+msgid "Collection limit reached."
+msgstr "Достигнут лимит коллекций."
+
+msgid "Collections"
+msgstr "Коллекции"
+
+msgid "New collection"
+msgstr "Новая коллекция"
+
+msgid "Collections could not be read."
+msgstr "Не удалось прочитать коллекции."
+
+msgid "No available games in this collection."
+msgstr "В этой коллекции нет доступных игр."

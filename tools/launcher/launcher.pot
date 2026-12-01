@@ -80,7 +80,7 @@ msgstr ""
 msgid "Accessibility"
 msgstr ""
 
-#: pe/ui/profiles.cpp
+#: pe/ui/collections.cpp, pe/ui/profiles.cpp
 msgid "Add"
 msgstr ""
 
@@ -100,7 +100,7 @@ msgstr ""
 msgid "Added. Cross plays as this profile; left and right change its name."
 msgstr ""
 
-#: pe/ui/showcase.cpp
+#: pe/ui/collections.cpp, pe/ui/showcase.cpp
 msgid "All"
 msgstr ""
 
@@ -196,7 +196,7 @@ msgid "Average frame time"
 msgstr ""
 
 #. Button hint: go back one screen.
-#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/game_options.cpp, pe/ui/library.cpp, pe/ui/multiplayer.cpp, pe/ui/pairing.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/settings.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp, pe/ui/update.cpp
+#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/browse.cpp, pe/ui/collections.cpp, pe/ui/game_folders.cpp, pe/ui/game_options.cpp, pe/ui/library.cpp, pe/ui/multiplayer.cpp, pe/ui/pairing.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/settings.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp, pe/ui/update.cpp
 msgid "Back"
 msgstr ""
 
@@ -255,7 +255,7 @@ msgid "Bottom right"
 msgstr ""
 
 #. Button hint: move through the list.
-#: pe/ui/browse.cpp, pe/ui/multiplayer.cpp
+#: pe/ui/browse.cpp, pe/ui/multiplayer.cpp, pe/ui/systems.cpp
 msgid "Browse"
 msgstr ""
 
@@ -394,6 +394,18 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
+#: pe/ui/collections.cpp
+msgid "Collection limit reached."
+msgstr ""
+
+#: pe/ui/collections.cpp, pe/ui/quick.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp
+msgid "Collections"
+msgstr ""
+
+#: pe/ui/collections.cpp
+msgid "Collections could not be read."
+msgstr ""
+
 #: pe/ui/settings.cpp
 msgid "Colour"
 msgstr ""
@@ -506,7 +518,7 @@ msgstr ""
 msgid "Could not save the folder. Please try again."
 msgstr ""
 
-#: pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/showcase.cpp
+#: pe/ui/browse.cpp, pe/ui/collections.cpp, pe/ui/game_folders.cpp, pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/showcase.cpp
 msgid "Could not save. Please try again."
 msgstr ""
 
@@ -745,6 +757,10 @@ msgstr ""
 
 #: host/fake_services.cpp, settings_store.h
 msgid "English (US)"
+msgstr ""
+
+#: pe/ui/collections.cpp
+msgid "Enter a collection name."
 msgstr ""
 
 #. Shown when what was typed for the RNG seed is not such a number.
@@ -1403,6 +1419,10 @@ msgstr ""
 msgid "Neutral glass, clean and still."
 msgstr ""
 
+#: pe/ui/collections.cpp
+msgid "New collection"
+msgstr ""
+
 #: pe/ui/profiles.cpp
 msgid "New profile"
 msgstr ""
@@ -1443,6 +1463,10 @@ msgstr ""
 #. {0} is why (English, technical).
 #: pe/ui/backup.cpp
 msgid "Nightshade's data could not be read: {0}"
+msgstr ""
+
+#: pe/ui/showcase.cpp
+msgid "No available games in this collection."
 msgstr ""
 
 #: pe/ui/library.cpp
@@ -1548,7 +1572,7 @@ msgid "Nobody approved the code in time."
 msgstr ""
 
 #. No add-ons (updates or DLC).
-#: pe/ui/library.cpp, pe/ui/settings.cpp
+#: pe/ui/library.cpp, pe/ui/settings.cpp, pe/ui/systems.cpp
 msgid "None"
 msgstr ""
 
@@ -1615,7 +1639,7 @@ msgid "On"
 msgstr ""
 
 #. Button hint: open the highlighted folder.
-#: pe/ui/apps.cpp, pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/library.cpp, pe/ui/settings.cpp
+#: pe/ui/apps.cpp, pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/library.cpp, pe/ui/quick.cpp, pe/ui/settings.cpp
 msgid "Open"
 msgstr ""
 
@@ -1917,7 +1941,7 @@ msgstr ""
 msgid "Reading..."
 msgstr ""
 
-#: pe/ui/settings.cpp
+#: pe/ui/settings.cpp, pe/ui/systems.cpp
 msgid "Ready"
 msgstr ""
 
@@ -1971,7 +1995,7 @@ msgstr ""
 msgid "Release {0}, from {1}"
 msgstr ""
 
-#: pe/ui/game_folders.cpp, pe/ui/profiles.cpp
+#: pe/ui/collections.cpp, pe/ui/game_folders.cpp, pe/ui/profiles.cpp
 msgid "Remove"
 msgstr ""
 
@@ -2166,7 +2190,7 @@ msgid "Sections"
 msgstr ""
 
 #. Button hint: choose the highlighted item (not the Select button).
-#: pe/ui/backup.cpp, pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/multiplayer.cpp, pe/ui/pairing.cpp, pe/ui/quick.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/settings.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp, pe/ui/update.cpp
+#: pe/ui/backup.cpp, pe/ui/collections.cpp, pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/multiplayer.cpp, pe/ui/pairing.cpp, pe/ui/quick.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/settings.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp, pe/ui/update.cpp
 msgid "Select"
 msgstr ""
 
@@ -2459,7 +2483,7 @@ msgstr ""
 msgid "The game starts when the download is done."
 msgstr ""
 
-#: pe/ui/game_options.cpp, pe/ui/multiplayer.cpp, pe/ui/showcase.cpp
+#: pe/ui/collections.cpp, pe/ui/game_options.cpp, pe/ui/multiplayer.cpp, pe/ui/showcase.cpp
 msgid "The keyboard could not be opened."
 msgstr ""
 
@@ -2546,7 +2570,7 @@ msgstr ""
 msgid "THIS FOLDER"
 msgstr ""
 
-#: pe/ui/browse.cpp, pe/ui/game_folders.cpp
+#: pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/systems.cpp
 msgid "This folder cannot be opened."
 msgstr ""
 
@@ -2635,7 +2659,7 @@ msgstr ""
 msgid "Ultra"
 msgstr ""
 
-#: pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/quick.cpp, pe/ui/settings.cpp
+#: pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/quick.cpp, pe/ui/settings.cpp, pe/ui/systems.cpp
 msgid "Unavailable"
 msgstr ""
 
@@ -2855,6 +2879,10 @@ msgstr ""
 
 #: pe/ui/settings.cpp
 msgid "Write logs at once"
+msgstr ""
+
+#: pe/ui/collections.cpp
+msgid "You already have a collection with that name."
 msgstr ""
 
 #: pe/ui/save_sync.cpp

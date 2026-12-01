@@ -3053,3 +3053,24 @@ msgstr "Cari di folder ini"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Berhenti menggunakan folder ini?"
+
+msgid "Enter a collection name."
+msgstr "Masukkan nama koleksi."
+
+msgid "You already have a collection with that name."
+msgstr "Anda sudah memiliki koleksi dengan nama itu."
+
+msgid "Collection limit reached."
+msgstr "Batas koleksi telah tercapai."
+
+msgid "Collections"
+msgstr "Koleksi"
+
+msgid "New collection"
+msgstr "Koleksi baru"
+
+msgid "Collections could not be read."
+msgstr "Koleksi tidak dapat dibaca."
+
+msgid "No available games in this collection."
+msgstr "Tidak ada game yang tersedia di koleksi ini."

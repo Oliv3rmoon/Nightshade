@@ -3053,3 +3053,24 @@ msgstr "Bu oyun zaten otomatik kapağını kullanıyor."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Görseli kullan"
+
+msgid "Enter a collection name."
+msgstr "Bir koleksiyon adı girin."
+
+msgid "You already have a collection with that name."
+msgstr "Bu adla bir koleksiyonunuz zaten var."
+
+msgid "Collection limit reached."
+msgstr "Koleksiyon sınırına ulaşıldı."
+
+msgid "Collections"
+msgstr "Koleksiyonlar"
+
+msgid "New collection"
+msgstr "Yeni koleksiyon"
+
+msgid "Collections could not be read."
+msgstr "Koleksiyonlar okunamadı."
+
+msgid "No available games in this collection."
+msgstr "Bu koleksiyonda kullanılabilir oyun yok."

@@ -179,6 +179,7 @@ class Launcher
         system_setup, // check the selected console's engine, game folders and firmware
         game_folders, // discover and keep additional folders for a console
         system_game,  // details and actions for a game outside the Switch backend
+        collections,
         cover_art,    // local custom cover browser and preview
     };
     // The update dialog's steps: the offer, installing, stopping it, closing for the helper to
@@ -533,6 +534,13 @@ class Launcher
     void draw_showcase_home(Canvas &c);
     // The Library's games as the filter and the search leave them (indexes into games_).
     void filter_library();
+    void open_collections(const std::string& game = {});
+    void press_collections(Key key);
+    void draw_collections(Canvas& c, float opened);
+    int collection_row_count() const;
+    bool collection_game_available() const;
+    bool collection_saved(Nightshade::Collections::Result result);
+    void poll_collection_name();
     void open_systems();
     void press_systems(Key key);
     void draw_systems(Canvas& c, float opened);
@@ -886,6 +894,13 @@ class Launcher
     bool folder_remove_armed_ = false;
     int system_game_ = -1;
     int system_game_action_ = 0;
+    static constexpr int kLibrarySystems = 4, kLibraryCollections = 5;
+    std::optional<std::vector<Nightshade::Collections::Group>> collections_;
+    std::string library_collection_, collection_game_;
+    Modal collection_from_ = Modal::none;
+    ListView collection_rows_;
+    std::atomic<bool> collection_edit_stop_{false};
+    std::future<std::optional<std::string>> collection_edit_;
     int library_header_ = -1;          // the focus on the search (0) or a filter (1-3); -1 on the grid
     std::string library_search_;       // what the search keeps (empty: every game)
     std::vector<std::string> favorites_; // the games' files marked as favorites (Services::favorites)

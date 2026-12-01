@@ -165,6 +165,10 @@ public:
     std::optional<std::string> ask_search(const std::string&, const std::atomic<bool>&) override;
     std::vector<std::string> favorites() override;
     bool set_favorite(const std::string& file, bool favorite) override;
+    std::optional<std::vector<Nightshade::Collections::Group>> collections() override;
+    Nightshade::Collections::Result create_collection(const std::string&, const std::string&) override;
+    Nightshade::Collections::Result set_collection_membership(const std::string&, const std::string&, bool) override;
+    std::optional<std::string> ask_collection_name(const std::atomic<bool>&) override;
     bool can_launch_game() override;
     void arm_safe_launch(std::uint64_t title_id) override;
 private:

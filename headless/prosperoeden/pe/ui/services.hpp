@@ -13,6 +13,7 @@
 #include <vector>
 #include <atomic>
 #include <optional>
+#include "../../../game_collections.h"
 #include "../../../multiplayer.h"
 #include "../../../multiplayer_directory.h"
 #include "../../../systems/catalog.h"
@@ -1001,6 +1002,12 @@ class Services
     // Library's Favorites filter (Nightshade's layout). Kept in the config folder's favorites.json.
     virtual std::vector<std::string> favorites() { return {}; }
     virtual bool set_favorite(const std::string& /*file*/, bool /*favorite*/) { return false; }
+    virtual std::optional<std::vector<Nightshade::Collections::Group>> collections() { return std::nullopt; }
+    virtual Nightshade::Collections::Result create_collection(const std::string&, const std::string&)
+    { return Nightshade::Collections::Result::unavailable; }
+    virtual Nightshade::Collections::Result set_collection_membership(const std::string&, const std::string&, bool)
+    { return Nightshade::Collections::Result::unavailable; }
+    virtual std::optional<std::string> ask_collection_name(const std::atomic<bool>&) { return std::nullopt; }
     virtual bool can_launch_game() { return true; }
     virtual std::string game_launch_problem(const std::string&) { return {}; }
     // Settings need an available file/core, but must remain reachable without launch firmware.

@@ -3053,3 +3053,24 @@ msgstr "このフォルダーを検索"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "このフォルダーの使用をやめますか？"
+
+msgid "Enter a collection name."
+msgstr "コレクション名を入力してください。"
+
+msgid "You already have a collection with that name."
+msgstr "同じ名前のコレクションがすでにあります。"
+
+msgid "Collection limit reached."
+msgstr "コレクションの上限に達しました。"
+
+msgid "Collections"
+msgstr "コレクション"
+
+msgid "New collection"
+msgstr "新しいコレクション"
+
+msgid "Collections could not be read."
+msgstr "コレクションを読み込めませんでした。"
+
+msgid "No available games in this collection."
+msgstr "このコレクションに利用可能なゲームはありません。"

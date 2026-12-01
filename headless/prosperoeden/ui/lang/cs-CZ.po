@@ -3053,3 +3053,24 @@ msgstr "Tato hra už používá automatický obal."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Použít obrázek"
+
+msgid "Enter a collection name."
+msgstr "Zadejte název kolekce."
+
+msgid "You already have a collection with that name."
+msgstr "Kolekci s tímto názvem už máte."
+
+msgid "Collection limit reached."
+msgstr "Byl dosažen limit kolekcí."
+
+msgid "Collections"
+msgstr "Kolekce"
+
+msgid "New collection"
+msgstr "Nová kolekce"
+
+msgid "Collections could not be read."
+msgstr "Kolekce se nepodařilo načíst."
+
+msgid "No available games in this collection."
+msgstr "V této kolekci nejsou dostupné žádné hry."
