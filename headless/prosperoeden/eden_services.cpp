@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "eden_services.h"
-#include "systems/config.h"
 #include "systems/native_session.h"
 #include "pe/core/file.hpp"
 
@@ -55,6 +54,13 @@ namespace {
 
 using pe::fill;
 using pe::tr;
+
+std::string SystemEngineProblem(Nightshade::Systems::System system) {
+    if (Nightshade::Systems::NativeCoreIncluded(system))
+        return {};
+    return std::string(Nightshade::Systems::Describe(system).short_name) +
+           " engine is not included in this development build yet.";
+}
 
 bool IsFile(const std::string& path) {
     struct stat info {};
@@ -743,18 +749,8 @@ EdenServices::EdenServices(std::string launch_error, Eden::Multiplayer::RoomClie
     KeepSaveSyncFile(who.profiles);
     setup_ = eden_startup_error();
     if (Eden::FilesystemAccess()) {
-        std::string text;
-        const auto file = Eden::ConfigFile("systems.json");
-        if (pe::read_file(file, &text, 65536)) {
-            auto config = Nightshade::Systems::ParseConfiguration(text, Eden::kDataDir);
-            system_roots_ = std::move(config.roots);
-            systems_error_ = std::move(config.error);
-        } else if (Eden::FileExists(file)) {
-            systems_error_ = "Could not read systems.json. Check its permissions and size.";
-        } else {
-            system_roots_ = Nightshade::Systems::DefaultRoots(Eden::kDataDir);
-        }
-        if (!systems_error_.empty()) Eden::Report("systems", systems_error_.c_str());
+        library_roots_ = Nightshade::Systems::ReadLibraryRoots(Eden::kDataDir);
+        if (!library_roots_.error.empty()) Eden::Report("systems", library_roots_.error.c_str());
     }
     Eden::Report("setup", setup_.empty() ? "Keys and firmware startup checks passed" : setup_.c_str());
     // A games folder of its own that is not there (a USB drive not plugged in): the Library finds no
@@ -792,6 +788,7 @@ EdenServices::~EdenServices() {
 
 pe::ui::Home EdenServices::home() {
     const std::lock_guard lock(bridge_);
+    const auto roots = LibraryRootsSnapshot();
     pe::ui::Home home;
     // Access to the library is independent of any one console's firmware. Launch checks
     // each game separately, so missing Switch keys cannot hide a Game Boy library.
@@ -815,23 +812,28 @@ pe::ui::Home EdenServices::home() {
         home.launch_failed = true;
     }
 
+    const auto exists = [&](const std::string& file) {
+        if (Nightshade::Systems::IsSystemKey(file))
+            return home.setup_ready && Nightshade::Systems::Resolve(file, roots.roots).has_value();
+        return game_exists(file);
+    };
     home.last_file = Eden::LoadLastGame();
     // A game no longer in the game files folder is not offered: the most recent one that is
     // takes its place (or none).
-    if (!home.last_file.empty() && !game_exists(home.last_file)) {
+    if (!home.last_file.empty() && !exists(home.last_file)) {
         home.last_file.clear();
         for (const auto& name : Eden::LoadRecentGames()) {
-            if (game_exists(name)) {
+            if (exists(name)) {
                 home.last_file = name;
                 break;
             }
         }
     }
     const std::string last_path = Eden::GamesPath("roms/" + home.last_file);
-    home.last_exists = !home.last_file.empty() && game_exists(home.last_file);
+    home.last_exists = !home.last_file.empty() && exists(home.last_file);
     const bool system_game = Nightshade::Systems::IsSystemKey(home.last_file);
     if (system_game) {
-        if (const auto game = Nightshade::Systems::Resolve(home.last_file, system_roots_)) {
+        if (const auto game = Nightshade::Systems::Resolve(home.last_file, roots.roots)) {
             home.last_title = game->name;
             home.last_cover = SelectedCover(home.last_file, game->cover);
             home.last_caption = std::string(Nightshade::Systems::Describe(game->system).name);
@@ -874,7 +876,7 @@ pe::ui::Home EdenServices::home() {
     }
     for (const auto& name : history) {
         if (Nightshade::Systems::IsSystemKey(name)) {
-            if (const auto game = Nightshade::Systems::Resolve(name, system_roots_))
+            if (const auto game = Nightshade::Systems::Resolve(name, roots.roots))
                 home.recents.push_back({name, game->name, SelectedCover(name, game->cover)});
         } else if (IsFile(Eden::GamesPath("roms/" + name))) {
             home.recents.push_back({name, GameTitle(name), EnsureCover(name)});
@@ -884,7 +886,7 @@ pe::ui::Home EdenServices::home() {
     home.system_status = fill(installed == 1 ? tr("{0} game installed") : tr("{0} games installed"),
                               {std::to_string(installed)}) +
         "  /  " + (home.setup_ready && setup_.empty() ? tr("Firmware ready") : tr("Setup required"));
-    if (!systems_error_.empty()) home.status = systems_error_;
+    if (!roots.error.empty()) home.status = roots.error;
     return home;
 }
 
@@ -1025,7 +1027,8 @@ std::vector<pe::ui::Game> EdenServices::games() {
     // Other consoles are explicitly assigned to roots: do not ask Eden to identify them,
     // merge them with Switch download sources, or export them as Switch forwarders.
     if (Eden::FilesystemAccess()) {
-        const auto library = Nightshade::Systems::Scan(system_roots_);
+        const auto roots = LibraryRootsSnapshot();
+        const auto library = Nightshade::Systems::Scan(roots.roots);
         for (const auto& entry : library.games) {
             pe::ui::Game game;
             game.name = entry.name;
@@ -1034,7 +1037,9 @@ std::vector<pe::ui::Game> EdenServices::games() {
             game.file = entry.key;
             game.cover = SelectedCover(entry.key, entry.cover);
             game.system = entry.system;
-            game.launch_problem = game_launch_problem(entry.key);
+            game.launch_problem = SystemEngineProblem(entry.system);
+            if (game.launch_problem.empty())
+                game.launch_problem = Nightshade::Systems::NativeSetupProblem(entry.system, Eden::kDataDir);
             games.push_back(std::move(game));
         }
         for (const auto& issue : library.issues) {
@@ -1201,7 +1206,7 @@ bool EdenServices::remove_profile(int index) {
 
 bool EdenServices::game_exists(const std::string& file) {
     if (Nightshade::Systems::IsSystemKey(file))
-        return Eden::FilesystemAccess() && Nightshade::Systems::Resolve(file, system_roots_).has_value();
+        return Eden::FilesystemAccess() && Nightshade::Systems::Resolve(file, LibraryRootsSnapshot().roots).has_value();
     // A game played where it lies: while its source has it and sends it so.
     Eden::Remote::Game streamed;
     if (StreamedGameOf(file, &streamed)) return true;
@@ -1219,12 +1224,11 @@ std::string EdenServices::game_launch_problem(const std::string& file) {
 
 std::string EdenServices::system_settings_problem(const std::string& file) {
     if (!Eden::FilesystemAccess()) return "Console storage is not accessible. Reopen Nightshade after enabling access.";
-    const auto game = Nightshade::Systems::Resolve(file, system_roots_);
-    if (!game) return "This game's drive or file is unavailable. Reconnect the drive and refresh the Library.";
-    if (Nightshade::Systems::NativeCoreIncluded(game->system))
-        return {};
-    return std::string(Nightshade::Systems::Describe(game->system).short_name) +
-           " engine is not included in this development build yet.";
+    const auto roots = LibraryRootsSnapshot();
+    const auto game = Nightshade::Systems::Resolve(file, roots.roots);
+    if (!game) return roots.error.empty() ?
+        "This game's drive or file is unavailable. Reconnect the drive and refresh the Library." : roots.error;
+    return SystemEngineProblem(game->system);
 }
 
 bool EdenServices::docked(std::uint64_t title_id) { return Eden::LoadGameDocked(title_id); }
@@ -1529,7 +1533,7 @@ std::string EdenServices::setup_details() {
 
 std::vector<pe::ui::CoverEntry> EdenServices::cover_locations(const pe::ui::Game& game) {
     std::string folder = Eden::GamesPath("roms");
-    if (const auto system = Nightshade::Systems::Resolve(game.file, system_roots_))
+    if (const auto system = Nightshade::Systems::Resolve(game.file, LibraryRootsSnapshot().roots))
         folder = system->folder ? system->path : std::filesystem::path(system->path).parent_path().string();
     return {{"Game folder", folder, true}, {"USB 0", "/mnt/usb0", true}, {"USB 1", "/mnt/usb1", true},
             {"Nightshade data", Eden::kDataDir, true}, {"All folders", "/", true}};
@@ -1560,7 +1564,7 @@ pe::ui::CoverChange EdenServices::change_cover(const std::string& file, const st
     auto path = changed.selection.path;
     if (changed.ok && !changed.selection.custom) {
         if (Nightshade::Systems::IsSystemKey(file)) {
-            if (const auto game = Nightshade::Systems::Resolve(file, system_roots_)) path = game->cover;
+            if (const auto game = Nightshade::Systems::Resolve(file, LibraryRootsSnapshot().roots)) path = game->cover;
         } else if (Eden::FileExists(CoverPath(file))) path = CoverPath(file);
     }
     return {changed.ok, path, changed.selection.error, changed.selection.custom};
@@ -1611,6 +1615,41 @@ bool EdenServices::set_files_folder(const std::string& directory) {
 }
 
 int EdenServices::filesystem_access() { return Eden::FilesystemAccessStatus(); }
+
+Nightshade::Systems::LibraryRoots EdenServices::LibraryRootsSnapshot() {
+    const std::lock_guard lock(system_roots_lock_);
+    return library_roots_;
+}
+
+std::vector<Nightshade::Systems::Root> EdenServices::managed_game_folders(Nightshade::Systems::System system) {
+    auto managed = LibraryRootsSnapshot().managed;
+    std::erase_if(managed, [system](const auto& root) { return root.system != system; });
+    return managed;
+}
+
+Nightshade::Systems::DiscoveryResult EdenServices::discover_game_folders(
+    Nightshade::Systems::System system, const std::string& directory, const std::atomic<bool>& stop) {
+    if (!Eden::FilesystemAccess()) return {{}, "Console storage is not accessible.", false};
+    const auto roots = LibraryRootsSnapshot();
+    if (!roots.error.empty()) return {{}, roots.error, false};
+    Nightshade::Systems::ScanOptions options;
+    options.stop = &stop;
+    return Nightshade::Systems::SuggestGameFolders(system, directory, roots.roots, options);
+}
+
+bool EdenServices::change_game_folder(Nightshade::Systems::System system, const std::string& directory,
+                                     bool add, std::string& error) {
+    if (!Eden::FilesystemAccess()) {
+        error = "Console storage is not accessible.";
+        return false;
+    }
+    const std::lock_guard lock(system_roots_lock_);
+    const bool changed = Nightshade::Systems::ChangeLibraryRoot(Eden::kDataDir, system, directory, add, error);
+    // A durability error after rename can still leave the new config visible on disk.
+    library_roots_ = Nightshade::Systems::ReadLibraryRoots(Eden::kDataDir);
+    if (error.empty()) error = library_roots_.error;
+    return changed && error.empty();
+}
 
 #ifdef EDEN_SAVE_IMPORT
 // Save transfer (ryujinx_saves.h): a save comes in from save-import/<title ID>/ or a Ryujinx data

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "native_session.h"
-#include "config.h"
+#include "library_roots.h"
 #include "presentation.h"
 #include "core_activity.h"
 #include "hardware_gl.h"
@@ -610,14 +610,10 @@ std::string RunPresentedSession(const Game& game, const Retro::Launch& launch,
 std::string RunNativeSession(const std::string& key, bool settings_only) {
     const auto identity = ParseKey(key);
     if (!identity || !NativeCoreIncluded(identity->system)) return "This console's emulator is not included in this build.";
-    Configuration config{DefaultRoots(Eden::kDataDir), {}};
-    const auto config_file = Eden::ConfigFile("systems.json");
-    std::string data;
-    if (pe::read_file(config_file, &data, 65536)) config = ParseConfiguration(data, Eden::kDataDir);
-    else if (Eden::FileExists(config_file)) return "The systems configuration cannot be read.";
-    if (!config.error.empty()) return config.error;
-    const auto game = Resolve(key, config.roots);
-    if (!game) return "This game's drive or file is unavailable. Reconnect the drive and refresh the Library.";
+    const auto roots = ReadLibraryRoots(Eden::kDataDir);
+    const auto game = Resolve(key, roots.roots);
+    if (!game) return roots.error.empty() ?
+        "This game's drive or file is unavailable. Reconnect the drive and refresh the Library." : roots.error;
     const auto setup_problem = settings_only ? std::string{} : NativeSetupProblem(game->system, Eden::kDataDir);
     if (!setup_problem.empty()) return setup_problem;
     // Never save under a generated-but-unpersisted profile ID.

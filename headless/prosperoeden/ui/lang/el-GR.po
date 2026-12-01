@@ -2992,3 +2992,43 @@ msgstr "Το παιχνίδι χρησιμοποιεί ήδη το αυτόμα�
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Χρήση εικόνας"
+
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "Προσθήκη φακέλου"
+
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "Ακύρωση..."
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "Επιβεβαίωση"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "Εύρεση παιχνιδιών"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "Ο φάκελος προστέθηκε."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "Φάκελοι που βρέθηκαν"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "Φάκελοι παιχνιδιών"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "Έφτασε το όριο σάρωσης. Τα αποτελέσματα μπορεί να είναι ελλιπή."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "Αναζήτηση σε αυτόν τον φάκελο"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "Διακοπή χρήσης του φακέλου;"

@@ -2992,3 +2992,43 @@ msgstr "เกมนี้ใช้ภาพปกอัตโนมัติอ
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "ใช้ภาพนี้"
+
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "เพิ่มโฟลเดอร์"
+
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "กำลังยกเลิก..."
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "ยืนยัน"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "ค้นหาเกม"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "เพิ่มโฟลเดอร์แล้ว"
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "โฟลเดอร์ที่พบ"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "โฟลเดอร์เกม"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "ถึงขีดจำกัดการสแกนแล้ว ผลการค้นหาอาจไม่ครบ"
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "ค้นหาในโฟลเดอร์นี้"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "หยุดใช้โฟลเดอร์นี้หรือไม่"

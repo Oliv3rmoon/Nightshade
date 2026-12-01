@@ -84,6 +84,10 @@ msgstr "Accessibilité"
 msgid "Add"
 msgstr "Ajouter"
 
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "Ajouter un dossier"
+
 #: pe/ui/remote.cpp
 msgid "Added to the downloads. Settings, Downloads shows the queue."
 msgstr "Ajouté aux téléchargements. Paramètres, Téléchargements affiche la file d'attente."
@@ -256,6 +260,10 @@ msgstr "Annuler le téléchargement"
 msgid "Cancelling"
 msgstr "Annulation"
 
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "Annulation..."
+
 #: eden_services.cpp
 msgid "Cannot read firmware/ in {0}. Install extracted firmware NCAs."
 msgstr "Impossible de lire firmware/ dans {0}. Installez les fichiers NCA extraits du firmware."
@@ -287,6 +295,38 @@ msgstr "Codes de triche"
 #: pe/ui/library.cpp
 msgid "Cheats folder"
 msgstr "Dossier des codes de triche"
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "Confirmer"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "Rechercher des jeux"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "Dossier ajouté."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "Dossiers trouvés"
+
+#: pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "Dossiers de jeux"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "Limite de recherche atteinte. Les résultats peuvent être incomplets."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "Rechercher dans ce dossier"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "Ne plus utiliser ce dossier?"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

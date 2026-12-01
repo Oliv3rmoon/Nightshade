@@ -7,6 +7,7 @@
 #include "mods.h"
 #include "pe/ui/services.hpp"
 #include "remote/remote.h"
+#include "systems/library_roots.h"
 
 #include <atomic>
 #include <chrono>
@@ -93,6 +94,11 @@ public:
     bool set_files_folder(const std::string& directory) override;
     std::string games_folder() override;
     int filesystem_access() override;
+    std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System system) override;
+    Nightshade::Systems::DiscoveryResult discover_game_folders(
+        Nightshade::Systems::System system, const std::string& directory, const std::atomic<bool>& stop) override;
+    bool change_game_folder(Nightshade::Systems::System system, const std::string& directory,
+                            bool add, std::string& error) override;
 
     std::vector<pe::ui::Profile> profiles() override;
     std::string profile_key(int index) override;
@@ -158,8 +164,9 @@ public:
     bool can_launch_game() override;
     void arm_safe_launch(std::uint64_t title_id) override;
 private:
-    std::vector<Nightshade::Systems::Root> system_roots_;
-    std::string systems_error_;
+    Nightshade::Systems::LibraryRoots LibraryRootsSnapshot();
+    std::mutex system_roots_lock_;
+    Nightshade::Systems::LibraryRoots library_roots_;
     // Post-processing: the presets as the menu lists them, and a name's place among them.
     // The presets for the general settings and the game whose settings were read last (title_id,
     // kept for the next calls without one).

@@ -84,6 +84,10 @@ msgstr "Accesibilitate"
 msgid "Add"
 msgstr "Adaugă"
 
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "Adaugă folder"
+
 #: pe/ui/remote.cpp
 msgid "Added to the downloads. Settings, Downloads shows the queue."
 msgstr "Adăugat la descărcări. Setări, Descărcări afișează coada."
@@ -256,6 +260,10 @@ msgstr "Anulează descărcarea"
 msgid "Cancelling"
 msgstr "Se anulează"
 
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "Se anulează..."
+
 #: eden_services.cpp
 msgid "Cannot read firmware/ in {0}. Install extracted firmware NCAs."
 msgstr "Nu se poate citi firmware/ din {0}. Instalează fișierele NCA extrase din firmware."
@@ -287,6 +295,38 @@ msgstr "Coduri"
 #: pe/ui/library.cpp
 msgid "Cheats folder"
 msgstr "Folderul de coduri"
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "Confirmă"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "Caută jocuri"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "Folder adăugat."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "Foldere găsite"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "Foldere cu jocuri"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "S-a atins limita de căutare. Rezultatele pot fi incomplete."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "Caută în acest folder"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "Renunți la acest folder?"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

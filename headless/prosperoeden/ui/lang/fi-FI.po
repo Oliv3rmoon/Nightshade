@@ -84,6 +84,10 @@ msgstr "Esteettömyys"
 msgid "Add"
 msgstr "Lisää"
 
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "Lisää kansio"
+
 #: pe/ui/remote.cpp
 msgid "Added to the downloads. Settings, Downloads shows the queue."
 msgstr "Lisätty latauksiin. Jono näkyy kohdassa Asetukset, Lataukset."
@@ -256,6 +260,10 @@ msgstr "Peruuta lataus"
 msgid "Cancelling"
 msgstr "Peruutetaan"
 
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "Peruutetaan..."
+
 #: eden_services.cpp
 msgid "Cannot read firmware/ in {0}. Install extracted firmware NCAs."
 msgstr "Kansiota firmware/ ei voi lukea sijainnissa {0}. Asenna puretut laiteohjelmiston NCA-tiedostot."
@@ -287,6 +295,38 @@ msgstr "Huijaukset"
 #: pe/ui/library.cpp
 msgid "Cheats folder"
 msgstr "Huijauskansio"
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "Vahvista"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "Etsi pelejä"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "Kansio lisätty."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "Löydetyt kansiot"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "Pelikansiot"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "Haun raja tuli vastaan. Tulokset voivat olla puutteellisia."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "Etsi tästä kansiosta"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "Lopetetaanko tämän kansion käyttö?"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

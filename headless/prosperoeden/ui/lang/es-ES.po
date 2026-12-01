@@ -84,6 +84,10 @@ msgstr "Accesibilidad"
 msgid "Add"
 msgstr "Añadir"
 
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "Añadir carpeta"
+
 #: pe/ui/remote.cpp
 msgid "Added to the downloads. Settings, Downloads shows the queue."
 msgstr "Añadido a las descargas. La cola está en Ajustes, Descargas."
@@ -256,6 +260,10 @@ msgstr "Cancelar descarga"
 msgid "Cancelling"
 msgstr "Cancelando"
 
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "Cancelando..."
+
 #: eden_services.cpp
 msgid "Cannot read firmware/ in {0}. Install extracted firmware NCAs."
 msgstr "No se puede leer firmware/ en {0}. Instala los NCA extraídos del firmware."
@@ -287,6 +295,38 @@ msgstr "Trucos"
 #: pe/ui/library.cpp
 msgid "Cheats folder"
 msgstr "Carpeta de trucos"
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "Confirmar"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "Buscar juegos"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "Carpeta añadida."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "Carpetas encontradas"
+
+#: pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "Carpetas de juegos"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "Límite de búsqueda alcanzado. Los resultados pueden estar incompletos."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "Buscar en esta carpeta"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "¿Dejar de usar esta carpeta?"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

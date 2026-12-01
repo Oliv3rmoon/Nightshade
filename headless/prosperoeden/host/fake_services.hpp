@@ -8,6 +8,7 @@
 #include "pe/ui/services.hpp"
 
 #include <algorithm>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -403,7 +404,13 @@ class FakeServices : public ui::Services
     }
     bool game_exists(const std::string &file) override
     {
-        return std::find(removed.begin(), removed.end(), file) == removed.end();
+        if (std::find(removed.begin(), removed.end(), file) != removed.end())
+            return false;
+        const auto identity = Nightshade::Systems::ParseKey(file);
+        if (!identity || !identity->root.starts_with("found-fixture-"))
+            return true;
+        const auto folders = managed_game_folders(identity->system);
+        return std::any_of(folders.begin(), folders.end(), [&](const auto& folder) { return folder.id == identity->root; });
     }
     std::vector<ui::Game> games() override
     {
@@ -413,6 +420,8 @@ class FakeServices : public ui::Services
                 present.push_back(game);
         for (const ui::Game &game : extra_games)
             if (game_exists(game.file)) present.push_back(game);
+        for (auto& game : discovered_games())
+            if (game_exists(game.file)) present.push_back(std::move(game));
         if (has_server)
             for (ui::Game game : remote_)
             {
@@ -504,6 +513,11 @@ class FakeServices : public ui::Services
         return {wallpapers_directory_};
     }
     bool folders(const std::string &directory, std::vector<std::string> *names) override;
+    std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System system) override;
+    Nightshade::Systems::DiscoveryResult discover_game_folders(
+        Nightshade::Systems::System system, const std::string& directory, const std::atomic<bool>& stop) override;
+    bool change_game_folder(Nightshade::Systems::System system, const std::string& directory,
+                            bool add, std::string& error) override;
     ui::FolderInfo folder_info(const std::string &directory) override;
     std::string files_folder() override
     {
@@ -654,6 +668,9 @@ class FakeServices : public ui::Services
     bool unlink_profile(int profile) override;
 
   private:
+    std::vector<ui::Game> discovered_games();
+    std::mutex discovered_folders_lock_;
+    std::vector<Nightshade::Systems::Root> discovered_folders_;
     ui::PairingStatus pair_;
     int pair_looks_ = 0;
     int pair_profile_ = 0;

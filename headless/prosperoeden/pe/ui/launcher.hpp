@@ -82,6 +82,9 @@ class Launcher
         return selected_game_;
     }
     bool system_settings_requested() const { return system_settings_requested_; }
+    bool managing_game_folders() const { return modal_ == Modal::game_folders; }
+    bool game_folders_scanning() const { return folder_scan_.valid(); }
+    std::size_t suggested_game_folders() const { return folder_mode_ == FolderMode::results ? folder_results_.folders.size() : 0; }
     bool cover_art_open() const { return modal_ == Modal::cover_art; }
     bool cover_art_busy() const { return cover_browse_task_.valid() || cover_change_task_.valid(); }
     // Where the home screen's focus is in a theme with the game panel and the grid (Nightshade's,
@@ -169,6 +172,7 @@ class Launcher
         quick,        // a game's Quick settings: Play, Start in safe mode, its common video settings (quick.cpp)
         community,    // the community's Discord server, named once at a start of the app (community.cpp)
         systems,      // filter the unified library by console
+        game_folders, // discover and keep additional folders for a console
         system_game,  // details and actions for a game outside the Switch backend
         cover_art,    // local custom cover browser and preview
     };
@@ -295,6 +299,13 @@ class Launcher
     void press_cover_art(Key key);
     void draw_cover_art(Canvas& c, float opened);
     void poll_cover_art();
+    void open_game_folders(Nightshade::Systems::System system);
+    bool browse_game_folders(const std::string& directory);
+    void scan_game_folders();
+    void refresh_game_folders();
+    void press_game_folders(Key key);
+    void draw_game_folders(Canvas& c, float opened);
+    void poll_game_folders();
     // A game's settings as a page of three parts: its kinds of setting at the left, the one chosen
     // in the middle (`middle` draws it), what it means at the right.
     void draw_game_page(Canvas &c, float open);
@@ -848,6 +859,17 @@ class Launcher
     int library_filter_ = 0;           // 0 every game, 1 recently played, 2 favorites
     int library_system_ = 0;           // 0 all systems, otherwise kSystems index + 1
     int system_choice_ = 0;
+    enum class FolderMode { saved, browse, results };
+    FolderMode folder_mode_ = FolderMode::saved;
+    Nightshade::Systems::System folder_system_ = Nightshade::Systems::System::switch1;
+    ListView folder_rows_;
+    std::string folder_directory_, folder_notice_;
+    std::vector<std::string> folder_entries_;
+    std::vector<Nightshade::Systems::Root> managed_folders_;
+    Nightshade::Systems::DiscoveryResult folder_results_;
+    std::atomic<bool> folder_stop_{false};
+    std::future<Nightshade::Systems::DiscoveryResult> folder_scan_;
+    bool folder_remove_armed_ = false, library_roots_changed_ = false;
     int system_game_ = -1;
     int system_game_action_ = 0;
     int library_header_ = -1;          // the focus on the search (0) or a filter (1-3); -1 on the grid

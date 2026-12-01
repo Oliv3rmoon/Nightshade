@@ -84,6 +84,10 @@ msgstr "Erişilebilirlik"
 msgid "Add"
 msgstr "Ekle"
 
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "Klasör ekle"
+
 #: pe/ui/remote.cpp
 msgid "Added to the downloads. Settings, Downloads shows the queue."
 msgstr "İndirmelere eklendi. Ayarlar, İndirmeler sırayı gösterir."
@@ -256,6 +260,10 @@ msgstr "İndirmeyi iptal et"
 msgid "Cancelling"
 msgstr "İptal ediliyor"
 
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "İptal ediliyor..."
+
 #: eden_services.cpp
 msgid "Cannot read firmware/ in {0}. Install extracted firmware NCAs."
 msgstr "{0} içindeki firmware/ okunamıyor. Çıkarılmış firmware NCA dosyalarını yükleyin."
@@ -287,6 +295,38 @@ msgstr "Hileler"
 #: pe/ui/library.cpp
 msgid "Cheats folder"
 msgstr "Hile klasörü"
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "Onayla"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "Oyun bul"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "Klasör eklendi."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "Bulunan klasörler"
+
+#: pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "Oyun klasörleri"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "Tarama sınırına ulaşıldı. Sonuçlar eksik olabilir."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "Bu klasörde ara"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "Bu klasör artık kullanılmasın mı?"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

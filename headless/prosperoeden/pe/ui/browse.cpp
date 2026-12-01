@@ -153,6 +153,9 @@ void Launcher::press_files(Key key)
         cue(Cue::select);
         return;
     }
+    case Key::options:
+        open_systems();
+        return;
     case Key::triangle:
     {
         const bool saved = services_.set_files_folder(browse_dir_);
@@ -290,9 +293,10 @@ void Launcher::draw_files(Canvas &c)
                                       {Pad::circle, TR("Back")},
                                       {Pad::triangle, TR("Use this folder")},
                                       {Pad::square, TR("Default folder")},
+                                      {Pad::options, TR("Game folders")},
                                       {Pad::updown, TR("Browse")},
                                       {Pad::l1, TR("Page"), Pad::r1}};
-    draw_footer(c, kHints, 6);
+    draw_footer(c, kHints, 7);
 }
 
 // ---------------------------------------------------------------- language

@@ -32,6 +32,7 @@ Nothing on this page counts as working until a tester has run it on a console. N
 ### Playing
 
 - **One pause menu on every system** - the same menu on the same button (Touchpad + L1), with save states and game settings. *Built for the classic systems; planned for Switch.* Showing whether the game has saved and whether it is safe to quit, and button remapping inside the menu. *Planned.*
+- **Additional game folders** - use Game folders in the system picker or Settings to scan a directory for one console, review the results, and keep or forget each folder individually. The library refreshes as choices change. *Built and host-tested.*
 - **Classic ROM archives** - ZIP and 7z files for GB, GBC, GBA, NES and SNES open through their existing cores. The archive stays in place and the ROM is decoded in memory. One matching ROM per archive. *Built and host-tested.*
 - **Core options** - every option a core offers, stored per game. *Built.* Defaults per system, and changes that take effect without restarting the game where the core allows it. *Planned.*
 - **Achievements** - RetroAchievements on the classic systems. Progress is kept inside save states instead of being reset by loading one, the sign-in is stored safely, and hardcore mode switches off save states and cheats. *Planned.*
