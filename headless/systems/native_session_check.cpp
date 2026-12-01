@@ -915,5 +915,52 @@ int main(int argc, char** argv) {
         run(); assert(remembered == 4);
         std::cout << "PASS: controller settings navigation, failed-write retry, next-launch DS geometry, failed-load settings reset and successful retry\n";
     }
+#ifdef NIGHTSHADE_CORE_FCEUMM
+    if (!disk_mode) {
+        using namespace ps5::pad;
+        const auto api = Nightshade::Systems::CoreApi("fceumm");
+        const auto marker = [&]() -> std::uint8_t& {
+            auto* ram = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+            assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 2048);
+            return ram[0x7e0];
+        };
+        auto undo_launch = launch;
+        undo_launch.save_directory = output_path + "/undo-profile/saves";
+        Eden::Preferences prefs;
+        std::swap(prefs.menu_bind[Eden::menu_secondary], prefs.menu_bind[Eden::menu_settings]);
+        scripted_buttons.assign(14, 0);
+        const auto tap = [&](std::uint32_t button) { scripted_buttons.push_back(button); scripted_buttons.push_back(0); };
+        const auto next = [&](std::function<void()> check) {
+            scripted_actions[static_cast<unsigned>(scripted_buttons.size()) + 1] = std::move(check);
+            scripted_buttons.push_back(0);
+        };
+        tap(kButtonTouchPad | kButtonL1);
+        next([&] { marker() = 0x3b; });
+        tap(kButtonTriangle);
+        next([&] { assert(marker() == 0x3b); });
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "UN01-undo-unavailable";
+        tap(kButtonDown); tap(kButtonCross);
+        next([&] { marker() = 0x95; });
+        tap(kButtonDown); tap(kButtonCross);
+        next([&] { assert(marker() == 0x3b); });
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "UN02-undo-available";
+        tap(kButtonRight); tap(kButtonCross);
+        tap(kButtonSquare);
+        next([&] { assert(marker() == 0x3b); });
+        tap(kButtonTriangle);
+        next([&] { assert(marker() == 0x95); marker() = 0x58; });
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "UN03-state-undone";
+        tap(kButtonTriangle);
+        next([&] { assert(marker() == 0x58); });
+        tap(kButtonDown); tap(kButtonCross);
+        poll_count = swaps = 0;
+        unsigned undo_history = 0;
+        const auto error = Nightshade::Systems::RunPresentedSession(game, undo_launch, argv[1], prefs,
+            [&] { ++undo_history; return true; });
+        if (!error.empty()) std::cerr << error << '\n';
+        assert(error.empty() && undo_history == 1 && swaps > 30);
+        std::cout << "PASS: rendered pause menu Undo, remapped shortcut, state slots and exact single-use restoration\n";
+    }
+#endif
     std::cout << "PASS: real core, rendered gameplay/pause, stereo output, state save/restore, repeat session, failed-save retry, return to library\n";
 }

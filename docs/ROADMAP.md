@@ -45,6 +45,7 @@ while their engines are being integrated.
 ### Playing
 
 - **One pause menu on every system** - the same menu on the same button (Touchpad + L1), with save states and game settings. *Built for the classic systems; planned for Switch.* Showing whether the game has saved and whether it is safe to quit, and button remapping inside the menu. *Planned.*
+- **Undo a save-state load** - after restoring a state in a classic core, press Square in the pause menu to return to the point immediately before the load. This uses the current menu binding for the secondary action and lasts for the current session. *Built and host-tested.*
 - **Additional game folders** - use Game folders in the system picker or Settings to scan a directory for one console, review the results, and keep or forget each folder individually. The library refreshes as choices change. *Built and host-tested.*
 - **Automatic library refresh** - check registered folders about every 20 seconds while the launcher is idle. Seen Game Boy ZIP and Wii/GameCube disc headers are read again only when their files change. The Switch library reuses successfully read title and cover metadata during the session. *Built and host-tested.*
 - **Classic ROM archives** - ZIP and 7z files for GB, GBC, GBA, NES and SNES open through their existing cores. The archive stays in place and the ROM is decoded in memory. One matching ROM per archive. *Built and host-tested.*
