@@ -3713,6 +3713,9 @@ endif()
 
 # Consume the frozen, relocatable 4.6 SDK as one complete profile.
 option(EDEN_PS5_OPENGL "Use the PS5 EGL/OpenGL frontend" OFF)
+if(PS5_NATIVE AND NIGHTSHADE_ENABLE_MESEN AND NOT EDEN_PS5_OPENGL)
+    message(FATAL_ERROR "The Nintendo VS. System adapter requires the native OpenGL frontend. Use build-headless-native.sh --graphics.")
+endif()
 if(PS5_NATIVE AND NIGHTSHADE_ENABLE_MUPEN64PLUS_NEXT AND NOT EDEN_PS5_OPENGL)
     message(FATAL_ERROR "The Nintendo 64 interpreter requires the native OpenGL frontend. Use build-headless-native.sh --graphics.")
 endif()

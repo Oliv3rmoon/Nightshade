@@ -202,6 +202,22 @@ mGBA can start with its built-in boot routine. For players who use their own
 BIOS dump, the optional file is `systems/sgb/bios/sgb_bios.bin`. The native
 launcher check uses an original diagnostic cartridge and needs no BIOS file.
 
+### VS. System development builds
+
+Build Mesen with `tools/build-retro-core.py mesen`. For a native build, pass
+`--platform ps5 --toolchain tools/retro-ps5.cmake` with the prepared SDK and
+set `NIGHTSHADE_ENABLE_MESEN=ON` for the OpenGL build. To select a different
+verified build directory, set `NIGHTSHADE_MESEN_BUILD` to the directory
+containing the native object, build receipt and matching source archive.
+
+Place `.nes`, `.zip` or `.7z` files in `systems/vs/games` or register a
+VS. System folder. An archive must contain one matching cartridge. Nightshade
+opens it in memory and leaves the archive in place. Mesen checks for VS.
+System hardware when it loads the cartridge. L2 and R2 are the default coin
+slot buttons. Per-game core settings can override the cabinet's DIP switches
+or leave them at the title's defaults. VS. System uses the usual per-profile
+save and settings folders. It needs no BIOS file.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

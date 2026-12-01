@@ -41,7 +41,7 @@ inline constexpr std::array<Descriptor, 33> kSystems{{
     {System::wii, "wii", "Nintendo Wii", "Wii", Engine::dolphin, "|iso|rvz|ciso|gcz|wia|wbfs|wad|", "dolphin"},
     {System::nes, "nes", "Nintendo Entertainment System", "NES", Engine::libretro, "|nes|unf|unif|zip|7z|", "fceumm", Status::development},
     {System::fds, "fds", "Famicom Disk System", "Famicom Disk", Engine::libretro, "|fds|", "fceumm", Status::development},
-    {System::vs, "vs", "Nintendo VS. System", "VS. System", Engine::libretro, "|nes|", "fceumm"},
+    {System::vs, "vs", "Nintendo VS. System", "VS. System", Engine::libretro, "|nes|zip|7z|", "mesen", Status::development},
     {System::snes, "snes", "Super Nintendo", "SNES", Engine::libretro, "|sfc|smc|zip|7z|", "bsnes", Status::development},
     {System::satellaview, "satellaview", "Satellaview", "Satellaview", Engine::libretro, "|bs|sfc|smc|", "snes9x"},
     {System::n64, "n64", "Nintendo 64", "Nintendo 64", Engine::libretro, "|n64|z64|v64|", "mupen64plus_next", Status::development},

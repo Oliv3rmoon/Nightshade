@@ -6,6 +6,9 @@
 #define NIGHTSHADE_CORE_MGBA 1
 #define NIGHTSHADE_CORE_FCEUMM 1
 #define NIGHTSHADE_CORE_BSNES 1
+#define NIGHTSHADE_CORE_MESEN 1
+#define NIGHTSHADE_CORE_MEDNAFEN_VB 1
+#define NIGHTSHADE_CORE_POKEMINI 1
 #include "catalog.h"
 #include "config.h"
 #include "native_session.h"
@@ -81,8 +84,11 @@ static void PlannedSystems(const fs::path& base) {
     assert(kSystems[21].system == System::ps2 && kSystems[22].system == System::ps3);
     // Even with every engine compiled in, only the integrated systems can start.
     const std::set<System> runnable{System::n64, System::nds, System::gb, System::gbc, System::gba, System::sgb,
-                                    System::nes, System::fds, System::snes};
-    for (const auto& d : kSystems) assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
+                                    System::nes, System::fds, System::snes, System::vs, System::virtualboy, System::pokemini};
+    for (const auto& d : kSystems) {
+        assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
+        if (runnable.contains(d.system)) assert(d.status == Status::development);
+    }
     assert(NativeSetupProblem(System::ps2, base.string()).empty() && NativeSetupProblem(System::ps3, base.string()).empty());
 
     // Each PCSX2 disc format is recognized in its typed root. These expectations cover the
@@ -537,7 +543,7 @@ static void DeferredCatalogSystems(const fs::path& base) {
 }
 
 static void ArchiveCatalogFormats(const fs::path& base) {
-    const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::snes, System::neogeo};
+    const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::vs, System::snes, System::neogeo};
     for (const auto& descriptor : kSystems) {
         assert(Accepts(descriptor.system, "Collection.ZiP") == supported.contains(descriptor.system));
         assert(Accepts(descriptor.system, "Collection.7Z") == supported.contains(descriptor.system));
@@ -552,6 +558,9 @@ static void ArchiveCatalogFormats(const fs::path& base) {
     assert(AcceptsArchiveMember(System::nes, "Game.nes") && AcceptsArchiveMember(System::nes, "Game.unf"));
     assert(AcceptsArchiveMember(System::nes, "Game.unif") && !AcceptsArchiveMember(System::nes, "Game.fds"));
     assert(!AcceptsArchiveMember(System::nes, "Game.nes|unf"));
+    assert(AcceptsArchiveMember(System::vs, "Arcade/Game.NES"));
+    assert(!AcceptsArchiveMember(System::vs, "Game.unif") && !AcceptsArchiveMember(System::vs, "Game.fds"));
+    assert(!AcceptsArchiveMember(System::vs, "../Other.nes"));
     assert(AcceptsArchiveMember(System::snes, "Game.sfc") && AcceptsArchiveMember(System::snes, "Game.smc"));
     assert(!AcceptsArchiveMember(System::snes, "Game.bs") && !AcceptsArchiveMember(System::snes, "Game.st"));
     for (const char* invalid : {"../Outside.gb", "/Outside.gb", "Nested\\Game.gb", "Folder.gb/", "x/.hidden.gb",
@@ -617,6 +626,25 @@ static void ArchiveCatalogFormats(const fs::path& base) {
     assert(mono && mono->format == "ZIP" && mono->name == "Mono");
     const auto packed = Resolve(Key({System::gbc, "usb", "Packed.7Z"}), roots);
     assert(packed && packed->format == "7Z" && packed->name == "Packed");
+
+    const auto arcade = folder / "arcade";
+    const auto home = folder / "nes";
+    Put(arcade / "Fixture.NES");
+    Put(arcade / "Fixture.zip", StoredZip({"Arcade/Fixture.NES"}));
+    Put(arcade / "Fixture.7Z", "\x37\x7a\xbc\xaf\x27\x1c");
+    Put(arcade / "Wrong.fds");
+    Put(home / "Fixture.zip", StoredZip({"Fixture.nes"}));
+    const std::vector<Root> typed{{System::vs, "arcade", arcade.string()}, {System::nes, "nes", home.string()}};
+    const auto sides = Scan(typed);
+    assert(sides.issues.empty() && sides.games.size() == 4);
+    for (const auto& game : sides.games) {
+        const auto resolved = Resolve(game.key, typed);
+        assert(resolved && resolved->system == game.system && resolved->path == game.path);
+        assert(Describe(game.system).core == (game.system == System::vs ? "mesen" : "fceumm"));
+    }
+    assert(Resolve(Key({System::vs, "arcade", "Fixture.zip"}), typed));
+    assert(!Resolve(Key({System::vs, "nes", "Fixture.zip"}), typed));
+    assert(!Resolve(Key({System::nes, "arcade", "Fixture.NES"}), typed));
 }
 
 int main(int argc, char** argv) {

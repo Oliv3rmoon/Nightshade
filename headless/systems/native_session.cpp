@@ -92,6 +92,18 @@ CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_D
 #undef CORE_DECL
 }
 #endif
+#ifdef NIGHTSHADE_CORE_MESEN
+extern "C" {
+#define CORE_DECL(name) decltype(retro_##name) mesen_retro_##name
+CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
+CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
+CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
+CORE_DECL(get_system_av_info); CORE_DECL(set_controller_port_device); CORE_DECL(load_game);
+CORE_DECL(unload_game); CORE_DECL(run); CORE_DECL(reset); CORE_DECL(serialize_size);
+CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_DECL(get_memory_size);
+#undef CORE_DECL
+}
+#endif
 #ifdef NIGHTSHADE_CORE_BSNES
 extern "C" {
 void bsnes_retro_nightshade_save_files();
@@ -172,6 +184,18 @@ Retro::Api CoreApi(std::string_view id) {
 #ifdef NIGHTSHADE_CORE_FCEUMM
     if (id == "fceumm") {
 #define BIND(name) api.name = &fceumm_retro_##name
+    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
+    BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
+    BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
+    BIND(get_system_av_info); BIND(set_controller_port_device); BIND(load_game);
+    BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size); BIND(serialize);
+    BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#undef BIND
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_MESEN
+    if (id == "mesen") {
+#define BIND(name) api.name = &mesen_retro_##name
     BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
     BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
     BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
@@ -304,6 +328,16 @@ public:
         dropped_audio += frames - ring.write(stereo.data(), frames);
     }
     void PollInput() override {} // sampled once per presented frame, including while paused
+    const char* MappedButtonName(int game_button) const {
+        constexpr const char* names[]{"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2",
+                                      "L3", "R3", "Options", "Create", "Touchpad"};
+        const int button = mapping[game_button];
+        return button >= 0 && button < Eden::kPadButtons ? names[button] : "?";
+    }
+    std::string CoinHint() const {
+        return std::string("Left coin ") + MappedButtonName(Eden::game_zl) +
+            "    Right coin " + MappedButtonName(Eden::game_zr);
+    }
     std::int16_t Input(unsigned port, unsigned device, unsigned index, unsigned id) override {
         if (paused || port) return 0;
         if (device == RETRO_DEVICE_ANALOG) return Retro::Analog(game_pad, index, id);
@@ -464,13 +498,11 @@ public:
             text(launch_failed ? "Select: choose    Back: return to Library" :
                 "Left / Right: state slot    Select: choose    Back: resume", 470, 785, 22, 0xc9c3d1, 980);
             if (system == System::nds && !launch_failed) {
-                constexpr const char* names[]{"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2",
-                                              "L3", "R3", "Options", "Create", "Touchpad"};
-                const auto key = [&](int game_button) { const int button = mapping[game_button];
-                    return button >= 0 && button < Eden::kPadButtons ? names[button] : "?"; };
-                const auto hint = std::string("Stylus: touchpad / right stick + ") + key(Eden::game_zr) +
-                    "    Layout: " + key(Eden::game_right_stick);
+                const auto hint = std::string("Stylus: touchpad / right stick + ") + MappedButtonName(Eden::game_zr) +
+                    "    Layout: " + MappedButtonName(Eden::game_right_stick);
                 text(hint, 470, 750, 20, 0xc9c3d1, 980);
+            } else if (system == System::vs && !launch_failed) {
+                text(CoinHint(), 470, 750, 20, 0xc9c3d1, 980);
             }
             if (!pad.connected)
                 text("Controller disconnected. Reconnect to continue.", 470, 835, 22, 0xffb46c, 980);
@@ -481,7 +513,8 @@ public:
             text(notification, 270, 1018, 26, 0xffffff, 1380);
         } else if (Clock::now() < hint_until) {
             list.rounded_rect({515, 980, 890, 65}, 12, Color::rgb(0x101018, menu_access.PanelAlpha(.85f)));
-            text("Your Nightshade button mapping applies. Touchpad + L1: pause", 550, 1022, 22, 0xffffff, 820);
+            text(system == System::vs ? CoinHint() + "    Touchpad + L1 to pause" :
+                 "Your Nightshade button mapping applies. Touchpad + L1: pause", 550, 1022, 22, 0xffffff, 820);
         }
         const auto core = Describe(system).core;
         if (core_texture && (core == "mgba" || core == "fceumm" || core == "bsnes" || core == "melondsds") &&
@@ -722,6 +755,9 @@ std::string RunNativeSession(const std::string& key, bool settings_only) {
 #endif
 #ifdef NIGHTSHADE_CORE_FCEUMM_REVISION
     if (launch.core_id == "fceumm") launch.core_revision = NIGHTSHADE_CORE_FCEUMM_REVISION;
+#endif
+#ifdef NIGHTSHADE_CORE_MESEN_REVISION
+    if (launch.core_id == "mesen") launch.core_revision = NIGHTSHADE_CORE_MESEN_REVISION;
 #endif
 #ifdef NIGHTSHADE_CORE_MELONDSDS_REVISION
     if (launch.core_id == "melondsds") launch.core_revision = NIGHTSHADE_CORE_MELONDSDS_REVISION;

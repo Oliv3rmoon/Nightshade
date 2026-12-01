@@ -30,8 +30,10 @@ inline bool NativeCoreIncluded(System system) {
     if (system == System::gb || system == System::gbc || system == System::gba || system == System::sgb) return true;
 #endif
 #ifdef NIGHTSHADE_CORE_FCEUMM
-    // VS coin/DIP controls still require integration.
     if (system == System::nes || system == System::fds) return true;
+#endif
+#ifdef NIGHTSHADE_CORE_MESEN
+    if (system == System::vs) return true;
 #endif
 #ifdef NIGHTSHADE_CORE_BSNES
     // Satellaview still needs setup and runtime verification.
