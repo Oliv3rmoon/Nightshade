@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pe/ui/compatibility_prompt.hpp"
+#include "../../../compatibility_submit.h"
+
+#include <chrono>
 
 namespace pe::ui {
 namespace {
@@ -11,21 +14,41 @@ constexpr gfx::Rect kPanel{230, 86, 1460, 908};
 }
 
 CompatibilityPrompt::CompatibilityPrompt(std::optional<Nightshade::Compatibility::Draft> report,
-                                         std::string_view release, std::string directory, MenuBinding menu)
-    : report_(report), release_(release), directory_(std::move(directory)), menu_(menu) {
+                                         std::string_view release, std::string directory, MenuBinding menu,
+                                         Sender sender, std::string destination)
+    : report_(report), release_(release), directory_(std::move(directory)),
+      sender_(std::move(sender)), destination_(std::move(destination)), menu_(menu) {
     if (report_) preview_ = Nightshade::Compatibility::Encode(*report_, release_, outcome_);
+}
+
+CompatibilityPrompt::~CompatibilityPrompt() {
+    transfer_stop_ = true;
+}
+
+void CompatibilityPrompt::Tick() {
+    if (!transfer_.valid() || transfer_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return;
+    const bool sent = transfer_.get();
+    status_ = sent ? Status::sent : Status::send_failed;
+    if (!sent && transfer_stop_) preview_.clear();
 }
 
 void CompatibilityPrompt::Press(Key key) {
     if (!Open()) return;
     key = menu_key_for(key, menu_);
-    if (key == Key::circle || (key == Key::cross && (row_ == Row::not_now || status_ == Status::exported))) {
+    if (status_ == Status::sending) {
+        if (key == Key::circle) transfer_stop_ = true;
+        return;
+    }
+    const bool complete = status_ == Status::exported || status_ == Status::sent;
+    if (key == Key::circle || (key == Key::cross && (row_ == Row::not_now || complete))) {
         preview_.clear();
         return;
     }
-    if (status_ == Status::exported) return;
+    if (complete) return;
     if (key == Key::up || key == Key::down) {
-        row_ = static_cast<Row>(std::clamp(static_cast<int>(row_) + (key == Key::down ? 1 : -1), 0, 2));
+        const int last = sender_ ? static_cast<int>(Row::send) : static_cast<int>(Row::export_report);
+        row_ = static_cast<Row>(std::clamp(static_cast<int>(row_) + (key == Key::down ? 1 : -1), 0, last));
         return;
     }
     if (row_ == Row::outcome && (key == Key::left || key == Key::right || key == Key::cross)) {
@@ -34,11 +57,38 @@ void CompatibilityPrompt::Press(Key key) {
             key == Key::left ? count - 1 : 0;
         outcome_ = outcomes[static_cast<std::size_t>(next)];
         preview_ = Nightshade::Compatibility::Encode(*report_, release_, outcome_);
+        receipt_.clear();
         status_ = Status::preview;
-    } else if (row_ == Row::export_report && key == Key::cross) {
-        if (!outcome_) { status_ = Status::choose_outcome; row_ = Row::outcome; }
-        else status_ = Nightshade::Compatibility::Export(directory_, *report_, release_, *outcome_) ?
+        return;
+    }
+    if ((row_ != Row::export_report && row_ != Row::send) || key != Key::cross) return;
+    if (!outcome_) {
+        status_ = Status::choose_outcome;
+        row_ = Row::outcome;
+        return;
+    }
+    if (row_ == Row::export_report) {
+        status_ = Nightshade::Compatibility::Export(directory_, *report_, release_, *outcome_) ?
             Status::exported : Status::failed;
+        return;
+    }
+    try {
+        if (receipt_.empty()) receipt_ = Nightshade::Compatibility::NewReceipt();
+        if (receipt_.empty()) {
+            status_ = Status::send_failed;
+            return;
+        }
+        transfer_stop_ = false;
+        transfer_ = std::async(std::launch::async, [send = sender_, body = preview_, receipt = receipt_, stop = &transfer_stop_] {
+            try {
+                return send(body, receipt, *stop);
+            } catch (...) {
+                return false;
+            }
+        });
+        status_ = Status::sending;
+    } catch (...) {
+        status_ = Status::send_failed;
     }
 }
 
@@ -56,11 +106,13 @@ void CompatibilityPrompt::Draw(gfx::DrawList& list, const Fonts& fonts) const {
     const float left = kPanel.x + 48, width = kPanel.w - 96;
     text(tr("Compatibility report"), left, 171, 44, theme.title, width);
     const bool exported = status_ == Status::exported;
-    text(exported ? tr("Saved on this console.") : tr("Review your report before exporting it."),
-         left, 222, 27, theme.copy, width);
+    const bool sent = status_ == Status::sent;
+    const auto subtitle = exported ? tr("Saved on this console.") :
+        sender_ ? std::string_view(destination_) : tr("Review your report before exporting it.");
+    text(subtitle, left, 222, 27, theme.copy, width);
     if (exported) {
         text(directory_ + "/" + Nightshade::Compatibility::kExportName, left, 292, 25, theme.title, width);
-    } else {
+    } else if (!sent) {
         list.rounded_rect({left, 253, width, 351}, 16, theme.base);
         std::string_view remaining = preview_;
         float baseline = 287;
@@ -73,20 +125,25 @@ void CompatibilityPrompt::Draw(gfx::DrawList& list, const Fonts& fonts) const {
         }
     }
     const auto row = [&](int place, std::string_view label, bool focused) {
-        const gfx::Rect bounds{left, 629.0f + place * 81, width, 68};
+        const gfx::Rect bounds{left, 629.0f + place * 70, width, 60};
         list.bordered_rect(bounds, 14, focused ? theme.row_focus : theme.row,
             focused ? 2.0f : 0.0f, theme.accent_pale);
         text(label, bounds.x + 24, baseline(bounds.y, bounds.h, 29), 29, theme.title, bounds.w - 48);
     };
-    if (exported) { row(0, tr("Done"), true); return; }
+    if (exported || sent) { row(0, tr("Done"), true); return; }
     row(0, tr("Not now"), row_ == Row::not_now);
     const auto outcome = outcome_ ? tr(labels[static_cast<std::size_t>(*outcome_)]) : tr("Choose a result");
     row(1, std::string("‹  ") + outcome + "  ›", row_ == Row::outcome);
     row(2, tr("Export JSON"), row_ == Row::export_report);
+    if (sender_) row(3, tr("Send to public log"), row_ == Row::send);
+    if (status_ == Status::sending)
+        text(tr("Connecting..."), left, 938, 24, theme.copy, width);
+    if (status_ == Status::send_failed)
+        text(tr("Connection failed"), left, 938, 24, theme.warning, width);
     if (status_ == Status::failed)
-        text(tr("Could not save. Please try again."), left, 928, 24, theme.warning, width);
+        text(tr("Could not save. Please try again."), left, 938, 24, theme.warning, width);
     if (status_ == Status::choose_outcome)
-        text(tr("Choose a result"), left, 928, 24, theme.warning, width);
+        text(tr("Choose a result"), left, 938, 24, theme.warning, width);
 }
 
 } // namespace pe::ui

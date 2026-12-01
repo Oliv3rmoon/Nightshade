@@ -9,6 +9,7 @@
 #include "loading_art.h"
 #include "audio_out_init.h"
 #include "boot_trace.h"
+#include "compatibility_submit.h"
 #include "diagnostics.h"
 #include "eden_services.h"
 #include "update_notice.h"
@@ -257,8 +258,21 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
 #endif
         pe::ui::RuntimeLauncher launcher(services, textures, fonts, batch, first_start, Eden::kDataDir,
                                         audio_ready ? mixer.get() : nullptr, LoadLanguage, has_belladonna);
+        pe::ui::CompatibilityPrompt::Sender report_sender;
+        std::string report_destination;
+        if (report && Eden::FilesystemAccess()) {
+            const auto endpoint = Nightshade::Compatibility::ConfiguredEndpoint(
+                Eden::ConfigFile("compatibility-service.txt"));
+            if (!endpoint.empty()) {
+                report_destination = endpoint.substr(0, endpoint.size() - Nightshade::Compatibility::kReportPath.size());
+                report_sender = [endpoint](const auto& body, const auto& receipt, const auto& stop) {
+                    return Nightshade::Compatibility::Submit(endpoint, body, receipt, stop);
+                };
+            }
+        }
         pe::ui::CompatibilityPrompt compatibility(report, Eden::kAppVersion, Eden::ConfigDir(),
-                                                   services.preferences().menu_bind);
+                                                   services.preferences().menu_bind,
+                                                   std::move(report_sender), std::move(report_destination));
         int menu_volume = launcher.menu_volume();
         mixer->set_bus_gain(pe::audio::Bus::ui, MenuGain(menu_volume));
         std::fprintf(stderr, "EDEN_LAUNCHER display=%dx%d sounds=%d audio=%d ready_ms=%lld\n", display.width(),
@@ -339,6 +353,7 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
 #endif
             // The built-in report owns this whole input batch, including the
             // button that dismisses it. Never pass the draft or its choices to packs.
+            compatibility.Tick();
             const bool report_prompt = compatibility.Open();
             radio_input_event_t input{};
             while (radio_input_next(&input)) {

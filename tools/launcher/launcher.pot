@@ -448,11 +448,11 @@ msgstr ""
 msgid "Connected"
 msgstr ""
 
-#: pe/ui/multiplayer.cpp, pe/ui/showcase.cpp
+#: pe/ui/compatibility_prompt.cpp, pe/ui/multiplayer.cpp, pe/ui/showcase.cpp
 msgid "Connecting..."
 msgstr ""
 
-#: pe/ui/multiplayer.cpp, pe/ui/showcase.cpp
+#: pe/ui/compatibility_prompt.cpp, pe/ui/multiplayer.cpp, pe/ui/showcase.cpp
 msgid "Connection failed"
 msgstr ""
 
@@ -2254,6 +2254,10 @@ msgstr ""
 #. Why a game did not start (the file is gone).
 #: eden_services.cpp
 msgid "Selected ROM is no longer available"
+msgstr ""
+
+#: pe/ui/compatibility_prompt.cpp
+msgid "Send to public log"
 msgstr ""
 
 #: pe/ui/save_sync.cpp

@@ -3129,3 +3129,7 @@ msgstr "Välj ett resultat"
 
 msgid "Export JSON"
 msgstr "Exportera JSON"
+
+#: pe/ui/compatibility_prompt.cpp
+msgid "Send to public log"
+msgstr "Skicka till offentlig logg"
