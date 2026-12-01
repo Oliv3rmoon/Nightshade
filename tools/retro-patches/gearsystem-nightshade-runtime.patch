@@ -1,0 +1,492 @@
+diff --git a/platforms/libretro/libretro.cpp b/platforms/libretro/libretro.cpp
+index fbf37a4edeb071dc3148ce49bfb8a51f3ea3e2f5..cbfe67e8040c0bfb057327cf73f7814325f2bf85 100644
+--- a/platforms/libretro/libretro.cpp
++++ b/platforms/libretro/libretro.cpp
+@@ -212,6 +212,7 @@ void retro_set_environment(retro_environment_t cb)
+ {
+     environ_cb = cb;
+     set_controller_info();
++#ifndef NIGHTSHADE_GEARSYSTEM
+     static const struct retro_subsystem_memory_info memory1[] = {
+         { "srm", GEARSYSTEM_LINK_RAM_1 }
+     };
+@@ -227,6 +228,7 @@ void retro_set_environment(retro_environment_t cb)
+         { NULL, NULL, NULL, 0, 0 }
+     };
+     environ_cb(RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO, (void*)subsystems);
++#endif
+     libretro_set_core_options(environ_cb, &categories_supported);
+ }
+ 
+@@ -237,6 +239,7 @@ void retro_init(void)
+     else
+         log_cb = fallback_log;
+ 
++#ifndef NIGHTSHADE_GEARSYSTEM
+     const char *dir = NULL;
+     if (environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &dir) && dir)
+         snprintf(retro_system_directory, sizeof(retro_system_directory), "%s", dir);
+@@ -256,6 +259,9 @@ void retro_init(void)
+         vfs_interface = vfs_interface_info.iface;
+     else
+         vfs_interface = NULL;
++#else
++    log_cb(RETRO_LOG_INFO, "%s (%s) libretro\n", GS_TITLE, EMULATOR_BUILD);
++#endif
+ 
+     init_instances(1);
+ 
+@@ -367,7 +373,11 @@ void retro_get_system_info(struct retro_system_info *info)
+     info->library_name     = GS_TITLE;
+     info->library_version  = GS_VERSION;
+     info->need_fullpath    = false;
++#ifdef NIGHTSHADE_GEARSYSTEM
++    info->valid_extensions = "sms|gg";
++#else
+     info->valid_extensions = "sms|gg|sg|mv|bin|rom";
++#endif
+ }
+ 
+ void retro_get_system_av_info(struct retro_system_av_info *info)
+@@ -450,6 +460,9 @@ static bool load_rom(GearsystemCore* target, const struct retro_game_info* info)
+     if (IsValidPointer(info->data) && (info->size > 0))
+         return target->LoadROMFromBuffer(reinterpret_cast<const u8*>(info->data), info->size, &config, path);
+ 
++#ifdef NIGHTSHADE_GEARSYSTEM
++    return false;
++#else
+     if (!path[0])
+         return false;
+ 
+@@ -486,6 +499,7 @@ static bool load_rom(GearsystemCore* target, const struct retro_game_info* info)
+ 
+     SafeDeleteArray(buffer);
+     return loaded;
++#endif
+ }
+ 
+ bool retro_load_game(const struct retro_game_info* info)
+@@ -499,6 +513,22 @@ static bool load_game(const struct retro_game_info* info, const struct retro_gam
+     if (!info)
+         return false;
+ 
++#ifdef NIGHTSHADE_GEARSYSTEM
++    const char* suffix = info->path ? strrchr(info->path, '.') : nullptr;
++    if (second || !suffix)
++        return false;
++    std::string extension(suffix);
++    for (char& c : extension)
++        if (c >= 'A' && c <= 'Z')
++            c += 'a' - 'A';
++    if (extension == ".sms")
++        config.system = Cartridge::CartridgeSMS;
++    else if (extension == ".gg")
++        config.system = Cartridge::CartridgeGG2ASIC;
++    else
++        return false;
++#endif
++
+     init_instances(1);
+     check_variables();
+     load_bootroms(core);
+@@ -618,9 +648,16 @@ unsigned retro_get_region(void)
+ 
+ bool retro_load_game_special(unsigned type, const struct retro_game_info* info, size_t num)
+ {
++#ifdef NIGHTSHADE_GEARSYSTEM
++    (void)type;
++    (void)info;
++    (void)num;
++    return false;
++#else
+     if (type != GEARSYSTEM_LINK_SUBSYSTEM || !info || num != 2)
+         return false;
+     return load_game(&info[0], &info[1]);
++#endif
+ }
+ 
+ size_t retro_serialize_size(void)
+@@ -767,6 +804,7 @@ void retro_cheat_set(unsigned index, bool enabled, const char *code)
+     apply_cheats();
+ }
+ 
++#ifndef NIGHTSHADE_GEARSYSTEM
+ static bool load_bootrom_file(GearsystemCore* target, const char* path, bool gg)
+ {
+     if (!vfs_interface)
+@@ -837,6 +875,13 @@ static void load_bootroms(GearsystemCore* target)
+     target->GetMemory()->EnableBootromSMS(bootrom_sms);
+     target->GetMemory()->EnableBootromGG(bootrom_gg);
+ }
++#else
++static void load_bootroms(GearsystemCore* target)
++{
++    target->GetMemory()->EnableBootromSMS(false);
++    target->GetMemory()->EnableBootromGG(false);
++}
++#endif
+ 
+ static void set_controller_info(void)
+ {
+@@ -1358,6 +1403,7 @@ static void apply_variables(GearsystemCore* core)
+         sports_pad_sensitivity = atoi(var.value);
+     }
+ 
++#ifndef NIGHTSHADE_GEARSYSTEM
+     var.key = "gearsystem_system";
+     var.value = NULL;
+ 
+@@ -1382,6 +1428,7 @@ static void apply_variables(GearsystemCore* core)
+         else 
+             config.system = Cartridge::CartridgeUnknownSystem;
+     }
++#endif
+ 
+     var.key = "gearsystem_region";
+     var.value = NULL;
+@@ -1536,6 +1583,7 @@ static void apply_variables(GearsystemCore* core)
+             core->GetVideo()->SetNoSpriteLimit(false);
+     }
+ 
++#ifndef NIGHTSHADE_GEARSYSTEM
+     var.key = "gearsystem_bios_sms";
+     var.value = NULL;
+ 
+@@ -1557,6 +1605,7 @@ static void apply_variables(GearsystemCore* core)
+         else
+             bootrom_gg = false;
+     }
++#endif
+ 
+     var.key = "gearsystem_ym2413";
+     var.value = NULL;
+@@ -1617,6 +1666,7 @@ static void check_variables(void)
+ {
+     struct retro_variable var = {};
+ 
++#ifndef NIGHTSHADE_GEARSYSTEM
+     var.key = "gearsystem_link_enable";
+     var.value = NULL;
+     link_enabled = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && strcmp(var.value, "Enabled") == 0;
+@@ -1656,6 +1706,7 @@ static void check_variables(void)
+         else
+             link_audio = 0;
+     }
++#endif
+ 
+     for (unsigned i = 0; i < instance_count; i++)
+         apply_variables(instances[i].core);
+diff --git a/platforms/libretro/libretro_core_options.h b/platforms/libretro/libretro_core_options.h
+index da4a3af9d7de070eaacd3fbfc224b46be590f2f0..b9cec27e835e622df60078ac72baa64759763493 100644
+--- a/platforms/libretro/libretro_core_options.h
++++ b/platforms/libretro/libretro_core_options.h
+@@ -56,7 +56,9 @@ struct retro_core_option_v2_category option_cats_us[] = {
+         "Input",
+         "Configure controller behavior, light gun, paddle and Sports Pad settings."
+     },
++#ifndef NIGHTSHADE_GEARSYSTEM
+     { "link", "Link Cable", "Configure Game Gear link cable emulation, screen layout and audio." },
++#endif
+     { NULL, NULL, NULL },
+ };
+ 
+@@ -64,6 +66,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+ 
+     /* System */
+ 
++#ifndef NIGHTSHADE_GEARSYSTEM
+     {
+         "gearsystem_system",
+         "System (restart)",
+@@ -84,6 +87,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+         },
+         "Auto"
+     },
++#endif
+     {
+         "gearsystem_region",
+         "Region (restart)",
+@@ -153,6 +157,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+         },
+         "Auto"
+     },
++#ifndef NIGHTSHADE_GEARSYSTEM
+     {
+         "gearsystem_bios_sms",
+         "Master System BIOS (restart)",
+@@ -182,6 +187,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+         "Disabled"
+     },
+ 
++#endif
+     /* Video */
+ 
+     {
+@@ -543,6 +549,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+         "8"
+     },
+ 
++#ifndef NIGHTSHADE_GEARSYSTEM
+     {
+         "gearsystem_link_enable",
+         "Game Link Cable Enable (restart)",
+@@ -616,6 +623,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+         "Screen 1"
+     },
+ 
++#endif
+     { NULL, NULL, NULL, NULL, NULL, NULL, {{0}}, NULL },
+ };
+ 
+diff --git a/platforms/libretro/nightshade_ym2413.cpp b/platforms/libretro/nightshade_ym2413.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..801cdc01fcc2f10a019141248c0aa609b9dd248c
+--- /dev/null
++++ b/platforms/libretro/nightshade_ym2413.cpp
+@@ -0,0 +1,176 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "YM2413.h"
++
++#include <algorithm>
++#include <array>
++#include <istream>
++#include <ostream>
++
++namespace {
++constexpr int kFraction = 1 << kYM2413SampleAccuracy;
++constexpr int kMaxFrameCycles = GS_LINES_PER_FRAME_PAL * GS_CYCLES_PER_LINE;
++}
++
++YM2413::YM2413()
++    : m_iCycleCounter(0), m_iSampleCounter(0), m_iSampleRateFactor(0), m_pBuffer(nullptr),
++      m_iBufferIndex(0), m_ElapsedCycles(0), m_iClockRate(0), m_RegisterF2(0),
++      m_CurrentSample(0), m_bEnabled(false), m_pOpll(nullptr)
++{
++}
++
++YM2413::~YM2413()
++{
++    if (m_pOpll)
++        OPLL_delete(m_pOpll);
++    delete[] m_pBuffer;
++}
++
++void YM2413::Init(int clockRate)
++{
++    m_pBuffer = new s16[GS_AUDIO_BUFFER_SIZE];
++    Reset(clockRate);
++}
++
++void YM2413::Reset(int clockRate)
++{
++    if (!m_pOpll || m_iClockRate != clockRate)
++    {
++        if (m_pOpll)
++            OPLL_delete(m_pOpll);
++        m_pOpll = OPLL_new(clockRate, GS_AUDIO_SAMPLE_RATE);
++    }
++    if (m_pOpll)
++        OPLL_reset(m_pOpll);
++
++    m_iClockRate = clockRate;
++    m_iSampleRateFactor = static_cast<int>((static_cast<s64>(GS_AUDIO_SAMPLE_RATE) * kFraction + clockRate / 2) / clockRate);
++    m_iSampleCounter = 0;
++    m_iBufferIndex = 0;
++    m_ElapsedCycles = 0;
++    m_RegisterF2 = 0;
++    m_bEnabled = false;
++}
++
++void YM2413::Write(u8 port, u8 value)
++{
++    if (port & 2)
++        m_RegisterF2 = value & 1;
++    else if (m_pOpll)
++    {
++        if (port & 1)
++            Sync();
++        OPLL_writeIO(m_pOpll, port, value);
++    }
++}
++
++u8 YM2413::Read()
++{
++    return 0xF8 | m_RegisterF2;
++}
++
++u8 YM2413::GetSelectedRegister() const
++{
++    return m_pOpll ? static_cast<u8>(m_pOpll->adr) : 0;
++}
++
++void YM2413::Tick(unsigned int clockCycles)
++{
++    m_ElapsedCycles += clockCycles;
++}
++
++int YM2413::EndFrame(s16* samples)
++{
++    Sync();
++    const int size = m_iBufferIndex;
++    if (samples)
++        std::copy_n(m_pBuffer, size, samples);
++    m_iBufferIndex = 0;
++    return samples ? size : 0;
++}
++
++void YM2413::Enable(bool enabled)
++{
++    if (m_bEnabled == enabled)
++        return;
++    Sync();
++    m_bEnabled = enabled;
++}
++
++INLINE void YM2413::WriteSample(s16 sample)
++{
++    if (m_iBufferIndex >= GS_AUDIO_BUFFER_SIZE)
++        return;
++    m_pBuffer[m_iBufferIndex++] = sample;
++    m_pBuffer[m_iBufferIndex++] = sample;
++}
++
++void YM2413::Sync()
++{
++    const s64 total = m_iSampleCounter + static_cast<s64>(m_ElapsedCycles) * m_iSampleRateFactor;
++    const int samples = static_cast<int>(total / kFraction);
++    m_iSampleCounter = static_cast<int>(total % kFraction);
++    m_ElapsedCycles = 0;
++    for (int i = 0; i < samples; ++i)
++        WriteSample(m_pOpll && m_bEnabled ? OPLL_calc(m_pOpll) : 0);
++}
++
++void YM2413::SaveState(std::ostream& stream)
++{
++    // The upstream emu2413 state helper writes internal pointers. Store the
++    // hardware-visible registers and timing instead, then replay on restore.
++    const std::array<u8, 0x40> empty{};
++    const std::array<u8, 3> control{{GetSelectedRegister(), m_RegisterF2, static_cast<u8>(m_bEnabled)}};
++    stream.write(reinterpret_cast<const char*>(control.data()), control.size());
++    stream.write(reinterpret_cast<const char*>(m_pOpll ? m_pOpll->reg : empty.data()), empty.size());
++    stream.write(reinterpret_cast<const char*>(&m_iSampleCounter), sizeof(m_iSampleCounter));
++    stream.write(reinterpret_cast<const char*>(&m_ElapsedCycles), sizeof(m_ElapsedCycles));
++    stream.write(reinterpret_cast<const char*>(&m_iBufferIndex), sizeof(m_iBufferIndex));
++    std::array<s16, GS_AUDIO_BUFFER_SIZE> pending{};
++    std::copy_n(m_pBuffer, m_iBufferIndex, pending.data());
++    stream.write(reinterpret_cast<const char*>(pending.data()), sizeof(pending));
++}
++
++void YM2413::LoadState(std::istream& stream, int version)
++{
++    static_cast<void>(version);
++    std::array<u8, 3> control{};
++    std::array<u8, 0x40> registers{};
++    int sample_counter = 0, elapsed = 0, size = 0;
++    stream.read(reinterpret_cast<char*>(control.data()), control.size());
++    stream.read(reinterpret_cast<char*>(registers.data()), registers.size());
++    stream.read(reinterpret_cast<char*>(&sample_counter), sizeof(sample_counter));
++    stream.read(reinterpret_cast<char*>(&elapsed), sizeof(elapsed));
++    stream.read(reinterpret_cast<char*>(&size), sizeof(size));
++    if (!stream || control[1] > 1 || control[2] > 1 || sample_counter < 0 || sample_counter >= kFraction ||
++        elapsed < 0 || elapsed > kMaxFrameCycles || size < 0 || size > GS_AUDIO_BUFFER_SIZE || size % 2 != 0)
++    {
++        stream.setstate(std::ios::failbit);
++        return;
++    }
++
++    stream.read(reinterpret_cast<char*>(m_pBuffer), GS_AUDIO_BUFFER_SIZE * sizeof(*m_pBuffer));
++    if (!stream)
++        return;
++    if (m_pOpll)
++    {
++        OPLL_reset(m_pOpll);
++        for (unsigned i = 0; i < registers.size(); ++i)
++        {
++            // emu2413 maps these unused addresses onto the previous register.
++            if ((i >= 0x19 && i <= 0x1f) || (i >= 0x29 && i <= 0x2f) || (i >= 0x39 && i <= 0x3f))
++                continue;
++            OPLL_writeReg(m_pOpll, i, registers[i]);
++        }
++        OPLL_writeIO(m_pOpll, 0, control[0]);
++    }
++    m_RegisterF2 = control[1];
++    m_bEnabled = control[2] != 0;
++    m_iSampleCounter = sample_counter;
++    m_ElapsedCycles = elapsed;
++    m_iBufferIndex = size;
++}
++
++void YM2413::LoadStateV1(std::istream& stream)
++{
++    stream.setstate(std::ios::failbit);
++}
+diff --git a/src/GearsystemCore.cpp b/src/GearsystemCore.cpp
+index c9541d77acc971cbd0915622659c340f950d3242..22accfbf5555f5a77371652a19499579296d4791 100644
+--- a/src/GearsystemCore.cpp
++++ b/src/GearsystemCore.cpp
+@@ -1149,8 +1149,12 @@ bool GearsystemCore::LoadState(std::istream& stream)
+ 
+     if (header.magic != GS_SAVESTATE_MAGIC || header.version < GS_SAVESTATE_MIN_VERSION || header.version > GS_SAVESTATE_VERSION)
+     {
++#ifdef NIGHTSHADE_GEARSYSTEM
++        return false;
++#else
+         Log("Save state header does not match current version, trying V1 format...");
+         return LoadStateV1(stream, size);
++#endif
+     }
+ 
+ #if !defined(__LIBRETRO__)
+@@ -1191,7 +1195,7 @@ bool GearsystemCore::LoadState(std::istream& stream)
+         m_pMemory->GetBootromRule()->LoadState(stream, header.version);
+     m_pProcessor->GetIOPOrts()->LoadState(stream, header.version);
+ 
+-    return true;
++    return !stream.fail();
+ }
+ 
+ bool GearsystemCore::LoadStateV1(std::istream& stream, size_t size)
+diff --git a/src/YM2413.h b/src/YM2413.h
+index 90aab45f1c70eb0a20715b9a44ae0c2267452bdf..f064464b5c46041145b0a2327dce275231eb3c92 100644
+--- a/src/YM2413.h
++++ b/src/YM2413.h
+@@ -3,7 +3,11 @@
+ 
+ #include "definitions.h"
+ #include "log.h"
++#ifdef NIGHTSHADE_GEARSYSTEM
++#include <emu2413.h>
++#else
+ #include "audio/emu2413/emu2413.h"
++#endif
+ 
+ class YM2413
+ {
+@@ -40,6 +44,9 @@ private:
+     u8 m_RegisterF2;
+     s16 m_CurrentSample;
+     bool m_bEnabled;
++#ifdef NIGHTSHADE_GEARSYSTEM
++    OPLL* m_pOpll;
++#endif
+ };
+ 
+ const int kYM2413SampleAccuracy = 16;
+diff --git a/src/definitions.h b/src/definitions.h
+index 458e270adbcd1cf72a2e7ef964521518be1ab158..e11c37feb022f1546dce4b0dafa9135be24780bd 100644
+--- a/src/definitions.h
++++ b/src/definitions.h
+@@ -143,8 +143,13 @@ typedef int64_t s64;
+ #define GS_AUDIO_QUEUE_SIZE 1792
+ 
+ #define GS_SAVESTATE_MAGIC 0x03121220
++#ifdef NIGHTSHADE_GEARSYSTEM
++#define GS_SAVESTATE_VERSION 112
++#define GS_SAVESTATE_MIN_VERSION 112
++#else
+ #define GS_SAVESTATE_VERSION 111
+ #define GS_SAVESTATE_MIN_VERSION 100
++#endif
+ #define GS_SAVESTATE_VERSION_V1 1
+ 
+ enum GS_Color_Format

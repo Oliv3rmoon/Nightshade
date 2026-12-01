@@ -1,6 +1,48 @@
 {
   "version": 1,
   "cores": {
+    "gearsystem": {
+      "repository": "https://github.com/drhelius/Gearsystem.git",
+      "revision": "7babc530c30b5bfd06f300a899e44074f8cadcbc",
+      "license": "GPL-3.0-or-later",
+      "license_file": "LICENSE",
+      "systems": [
+        "mastersystem",
+        "gamegear"
+      ],
+      "target": "gearsystem_libretro",
+      "ignored_source_symlinks": [
+        ".agents/skills/gearsystem-debugging",
+        ".agents/skills/gearsystem-romhacking"
+      ],
+      "configure": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "NIGHTSHADE_GEARSYSTEM_REVISION": "7babc530c30b"
+      },
+      "dependencies": {
+        "emu2413": {
+          "repository": "https://github.com/digital-sound-antiques/emu2413.git",
+          "revision": "01e190e16480cc957ac9895100884aaba39ca2bc",
+          "license": "MIT",
+          "license_file": "LICENSE"
+        }
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/gearsystem-portable-build.patch",
+          "sha256": "efe969ba35216114bf0e7132175a65ab2ed8d3b5b7e6f805f4740f089e944516"
+        },
+        {
+          "path": "tools/retro-patches/gearsystem-nightshade-runtime.patch",
+          "sha256": "a68d25fec73dbe3cbcc4b1312d852d6d6f760c0aa044fa2d75a941b7e4845158"
+        },
+        {
+          "path": "tools/retro-patches/gearsystem-emu2413-signed-output.patch",
+          "sha256": "96bf34d1bc1cd8da869711e7aed3a2e1ac338eb3cf783233856888a0d11c889a",
+          "dependency": "emu2413"
+        }
+      ]
+    },
     "swanstation": {
       "repository": "https://github.com/libretro/swanstation.git",
       "revision": "631f0fb31b809e0f889d7c551fe695788e39c1d3",

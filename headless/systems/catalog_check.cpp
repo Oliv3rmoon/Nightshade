@@ -9,6 +9,7 @@
 #define NIGHTSHADE_CORE_MESEN 1
 #define NIGHTSHADE_CORE_MESENS 1
 #define NIGHTSHADE_CORE_SWANSTATION 1
+#define NIGHTSHADE_CORE_GEARSYSTEM 1
 #define NIGHTSHADE_CORE_MEDNAFEN_VB 1
 #define NIGHTSHADE_CORE_POKEMINI 1
 #include "catalog.h"
@@ -88,7 +89,8 @@ static void PlannedSystems(const fs::path& base) {
     // Even with every engine compiled in, only the integrated systems can start.
     const std::set<System> runnable{System::n64, System::nds, System::gb, System::gbc, System::gba, System::sgb,
                                     System::nes, System::fds, System::snes, System::vs, System::satellaview,
-                                    System::virtualboy, System::pokemini, System::ps1};
+                                    System::virtualboy, System::pokemini, System::ps1, System::mastersystem,
+                                    System::gamegear};
     for (const auto& d : kSystems) {
         assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
         if (runnable.contains(d.system)) assert(d.status == Status::development);
@@ -515,8 +517,7 @@ static void DeferredCatalogSystems(const fs::path& base) {
     struct Fixture { System system; const char* id; const char* filename; };
     constexpr Fixture fixtures[]{
         {System::psp, "psp", "Example.ISO"},
-        {System::genesis, "genesis", "Example.MD"}, {System::mastersystem, "mastersystem", "Example.SMS"},
-        {System::gamegear, "gamegear", "Example.GG"}, {System::segacd, "segacd", "Example.CHD"},
+        {System::genesis, "genesis", "Example.MD"}, {System::segacd, "segacd", "Example.CHD"},
         {System::saturn, "saturn", "Example.CCD"}, {System::dreamcast, "dreamcast", "Example.GDI"},
         {System::pcengine, "pcengine", "Example.PCE"}, {System::neogeo, "neogeo", "Example.ZIP"},
     };
@@ -607,7 +608,7 @@ static void ClassicFirmware(const fs::path& base) {
 
 static void ArchiveCatalogFormats(const fs::path& base) {
     const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::vs, System::snes,
-                                    System::satellaview, System::neogeo};
+                                    System::satellaview, System::mastersystem, System::gamegear, System::neogeo};
     for (const auto& descriptor : kSystems) {
         assert(Accepts(descriptor.system, "Collection.ZiP") == supported.contains(descriptor.system));
         assert(Accepts(descriptor.system, "Collection.7Z") == supported.contains(descriptor.system));
@@ -630,6 +631,8 @@ static void ArchiveCatalogFormats(const fs::path& base) {
     assert(AcceptsArchiveMember(System::satellaview, "Satellaview/Memory.BS"));
     assert(AcceptsArchiveMember(System::satellaview, "Cartridge.SFC") && AcceptsArchiveMember(System::satellaview, "Cartridge.SMC"));
     assert(!AcceptsArchiveMember(System::satellaview, "Game.st") && !AcceptsArchiveMember(System::satellaview, "../Game.bs"));
+    assert(AcceptsArchiveMember(System::mastersystem, "Sega/Game.SMS") && !AcceptsArchiveMember(System::mastersystem, "Game.gg"));
+    assert(AcceptsArchiveMember(System::gamegear, "Sega/Game.GG") && !AcceptsArchiveMember(System::gamegear, "Game.sms"));
     for (const char* invalid : {"../Outside.gb", "/Outside.gb", "Nested\\Game.gb", "Folder.gb/", "x/.hidden.gb",
                                "__MACOSX/._Game.gb", "x/__MACOSX/Game.gb"})
         assert(!AcceptsArchiveMember(System::gb, invalid));
@@ -712,6 +715,24 @@ static void ArchiveCatalogFormats(const fs::path& base) {
     assert(Resolve(Key({System::vs, "arcade", "Fixture.zip"}), typed));
     assert(!Resolve(Key({System::vs, "nes", "Fixture.zip"}), typed));
     assert(!Resolve(Key({System::nes, "arcade", "Fixture.NES"}), typed));
+
+    const auto sega = folder / "sega";
+    Put(sega / "Master.SMS");
+    Put(sega / "Handheld.GG");
+    Put(sega / "Master.zip", StoredZip({"Original.sms"}));
+    Put(sega / "Handheld.ZIP", StoredZip({"Cartridges/Original.GG"}));
+    const std::vector<Root> sega_roots{{System::mastersystem, "usb", sega.string()},
+                                       {System::gamegear, "usb", sega.string()}};
+    expected = {Key({System::mastersystem, "usb", "Master.SMS"}), Key({System::mastersystem, "usb", "Master.zip"}),
+                Key({System::gamegear, "usb", "Handheld.GG"}), Key({System::gamegear, "usb", "Handheld.ZIP"})};
+    const auto sega_result = Scan(sega_roots);
+    assert(sega_result.issues.empty() && sega_result.games.size() == expected.size());
+    for (const auto& game : sega_result.games) {
+        assert(expected.erase(game.key) == 1);
+        assert(Resolve(game.key, sega_roots)->path == game.path);
+    }
+    assert(!Resolve(Key({System::mastersystem, "usb", "Handheld.ZIP"}), sega_roots));
+    assert(!Resolve(Key({System::gamegear, "usb", "Master.zip"}), sega_roots));
 }
 
 int main(int argc, char** argv) {

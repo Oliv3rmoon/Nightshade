@@ -205,6 +205,15 @@ bool ValidRoot(const Root& root) {
     for (unsigned char c : root.path) if (c < 32 || c == 127 || c == '\\') return false;
     return std::any_of(kSystems.begin(), kSystems.end(), [&](const auto& d) { return d.system == root.system; });
 }
+std::optional<System> ArchiveSibling(System system) {
+    switch (system) {
+    case System::gb: return System::gbc;
+    case System::gbc: return System::gb;
+    case System::mastersystem: return System::gamegear;
+    case System::gamegear: return System::mastersystem;
+    default: return {};
+    }
+}
 std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::path& relative,
                             ProbeCache* cache = nullptr) {
     const auto path = base / relative;
@@ -216,9 +225,9 @@ std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::pa
     const bool use_cache = cache && ValidCachePath(path_text);
     // 7z and ZIPs without a definitive member hint stay
     // visible in its configured system and the launch reader validates the contents.
-    if ((root.system == System::gb || root.system == System::gbc) && Extension(relative.filename().string()) == "zip") {
-        const auto other = root.system == System::gb ? System::gbc : System::gb;
-        const auto matches = [&] { return !AcceptsArchiveMember(other, SingleZipName(path)); };
+    const auto sibling = ArchiveSibling(root.system);
+    if (sibling && Extension(relative.filename().string()) == "zip") {
+        const auto matches = [&] { return !AcceptsArchiveMember(*sibling, SingleZipName(path)); };
         if (!(use_cache ? cache->matches(root.system, path_text, matches) : matches())) return {};
     }
     if (!result.folder && (root.system == System::gamecube || root.system == System::wii)) {
