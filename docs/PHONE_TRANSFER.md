@@ -42,7 +42,8 @@ existing game. Partial data stays staged if the filesystem refuses publication.
 ## Downloads
 
 The paired browser offers recent gameplay screenshots for the active profile
-when classic sessions have captured them. Screenshots download as 320×180 BMP
+when a classic session or a locally installed Switch game has saved one.
+Screenshots download as 320×180 BMP
 files. The optional run log lists the stages Nightshade recorded during the
 current run. The list reflects what was available when the pairing screen opened.
 

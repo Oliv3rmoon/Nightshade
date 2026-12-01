@@ -15,14 +15,28 @@ using namespace Nightshade::Retro;
 namespace fs = std::filesystem;
 struct TestHost : Host {
     unsigned buttons = 0;
+    bool hd = false;
     std::uint64_t frames = 0, samples = 0, audio_sum = 0, video_sum = 0;
+    std::array<unsigned, 2> replacements{};
     std::vector<std::string> messages;
     void Message(const std::string& text) override { messages.push_back(text); }
     void Video(const Frame& frame) override {
-        assert(frame.width == 256 && frame.height == 240);
+        assert(frame.width == (hd ? 512u : 256u) && frame.height == (hd ? 480u : 240u));
         assert(frame.format == RETRO_PIXEL_FORMAT_XRGB8888);
         const auto* pixels = static_cast<const std::uint8_t*>(frame.pixels);
         video_sum += std::accumulate(pixels, pixels + frame.height * frame.pitch, std::uint64_t{0});
+        if (hd) {
+            replacements.fill(0);
+            for (unsigned y = 0; y < frame.height; ++y) {
+                for (unsigned x = 0; x < frame.width; ++x) {
+                    std::uint32_t pixel;
+                    std::memcpy(&pixel, pixels + y * frame.pitch + x * sizeof(pixel), sizeof(pixel));
+                    const auto rgb = pixel & 0xffffffu;
+                    if (rgb == 0x5ab257u) ++replacements[0];
+                    if (rgb == 0xc83a85u) ++replacements[1];
+                }
+            }
+        }
         ++frames;
     }
     void Audio(std::span<const std::int16_t> audio, double rate) override {
@@ -46,6 +60,106 @@ static std::vector<std::uint8_t> Read(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 }
+static std::vector<std::uint8_t> OriginalTilePng() {
+    std::vector<std::uint8_t> scanlines;
+    for (unsigned y = 0; y < 16; ++y) {
+        scanlines.push_back(0);
+        for (unsigned x = 0; x < 16; ++x) {
+            const std::array<std::uint8_t, 3> color = x < 8 ?
+                std::array<std::uint8_t, 3>{0x5a, 0xb2, 0x57} : std::array<std::uint8_t, 3>{0xc8, 0x3a, 0x85};
+            scanlines.insert(scanlines.end(), color.begin(), color.end());
+        }
+    }
+    mz_ulong length = mz_compressBound(scanlines.size());
+    std::vector<std::uint8_t> compressed(length);
+    assert(mz_compress(compressed.data(), &length, scanlines.data(), scanlines.size()) == MZ_OK);
+    compressed.resize(length);
+    std::vector<std::uint8_t> png{137, 80, 78, 71, 13, 10, 26, 10};
+    const auto word = [&](std::uint32_t value) {
+        for (unsigned byte : {24, 16, 8, 0}) png.push_back(static_cast<std::uint8_t>(value >> byte));
+    };
+    const auto chunk = [&](std::string_view type, std::span<const std::uint8_t> data) {
+        word(static_cast<std::uint32_t>(data.size()));
+        const auto start = png.size();
+        png.insert(png.end(), type.begin(), type.end());
+        png.insert(png.end(), data.begin(), data.end());
+        word(mz_crc32(0, png.data() + start, png.size() - start));
+    };
+    constexpr std::uint8_t header[]{0, 0, 0, 16, 0, 0, 0, 16, 8, 2, 0, 0, 0};
+    chunk("IHDR", header);
+    chunk("IDAT", compressed);
+    chunk("IEND", {});
+    return png;
+}
+
+static void CheckHdPack(const Api& api, Launch launch, const fs::path& base) {
+    const auto folder = base / "nes-hd";
+    const auto pack = folder / "pattern.hdpack";
+    const auto art = pack / "texture" / "original.png";
+    fs::create_directories(art.parent_path());
+    launch.game_path = (folder / "pattern.nes").string();
+    launch.game_key = "nightshade-system:nes:test:pattern.nes";
+    launch.save_directory = (folder / "saves").string();
+    launch.settings_directory = (folder / "settings").string();
+    const auto rom = Test::DiagnosticNES();
+    Write(launch.game_path, rom);
+    const auto original = OriginalTilePng();
+    Write(art.string(), original);
+    std::ofstream(pack / "hires.txt") << "<ver>109\n<scale>2\n<img>texture\\original.png\n<tile>0,0,0F211630,0,0,1,Y\n";
+
+    TestHost host;
+    Session session(host);
+    assert(session.InspectOptions(api, launch));
+    const auto options = session.Options();
+    const auto available = std::find_if(options.begin(), options.end(), [](const auto& option) {
+        return option.key == NesHdPack::kOption;
+    });
+    if (available == options.end()) {
+        std::cout << "SKIP: this FCEUmm build does not include the HD pack renderer\n";
+        return;
+    }
+    assert(available->next_launch == "disabled");
+    const auto play = [&](bool hd) {
+        host.hd = hd;
+        host.buttons = 1u << RETRO_DEVICE_ID_JOYPAD_A;
+        host.replacements.fill(0);
+        assert(session.Open(api, launch));
+        for (unsigned frame = 0; frame < 24; ++frame) assert(session.Run());
+        const auto* work = static_cast<const std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+        assert(work && work[2] == 1 && session.Close());
+        if (hd) assert(host.replacements[0] > 100 && host.replacements[1] > 100);
+    };
+    play(false);
+    assert(session.SaveOption(std::string(NesHdPack::kOption), "enabled"));
+    play(true);
+    assert(Read(art.string()) == original);
+
+    const auto external = folder / "outside.png";
+    fs::rename(art, external);
+    fs::create_symlink(external, art);
+    play(false);
+    assert(fs::remove(art) && Read(external.string()) == original);
+    fs::rename(external, art);
+    fs::resize_file(art, 9u << 20);
+    play(false);
+    Write(art.string(), original);
+    play(true);
+    assert(Read(launch.game_path) == rom);
+
+    const auto archive = folder / "pattern.zip";
+    mz_zip_archive writer{};
+    assert(mz_zip_writer_init_file(&writer, archive.c_str(), 0));
+    assert(mz_zip_writer_add_mem(&writer, "nested/cart.nes", rom.data(), rom.size(), 6));
+    assert(mz_zip_writer_finalize_archive(&writer) && mz_zip_writer_end(&writer));
+    const auto archived_rom = Read(archive.string());
+    launch = Test::ArchiveLaunch(launch, archive);
+    assert(session.InspectOptions(api, launch));
+    assert(session.SaveOption(std::string(NesHdPack::kOption), "enabled"));
+    play(true);
+    assert(Read(archive.string()) == archived_rom && Read(art.string()) == original && !fs::exists(folder / "nested"));
+    std::cout << "PASS: FCEUmm sibling HD pack renders original 2x replacement tiles for loose NES and ZIP, verifies guest input and falls back to SD for linked or oversized assets\n";
+}
+
 static void CheckFrameResume(const Api& api, Launch launch, const fs::path& base) {
     namespace Resume = Nightshade::Retro::FrameResume;
     launch.save_profile_key = "frame-resume-player";
@@ -342,6 +456,7 @@ int main(int argc, char** argv) {
     }
     CheckFrameResume(api, launch, base);
     CheckResumeFileCollection(base);
+    CheckHdPack(api, launch, base);
     dlclose(library);
     std::cout << "PASS: FCEUmm NES CPU/video/audio/input, state restore, battery reload, failed-save preservation, profile isolation and repeat launch\n";
 }

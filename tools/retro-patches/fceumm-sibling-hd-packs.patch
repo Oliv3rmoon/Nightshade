@@ -1,0 +1,296 @@
+diff --git a/src/drivers/libretro/libretro.c b/src/drivers/libretro/libretro.c
+index 188340c..7664778 100644
+--- a/src/drivers/libretro/libretro.c
++++ b/src/drivers/libretro/libretro.c
+@@ -44,6 +44,15 @@
+
+ #ifdef HAVE_HDPACK
+ #include "../../hdpack/hdpack.h"
++
++/* The frontend owns path resolution. A returned file uses the C allocator. */
++#define RETRO_ENVIRONMENT_NIGHTSHADE_NES_HD (RETRO_ENVIRONMENT_PRIVATE | 0x4e53)
++struct nightshade_nes_hd_file
++{
++   const char *name;
++   void *data;
++   size_t size;
++};
+ #endif
+ #include "../../video.h"
+
+@@ -3838,6 +3847,18 @@ static const struct cartridge_db famicom_4p_db_list[] =
+    }
+ };
+
++#ifdef HAVE_HDPACK
++static int nightshade_hd_read(const char *name, uint8_t **data, size_t *size)
++{
++   struct nightshade_nes_hd_file file = {name, NULL, 0};
++   if (!environ_cb(RETRO_ENVIRONMENT_NIGHTSHADE_NES_HD, &file))
++      return 0;
++   *data = (uint8_t*)file.data;
++   *size = file.size;
++   return 1;
++}
++#endif
++
+ bool retro_load_game(const struct retro_game_info *info)
+ {
+    unsigned i, j;
+@@ -4015,17 +4036,21 @@ bool retro_load_game(const struct retro_game_info *info)
+    {
+       struct retro_variable hd_var;
+       const char *hd_sys_dir = NULL;
+-      int hd_enabled = 1;
++      struct nightshade_nes_hd_file probe = {NULL, NULL, 0};
++      const bool scoped = environ_cb(RETRO_ENVIRONMENT_NIGHTSHADE_NES_HD, &probe);
++      int hd_enabled = 0;
+
+       hd_var.key = "fceumm_hdpacks";
+       hd_var.value = NULL;
+       if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &hd_var) && hd_var.value)
+          hd_enabled = (strcmp(hd_var.value, "disabled") != 0);
+
+-      if (hd_enabled &&
++      if (hd_enabled && scoped)
++         hd_pack_pending = HDNes_LoadPack(NULL, content_path, nightshade_hd_read);
++      else if (hd_enabled &&
+             environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &hd_sys_dir) &&
+             hd_sys_dir)
+-         hd_pack_pending = HDNes_LoadPack(hd_sys_dir, content_path);
++         hd_pack_pending = HDNes_LoadPack(hd_sys_dir, content_path, NULL);
+    }
+
+    if (hd_pack_pending)
+diff --git a/src/drivers/libretro/libretro_core_options.h b/src/drivers/libretro/libretro_core_options.h
+index 78db92b..245c4d1 100644
+--- a/src/drivers/libretro/libretro_core_options.h
++++ b/src/drivers/libretro/libretro_core_options.h
+@@ -297,7 +297,7 @@ struct retro_core_option_v2_definition option_defs[] = {
+       "fceumm_hdpacks",
+       "HD Texture Packs (Restart)",
+       NULL,
+-      "Load Mesen-format HD texture packs from '<system>/HdPacks/<rom name>/hires.txt' when present. Replaces tiles/sprites with high-resolution artwork (PNG, DDS or WebP) and enables the pack's custom backgrounds and OGG/WAV music and sound effects. Requires a frontend that supports XRGB8888 output.",
++      "Use PNG artwork from hires.txt and its resources in a same-name .hdpack folder beside this NES game. Supports graphics up to 4x. Changes take effect the next time the game opens.",
+       NULL,
+       "video",
+       {
+@@ -305,7 +305,7 @@ struct retro_core_option_v2_definition option_defs[] = {
+          { "disabled", NULL },
+          { NULL, NULL },
+       },
+-      "enabled"
++      "disabled"
+    },
+ #endif
+    {
+diff --git a/src/hdpack/hdpack.h b/src/hdpack/hdpack.h
+index b38f6f2..eb8ad51 100644
+--- a/src/hdpack/hdpack.h
++++ b/src/hdpack/hdpack.h
+@@ -49,7 +49,8 @@ extern int hdnes_active;
+  * parsing and raw file loads happen here (image decode is lazy), so it
+  * is safe to call before FCEUI_LoadGame.  Returns 1 when a pack was
+  * successfully loaded. */
+-int HDNes_LoadPack(const char *system_dir, const char *rom_path);
++typedef int (*hd_file_reader)(const char *name, uint8_t **data, size_t *size);
++int HDNes_LoadPack(const char *system_dir, const char *rom_path, hd_file_reader reader);
+
+ /* Nonzero between a successful HDNes_LoadPack and HDNes_Unload; used
+  * by the loader to apply Mesen-parity initialisation (e.g. zeroed
+diff --git a/src/hdpack/hdpack_load.c b/src/hdpack/hdpack_load.c
+index fb89fc4..64b6404 100644
+--- a/src/hdpack/hdpack_load.c
++++ b/src/hdpack/hdpack_load.c
+@@ -26,6 +26,7 @@ int hdnes_active = 0;
+
+ static int hd_current_line = 0;
+ static int hd_error_count = 0;
++static hd_file_reader pack_reader = NULL;
+
+ void hd_log(const char *fmt, ...)
+ {
+@@ -126,6 +127,9 @@ static int hd_load_file(const char *filename, uint8_t **data, size_t *size)
+    int64_t len;
+    uint8_t *buf;
+
++   if (pack_reader)
++      return pack_reader(filename, data, size);
++
+    snprintf(path, sizeof(path), "%s/%s", hd.pack_dir, filename);
+    hd_normalize_path(path);
+    f = filestream_open(path, RETRO_VFS_FILE_ACCESS_READ,
+@@ -1522,12 +1526,12 @@ static int hd_parse_definition(uint8_t *def, size_t len)
+          ntok = hd_split(content + 10, tok);
+          hd_process_fallback(tok, ntok);
+       }
+-      else if (strncmp(content, "<bgm>", 5) == 0)
++      else if (!pack_reader && strncmp(content, "<bgm>", 5) == 0)
+       {
+          ntok = hd_split(content + 5, tok);
+          hd_process_bgm(tok, ntok);
+       }
+-      else if (strncmp(content, "<sfx>", 5) == 0)
++      else if (!pack_reader && strncmp(content, "<sfx>", 5) == 0)
+       {
+          ntok = hd_split(content + 5, tok);
+          hd_process_sfx(tok, ntok);
+@@ -1547,9 +1551,9 @@ static int hd_parse_definition(uint8_t *def, size_t len)
+       else if (strncmp(content, "<scale>", 7) == 0)
+       {
+          hd.scale = (uint32_t)atoi(content + 7);
+-         if (hd.scale > HD_MAX_SCALE || hd.scale == 0)
++         if (hd.scale > (pack_reader ? 4 : HD_MAX_SCALE) || hd.scale == 0)
+          {
+-            hd_parse_error("Scale ratios higher than 10 are not supported.");
++            hd_parse_error("Unsupported HD pack scale.");
+             if (cond_idx)
+                free(cond_idx);
+             return 0;
+@@ -1567,7 +1571,7 @@ static int hd_parse_definition(uint8_t *def, size_t len)
+             hd.has_overscan = 1;
+          }
+       }
+-      else if (strncmp(content, "<patch>", 7) == 0)
++      else if (!pack_reader && strncmp(content, "<patch>", 7) == 0)
+       {
+          ntok = hd_split(content + 7, tok);
+          hd_process_patch(tok, ntok);
+@@ -1620,7 +1624,7 @@ int HDNes_PackLoaded(void)
+    return hd_pack_loaded;
+ }
+
+-int HDNes_LoadPack(const char *system_dir, const char *rom_path)
++int HDNes_LoadPack(const char *system_dir, const char *rom_path, hd_file_reader reader)
+ {
+    const char *base;
+    const char *dot;
+@@ -1633,35 +1637,45 @@ int HDNes_LoadPack(const char *system_dir, const char *rom_path)
+    HDNes_Unload();
+    hd_reset_data();
+
+-   if (!system_dir || !rom_path || !*rom_path)
+-      return 0;
+-
+-   /* base name of the ROM without extension */
+-   base = strrchr(rom_path, '/');
++   pack_reader = reader;
++   if (!pack_reader)
+    {
+-      const char *base2 = strrchr(rom_path, '\\');
+-      if (base2 && (!base || base2 > base))
+-         base = base2;
+-   }
+-   base = base ? base + 1 : rom_path;
+-   dot = strrchr(base, '.');
+-   name_len = dot ? (size_t)(dot - base) : strlen(base);
+-   if (name_len >= sizeof(rom_name))
+-      name_len = sizeof(rom_name) - 1;
+-   memcpy(rom_name, base, name_len);
+-   rom_name[name_len] = '\0';
++      if (!system_dir || !rom_path || !*rom_path)
++         return 0;
++
++      /* base name of the ROM without extension */
++      base = strrchr(rom_path, '/');
++      {
++         const char *base2 = strrchr(rom_path, '\\');
++         if (base2 && (!base || base2 > base))
++            base = base2;
++      }
++      base = base ? base + 1 : rom_path;
++      dot = strrchr(base, '.');
++      name_len = dot ? (size_t)(dot - base) : strlen(base);
++      if (name_len >= sizeof(rom_name))
++         name_len = sizeof(rom_name) - 1;
++      memcpy(rom_name, base, name_len);
++      rom_name[name_len] = '\0';
+
+-   snprintf(hd.pack_dir, sizeof(hd.pack_dir), "%s/HdPacks/%s",
+-         system_dir, rom_name);
++      snprintf(hd.pack_dir, sizeof(hd.pack_dir), "%s/HdPacks/%s",
++            system_dir, rom_name);
++   }
+
+    if (!hd_load_file("hires.txt", &def, &def_size))
++   {
++      pack_reader = NULL;
+       return 0;
++   }
+
+-   hd_log("Loading HD pack: %s/hires.txt", hd.pack_dir);
++   if (pack_reader)
++      hd_log("Loading the selected game's HD pack.");
++   else
++      hd_log("Loading HD pack: %s/hires.txt", hd.pack_dir);
+    ok = hd_parse_definition(def, def_size);
+    free(def);
+
+-   if (!ok)
++   if (!ok || (pack_reader && (hd_error_count || (!hd.bitmap_count && !hd.bg_bitmap_count))))
+    {
+       hd_log("HD pack failed to load.");
+       HDNes_Unload();
+@@ -1812,6 +1826,8 @@ void HDNes_Unload(void)
+ {
+    uint32_t i;
+
++   pack_reader = NULL;
++
+    hd_pack_loaded = 0;
+
+    hdnes_active = 0;
+diff --git a/src/hdpack/hdpack_render.c b/src/hdpack/hdpack_render.c
+index 9b4c492..c827cdd 100644
+--- a/src/hdpack/hdpack_render.c
++++ b/src/hdpack/hdpack_render.c
+@@ -346,28 +346,22 @@ static void hd_tile_init(hd_pack_tile *t)
+    t->hd_data = (uint32_t*)calloc(count, sizeof(uint32_t));
+    if (!t->hd_data)
+    {
+-      static uint32_t hd_null_tile = 0;
+-      t->hd_data = &hd_null_tile;
+-      t->width = 1;
+-      t->height = 1;
+       t->fully_transparent = 1;
+       t->blank = 1;
+       return;
+    }
+
+-   if (hd_bitmap_init(bmp))
++   if (hd_bitmap_init(bmp) && t->width <= bmp->width &&
++         t->height <= bmp->height && t->x <= bmp->width - t->width &&
++         t->y <= bmp->height - t->height)
+    {
+-      uint32_t offset = t->y * bmp->width + t->x;
+-      if ((size_t)offset + ((size_t)(t->height - 1) * bmp->width) +
+-            t->width <= (size_t)bmp->width * bmp->height)
++      size_t offset = (size_t)t->y * bmp->width + t->x;
++      uint32_t y;
++      for (y = 0; y < t->height; y++)
+       {
+-         uint32_t y;
+-         for (y = 0; y < t->height; y++)
+-         {
+-            memcpy(t->hd_data + (size_t)y * t->width,
+-                  bmp->pixels + offset, t->width * sizeof(uint32_t));
+-            offset += bmp->width;
+-         }
++         memcpy(t->hd_data + (size_t)y * t->width,
++               bmp->pixels + offset, t->width * sizeof(uint32_t));
++         offset += bmp->width;
+       }
+    }
+
+@@ -444,10 +438,7 @@ static void hd_draw_tile(const hd_ppu_tile_info *tile_info,
+    int32_t large_inc = (int32_t)(tile_width - scale);
+    uint32_t x, y;
+
+-   if (hd_tile->fully_transparent)
+-      return;
+-   /* fallback dummy tile from failed alloc */
+-   if (hd_tile->width != tile_width)
++   if (!bitmap || hd_tile->fully_transparent || hd_tile->width != tile_width)
+       return;
+
+    if (tile_info->hmirror)

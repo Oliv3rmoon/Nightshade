@@ -8,6 +8,7 @@
 #include "frame_resume.h"
 #include "catalog.h"
 #include "libretro/libretro.h"
+#include "nes_hd_pack.h"
 #include "retro_files.h"
 #include <array>
 #include <atomic>
@@ -249,6 +250,7 @@ private:
         bool memory_override = false;
     };
     std::optional<ArchivedContent> archived_;
+    NesHdPack::Reader nes_hd_pack_;
     std::vector<std::uint8_t> rom_;
     std::optional<SavedState> undo_load_state_;
     std::deque<RewindPoint> rewind_history_;

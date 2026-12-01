@@ -91,6 +91,13 @@ cartridge pointers before FDS memory when switching systems in one process. The
 real-core NES-to-FDS regression verifies the returned disk buffer, disk controls,
 states and profile saves. The original GPL notices remain in the upstream source.
 
+`fceumm-sibling-hd-packs.patch` enables the pinned FCEUmm Mesen-format renderer
+for opt-in NES graphics. The private libretro request reads PNG resources from
+the selected game's sibling pack folder through Nightshade's file limits and
+directory checks. The session checker generates original art and verifies the
+FCEUmm replacement pixels. Retain FCEUmm's GPL-2.0-or-later source notices and
+the bundled libretro-common notices.
+
 The mGBA patches (Nightshade, 2026-11-11) preserve its original MPL-2.0 notices.
 Both change only builds that define `__PROSPERO__`; host builds are unchanged.
 

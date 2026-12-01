@@ -154,6 +154,9 @@ extern "C" unsigned long long eden_dmb_dropped, eden_checkbit_fused;
 #include "mihawkgen_bridge.h"
 #endif
 #include "profiles.h"
+#if defined(PS5_NATIVE) && defined(EDEN_PS5_OPENGL) && !defined(EDEN_DEV_PROFILE) && !defined(EDEN_DEV_ROM_ID)
+#include "recent_frames.h"
+#endif
 #include "stop_limit.h"
 #include "guest_progress.h"
 #include "switch_pause_eden_fixture.h"
@@ -1738,16 +1741,25 @@ int main(int argc, char** argv) {
             // system, so it is emptied before the system goes (a second launch crashed when it
             // released the first session's files after their file system).
             FileSys::ManualContentProvider game_contents;
+#if defined(PS5_NATIVE) && defined(EDEN_PS5_OPENGL) && !defined(EDEN_DEV_PROFILE) && !defined(EDEN_DEV_ROM_ID)
+            std::string recent_profile;
+#endif
 #ifdef PS5_NATIVE
             if (game) {
                 // Who is playing (profiles.h): Eden opens this user of its list, and the game's
                 // save data is that user's.
                 const auto who = Eden::Profiles::Resolve();
                 Settings::values.current_user = who.current;
-                if (!who.profiles.empty())
-                    Eden::Report("launch", ("Profile: " + who.profiles[static_cast<std::size_t>(who.current)].name +
+                if (!who.profiles.empty()) {
+                    const auto& profile = who.profiles[static_cast<std::size_t>(who.current)];
+                    Eden::Report("launch", ("Profile: " + profile.name +
                                             " (" + std::to_string(who.current + 1) + " of " +
                                             std::to_string(who.profiles.size()) + ")").c_str());
+#if defined(EDEN_PS5_OPENGL) && !defined(EDEN_DEV_PROFILE) && !defined(EDEN_DEV_ROM_ID)
+                    if (const auto key = profile.Key(); Eden::Profiles::IndexOf(Eden::Profiles::Read(), key) >= 0)
+                        recent_profile = key;
+#endif
+                }
             }
             // The game's RNG seed fixes where its code is loaded and nothing else
             // (load_address.h): Eden's own setting stays off, so the random numbers the game
@@ -1952,6 +1964,9 @@ int main(int argc, char** argv) {
                     const bool saved_recent = Eden::SaveRecentGame(rom_name);
                     if (!saved_last || !saved_recent)
                         Eden::Report("history", "Could not save recent game");
+#if defined(EDEN_PS5_OPENGL) && !defined(EDEN_DEV_PROFILE) && !defined(EDEN_DEV_ROM_ID)
+                    if (saved_recent && !recent_profile.empty()) window.EnableRecentFrameCapture();
+#endif
                 }
 #endif
                 passed(game ? "game_loaded" : "nro_loaded");
@@ -2608,6 +2623,16 @@ int main(int argc, char** argv) {
                     const auto seconds = static_cast<unsigned>(std::clamp(session_seconds, 0.0,
                         static_cast<double>(std::numeric_limits<unsigned>::max())));
                     (void)Eden::RecordRecentActivity(rom_name, seconds, false);
+#if defined(EDEN_PS5_OPENGL) && !defined(EDEN_DEV_PROFILE) && !defined(EDEN_DEV_ROM_ID)
+                    try {
+                        const auto image = window.RecentFrame();
+                        if (!image.empty() && !Nightshade::RecentFrames::Publish(Eden::ConfigFile("recent-frames"),
+                                recent_profile, rom_name, Eden::LoadRecentGames(), image))
+                            Eden::Report("history", "Could not save the Switch gameplay thumbnail");
+                    } catch (const std::exception&) {
+                        Eden::Report("history", "Could not prepare the Switch gameplay thumbnail");
+                    }
+#endif
                 }
 #endif
                 if (game) LOG_INFO(Frontend, "EDEN_GAME_SESSION_END {}", cycle + 1);
