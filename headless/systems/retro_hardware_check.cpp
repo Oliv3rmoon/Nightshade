@@ -15,6 +15,9 @@ retro_hw_render_callback request{};
 bool current=false, fail_load=false, invalid_frame=false, duplicate_frame=false, request_hardware=true;
 unsigned resets=0,destroys=0,deinits=0,unloads=0;
 std::uint32_t game_state=1;
+std::optional<std::uint32_t> rejected_state;
+bool reject_every_state = false, expose_save_ram = false;
+std::uint8_t save_ram = 0;
 void Proc() {}
 void Reset() {
     assert(current && request.get_current_framebuffer()==37 && request.get_proc_address("glTest")==Proc);
@@ -46,8 +49,16 @@ Api Core() {
     };
     a.reset=[]{}; a.serialize_size=[]{return sizeof(game_state);};
     a.serialize=[](void* data,std::size_t size){assert(current && size==sizeof(game_state)); std::memcpy(data,&game_state,size);return true;};
-    a.unserialize=[](const void* data,std::size_t size){assert(current && size==sizeof(game_state)); std::memcpy(&game_state,data,size);return true;};
-    a.get_memory_data=[](unsigned)->void*{return nullptr;}; a.get_memory_size=[](unsigned){return std::size_t{0};};
+    a.unserialize=[](const void* data,std::size_t size) {
+        assert(current && size==sizeof(game_state));
+        std::memcpy(&game_state,data,size);
+        if (!reject_every_state && rejected_state != game_state) return true;
+        game_state = 0;
+        if (reject_every_state) save_ram = 0;
+        return false;
+    };
+    a.get_memory_data=[](unsigned id)->void*{return expose_save_ram && id==RETRO_MEMORY_SAVE_RAM ? &save_ram : nullptr;};
+    a.get_memory_size=[](unsigned id){return std::size_t{expose_save_ram && id==RETRO_MEMORY_SAVE_RAM ? 1u : 0u};};
     return a;
 }
 struct TestHost : Host {
@@ -74,15 +85,35 @@ int main(int argc,char** argv) {
     auto api=Core(); TestHost host; Session session(host);
     assert(session.InspectOptions(api,launch) && host.opens==0 && resets==0);
     assert(session.Open(api,launch) && resets==1 && !current);
+    assert(!session.CanUndoLoadState() && !session.UndoLoadState());
     assert(session.Run() && host.frames==1 && !current);
     duplicate_frame=true; assert(session.Run() && host.frames==1); duplicate_frame=false;
     assert(session.SaveState(0) && !current); const auto saved=game_state;
-    assert(session.Run() && game_state>saved); assert(session.LoadState(0) && game_state==saved && !current);
+    assert(session.Run() && game_state>saved);
+    const auto before_load = game_state;
+    assert(session.LoadState(0) && game_state==saved && session.CanUndoLoadState() && !current);
+    assert(!session.LoadState(9) && game_state==saved && session.CanUndoLoadState());
+    rejected_state = saved;
+    assert(session.Run() && session.Run());
+    const auto before_rejected_load = game_state;
+    assert(!session.LoadState(0) && game_state==before_rejected_load && session.CanUndoLoadState() && !current);
+    rejected_state = before_load;
+    assert(!session.UndoLoadState() && game_state==before_rejected_load && session.CanUndoLoadState() && !current);
+    rejected_state.reset();
+    assert(session.UndoLoadState() && game_state==before_load && !session.CanUndoLoadState() && !current);
+    assert(!session.UndoLoadState() && game_state==before_load);
+
+    assert(session.LoadState(0) && game_state==saved && session.CanUndoLoadState());
+    assert(session.Run() && session.Run() && session.Run());
+    const auto before_latest_load = game_state;
+    assert(session.LoadState(0) && game_state==saved && session.CanUndoLoadState());
+    assert(session.UndoLoadState() && game_state==before_latest_load && !session.CanUndoLoadState());
+    assert(session.LoadState(0) && game_state==saved && session.CanUndoLoadState());
     auto changed=request; assert(!environment(RETRO_ENVIRONMENT_SET_HW_RENDER,&changed));
     retro_system_av_info av{{160,120,640,480,4.0f/3},{60,44100}};
     assert(!environment(RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO,&av) && session.AV().geometry.max_width==320);
     invalid_frame=true; assert(!session.Run() && session.ShutdownRequested()); invalid_frame=false;
-    assert(session.Close() && destroys==1 && host.closes==1 && !current);
+    assert(session.Close() && destroys==1 && host.closes==1 && !current && !session.CanUndoLoadState());
     assert(session.Close() && destroys==1 && host.closes==1);
     host.support=false; assert(!session.Open(api,launch) && host.opens==1 && destroys==1); host.support=true;
     fail_load=true; assert(!session.Open(api,launch) && host.opens==1 && destroys==1); fail_load=false;
@@ -94,5 +125,16 @@ int main(int argc,char** argv) {
     request_hardware=false; assert(session.Open(api,launch)); assert(!session.Run()); assert(session.Close()); request_hardware=true;
     assert(session.Open(api,launch) && session.Run() && session.Close());
     assert(unloads && deinits && resets==destroys);
+
+    expose_save_ram = true;
+    assert(session.Open(api,launch) && !session.CanUndoLoadState());
+    save_ram = 0x7a;
+    assert(session.Run() && session.SaveRam() && session.LoadState(0) && session.CanUndoLoadState());
+    reject_every_state = true;
+    assert(!session.UndoLoadState() && session.ShutdownRequested() && !session.CanUndoLoadState());
+    assert(save_ram == 0 && !session.SaveState(0) && !session.SaveRamForExit() && session.Close());
+    std::ifstream previous_save(session.SaveBase() + ".srm", std::ios::binary);
+    assert(previous_save.get() == 0x7a && previous_save.get() == EOF);
     std::cout<<"PASS: hardware negotiation, lifecycle, duplicate/invalid frames, fixed allocation, state context, failure cleanup and reopen\n";
+    std::cout<<"PASS: single undo to exact pre-load state, replacement, recovered load/undo failures, session-local cleanup and durable save protection\n";
 }

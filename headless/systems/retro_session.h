@@ -114,6 +114,8 @@ public:
     bool SaveRamForExit(); // A failed save leaves the live session available for retry.
     bool SaveState(unsigned slot);
     bool LoadState(unsigned slot);
+    bool CanUndoLoadState() const { return loaded_ && !shutdown_ && undo_load_state_.has_value(); }
+    bool UndoLoadState();
     bool SetOption(const std::string& key, const std::string& value);
     std::vector<CoreOption> Options() const;
     bool SaveOption(const std::string& key, const std::string& value);
@@ -146,6 +148,7 @@ private:
     bool SaveFileCollection();
     bool Serialize(void*, std::size_t);
     bool Unserialize(const void*, std::size_t);
+    bool RestoreState(std::span<const std::uint8_t> state, std::vector<std::uint8_t>& previous);
     bool Fail(const std::string& message);
     bool ValidAV(const retro_system_av_info&) const;
     Host& host_;
@@ -162,6 +165,7 @@ private:
     };
     std::optional<ArchivedContent> archived_;
     std::vector<std::uint8_t> rom_;
+    std::optional<std::vector<std::uint8_t>> undo_load_state_;
     std::array<std::uint8_t, 32> game_digest_{}, core_digest_{};
     std::map<std::string, CoreOption> options_;
     std::vector<std::string> option_order_;

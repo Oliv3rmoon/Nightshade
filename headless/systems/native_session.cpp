@@ -391,6 +391,9 @@ public:
         mapping = preferences.mapping;
         menu_select = Retro::PadMask(preferences.menu_bind[Eden::menu_select]);
         menu_back = Retro::PadMask(preferences.menu_bind[Eden::menu_back]);
+        const auto undo_button = preferences.menu_bind[Eden::menu_secondary];
+        menu_undo = Retro::PadMask(undo_button);
+        menu_undo_name = PadButtonName(undo_button);
         vibration_enabled = preferences.vibration;
         vibration_percent = preferences.vibration_strength;
         if (!Eden::AudioOutReady() || !audio.start(mixer)) return Fail("The game audio output could not open.");
@@ -432,12 +435,12 @@ public:
         dropped_audio += frames - ring.write(stereo.data(), frames);
     }
     void PollInput() override {} // sampled once per presented frame, including while paused
-    const char* MappedButtonName(int game_button) const {
+    static const char* PadButtonName(int button) {
         constexpr const char* names[]{"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2",
                                       "L3", "R3", "Options", "Create", "Touchpad"};
-        const int button = mapping[game_button];
         return button >= 0 && button < Eden::kPadButtons ? names[button] : "?";
     }
+    const char* MappedButtonName(int game_button) const { return PadButtonName(mapping[game_button]); }
     std::string CoinHint() const {
         return std::string("Left coin ") + MappedButtonName(Eden::game_zl) +
             "    Right coin " + MappedButtonName(Eden::game_zr);
@@ -568,7 +571,7 @@ public:
     }
     bool Present(double aspect, const std::string& name, const std::string& notice, unsigned selection, unsigned slot,
                  const std::vector<Retro::CoreOption>* settings = nullptr, bool launch_failed = false,
-                 bool settings_only = false) {
+                 bool settings_only = false, bool can_undo_load = false) {
         glClearColor(0.012f, 0.012f, 0.018f, 1); glClear(GL_COLOR_BUFFER_BIT);
         pe::gfx::DrawList list;
         const auto frame_texture = hardware_frame ? hardware.Texture() : texture;
@@ -672,10 +675,14 @@ public:
             } else if (system == System::vs && !launch_failed) {
                 text(CoinHint(), 470, 750, 20, 0xc9c3d1, 980);
             }
+            if (!launch_failed)
+                text(can_undo_load ? std::string("Press ") + menu_undo_name + " to undo the last load." : "Load a save state to enable Undo.",
+                     470, 817, 20, can_undo_load ? 0xffffff : 0xc9c3d1, 980);
+            const float notice_y = launch_failed ? 835 : 855;
             if (!pad.connected)
-                text("Controller disconnected. Reconnect to continue.", 470, 835, 22, 0xffb46c, 980);
+                text("Controller disconnected. Reconnect to continue.", 470, notice_y, 22, 0xffb46c, 980);
             else if (!notice.empty())
-                paragraph(notice, 470, 835, 980, 26, 0xffb46c);
+                paragraph(notice, 470, notice_y, 980, 26, 0xffb46c);
         } else if (Clock::now() < notification_until && !notification.empty()) {
             list.rounded_rect({240, 970, 1440, 75}, 12, Color::rgb(0x101018, menu_access.PanelAlpha(.9f)));
             text(notification, 270, 1018, 26, 0xffffff, 1380);
@@ -737,7 +744,8 @@ public:
     int pad_handle = -1;
     Data pad = neutral_data(), game_pad = neutral_data();
     Eden::ButtonMapping mapping = Eden::kDefaultMapping;
-    std::uint32_t menu_select = kButtonCross, menu_back = kButtonCircle;
+    std::uint32_t menu_select = kButtonCross, menu_back = kButtonCircle, menu_undo = kButtonSquare;
+    const char* menu_undo_name = "Square";
     bool touch_shortcut = false;
     bool blocked_touch = false;
     TouchpadInformation touch_info{};
@@ -882,7 +890,10 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                     host.pulse_buttons = 1u << (selection == 4 ? RETRO_DEVICE_ID_JOYPAD_R : RETRO_DEVICE_ID_JOYPAD_L);
                     host.Pause(false);
                 }
+            } else if (host.paused && (pressed & host.menu_undo)) {
+                notice = session.UndoLoadState() ? "Restored the game from before the last load." : session.Error();
             }
+            if (session.ShutdownRequested()) { host.error = session.Error(); break; }
         } else {
             if (!session.Run()) { if (!session.Error().empty()) host.error = session.Error(); break; }
             host.activity.Frame();
@@ -897,7 +908,8 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
             }
         }
         if (!host.Present(session.AV().geometry.aspect_ratio, game.name, notice, options_open ? option_selection : selection,
-                          slot, options_open ? &options : nullptr, !running && !settings_only, settings_only)) break;
+                          slot, options_open ? &options : nullptr, !running && !settings_only, settings_only,
+                          session.CanUndoLoadState())) break;
         const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / (host.paused ? 60 : session.AV().timing.fps)));
         next_frame += period;
         if (Clock::now() - next_frame > period * 3) next_frame = Clock::now();

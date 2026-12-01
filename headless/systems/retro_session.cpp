@@ -387,6 +387,7 @@ bool Session::Close() {
     save_files_.Reset();
     archived_.reset();
     rom_.clear();
+    undo_load_state_.reset();
     active_ = nullptr;
     return saved && (context_current || Fail("The emulator's graphics context was lost during shutdown."));
 }
@@ -499,7 +500,7 @@ bool Session::Unserialize(const void* data, std::size_t size) {
     return result;
 }
 bool Session::SaveState(unsigned slot) {
-    if (!loaded_ || slot > 9) return Fail("No game or invalid save-state slot.");
+    if (!loaded_ || shutdown_ || slot > 9) return Fail("No game or invalid save-state slot.");
     const auto size = api_.serialize_size();
     if (!size || size > kMaxState) return Fail("This core does not provide a supported save state.");
     std::vector<std::uint8_t> bytes(kStateHeader + size, 0);
@@ -515,7 +516,7 @@ bool Session::SaveState(unsigned slot) {
     return true;
 }
 bool Session::LoadState(unsigned slot) {
-    if (!loaded_ || slot > 9) return Fail("No game or invalid save-state slot.");
+    if (!loaded_ || shutdown_ || slot > 9) return Fail("No game or invalid save-state slot.");
     std::vector<std::uint8_t> bytes;
     if (!Read(save_base_ + ".state" + std::to_string(slot), kMaxState + kStateHeader, bytes) || bytes.size() < kStateHeader)
         return Fail("The save state is missing or unreadable.");
@@ -528,12 +529,34 @@ bool Session::LoadState(unsigned slot) {
     if (size != bytes.size() - kStateHeader) return Fail("The save state is incomplete.");
     const auto checksum = Hash(bytes.data() + kStateHeader, size);
     if (!std::equal(checksum.begin(), checksum.end(), bytes.begin() + 80)) return Fail("The save state's checksum does not match. It was not loaded.");
+    std::vector<std::uint8_t> previous;
+    if (!RestoreState(std::span(bytes).subspan(kStateHeader), previous)) return false;
+    undo_load_state_ = std::move(previous);
+    return true;
+}
+bool Session::UndoLoadState() {
+    if (!CanUndoLoadState()) return Fail("Load a save state before using Undo.");
+    std::vector<std::uint8_t> previous;
+    if (!RestoreState(*undo_load_state_, previous)) return false;
+    undo_load_state_.reset();
+    return true;
+}
+bool Session::RestoreState(std::span<const std::uint8_t> state, std::vector<std::uint8_t>& previous) {
     const auto old_size = api_.serialize_size();
-    if (!old_size || old_size > kMaxState) return Fail("The current session cannot be protected before loading a state.");
-    std::vector<std::uint8_t> previous(old_size);
-    if (!Serialize(previous.data(), previous.size())) return Fail("Could not protect the current session before loading a state.");
-    if (!Unserialize(bytes.data() + kStateHeader, size)) {
-        if (!Unserialize(previous.data(), previous.size())) shutdown_ = true;
+    if (!old_size || old_size > kMaxState) return Fail("The current session cannot be protected before restoring a state.");
+    try {
+        previous.resize(old_size);
+    } catch (const std::bad_alloc&) {
+        return Fail("There is not enough memory to protect the running game before restoring a state.");
+    }
+    if (!Serialize(previous.data(), previous.size())) return Fail("Could not protect the current session before restoring a state.");
+    if (!Unserialize(state.data(), state.size()) || shutdown_) {
+        if (!Unserialize(previous.data(), previous.size()) || shutdown_) {
+            shutdown_ = true;
+            save_allowed_ = false;
+            undo_load_state_.reset();
+            return Fail("The emulator could not recover the running game. Existing saves were preserved.");
+        }
         return Fail("The emulator rejected this save state.");
     }
     battery_saved_for_exit_ = false;
