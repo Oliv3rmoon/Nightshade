@@ -3,7 +3,7 @@
 #include "retro_session.h"
 #include "ds_prelaunch_options.h"
 #include "native_firmware.h"
-#include "playstation_media.h"
+#include "disc_media.h"
 #include "catalog.h"
 #include "rom_archive.h"
 #include "../update_check/self_update_sha256.h"
@@ -172,33 +172,59 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     av_ = {};
     hardware_ = {}; hardware_requested_ = hardware_open_ = false;
     const auto failed = [&] { const auto reason = error_; Close(); error_ = reason; return false; };
+    const bool playstation = launch.core_id == "swanstation";
+    const bool pc_engine = launch.core_id == "mednafen_pce";
+    bool streamed_disc = playstation;
     if (load_game) {
         const std::filesystem::path game_path(launch.game_path);
         const std::size_t rom_limit = launch.core_id == "melondsds" ? 512u << 20 : kMaxRom;
         const auto extension = LowerExtension(game_path);
         const bool gearsystem = launch.core_id == "gearsystem";
-        if (gearsystem && (Systems::Describe(system).core != launch.core_id ||
-                           !Systems::Accepts(system, game_path.filename().string()))) {
-            Fail("Choose a Master System or Game Gear cartridge from its matching library.");
+        if ((gearsystem || pc_engine) && (Systems::Describe(system).core != launch.core_id ||
+                                           !Systems::Accepts(system, game_path.filename().string()))) {
+            Fail(gearsystem ? "Choose a Master System or Game Gear cartridge from its matching library." :
+                             "Choose a supported PC Engine cartridge or CD image from the PC Engine library.");
             return failed();
         }
-        if (launch.core_id == "swanstation") {
+        const bool pc_engine_cd = pc_engine && Systems::IsCdImageExtension(extension);
+        streamed_disc = playstation || pc_engine_cd;
+        if (streamed_disc) {
             std::error_code error;
             // Keep the selected file itself an ordinary file. Canonicalize its parent so
             // host aliases such as macOS /var also work with the core's anchored reads.
             const auto parent = std::filesystem::canonical(game_path.has_parent_path() ? game_path.parent_path() : ".", error);
             if (error) {
-                Fail("The PlayStation disc folder is unavailable.");
+                Fail("The disc folder is unavailable.");
                 return failed();
+            }
+            std::vector<std::uint8_t> firmware;
+            if (pc_engine_cd) {
+                if (const auto problem = Systems::PceCdFirmwareProblemInDirectory(launch.system_directory); !problem.empty()) {
+                    Fail(problem);
+                    return failed();
+                }
+                const auto path = std::filesystem::path(launch.system_directory) / Systems::kPceSystemCard;
+                if (!ReadGameFile(path.string(), Systems::kPceSystemCardSize, firmware) ||
+                    firmware.size() != Systems::kPceSystemCardSize) {
+                    Fail("The PC Engine CD firmware changed during launch. Retry with a readable syscard3.pce.");
+                    return failed();
+                }
             }
             const auto media = parent / game_path.filename();
             std::string problem;
-            auto disc = Systems::InspectPlayStationMedia(media, problem);
+            const auto disc = Systems::InspectDiscMedia(media, playstation ? Systems::System::ps1 : system, problem);
             if (!disc) {
                 Fail(problem);
                 return failed();
             }
             game_digest_ = *disc;
+            if (pc_engine_cd) {
+                const auto card_digest = Hash(firmware.data(), firmware.size());
+                std::array<std::uint8_t, 64> digest_pair;
+                std::copy(disc->begin(), disc->end(), digest_pair.begin());
+                std::copy(card_digest.begin(), card_digest.end(), digest_pair.begin() + disc->size());
+                game_digest_ = Hash(digest_pair.data(), digest_pair.size());
+            }
             launch_.game_path = media.string();
             const auto bios = std::filesystem::canonical(launch.system_directory, error);
             if (!error) launch_.system_directory = bios.string();
@@ -240,8 +266,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
                 Fail("There is not enough memory to open this game archive.");
                 return failed();
             }
-        } else if (!(gearsystem ? ReadGameFile(launch.game_path, rom_limit, rom_) :
-                                 Read(launch.game_path, rom_limit, rom_)) || rom_.empty()) {
+        } else if (!((gearsystem || pc_engine) ? ReadGameFile(launch.game_path, rom_limit, rom_) :
+                                                Read(launch.game_path, rom_limit, rom_)) || rom_.empty()) {
             Fail("The game is unreadable, empty or larger than this core host supports (" + std::to_string(rom_limit >> 20) + " MiB).");
             return failed();
         }
@@ -255,7 +281,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
                 return failed();
             }
         }
-        if (launch.core_id != "swanstation") game_digest_ = Hash(rom_.data(), rom_.size());
+        if (!streamed_disc) game_digest_ = Hash(rom_.data(), rom_.size());
         std::error_code ec;
         std::filesystem::create_directories(launch.save_directory, ec);
         if (ec) { Fail("The game's save folder is not writable."); return failed(); }
@@ -295,8 +321,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     if (!load_game) return Close();
     retro_system_info info{};
     api_.get_system_info(&info);
-    if (launch.core_id == "swanstation" && !info.need_fullpath) {
-        Fail("The PlayStation core does not support streamed disc images.");
+    if (streamed_disc && !info.need_fullpath) {
+        Fail("The emulator core does not support streamed disc images.");
         return failed();
     }
     if (launch.core_id == "gearsystem" && info.need_fullpath) {
@@ -312,7 +338,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     }
     // Full-path bsnes uses the existing read-only ROM in its protected VFS. FCEUmm
     // requests in-memory content by extension through libretro's content override.
-    const bool use_memory = !info.need_fullpath || (archived_ && archived_->memory_override);
+    const bool use_memory = !streamed_disc && (pc_engine || !info.need_fullpath || (archived_ && archived_->memory_override));
     const auto& path = archived_ ? archived_->virtual_path : launch_.game_path;
     const retro_game_info game{path.c_str(), use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
     if (!api_.load_game(&game)) { Fail("The emulator could not load this game."); return failed(); }

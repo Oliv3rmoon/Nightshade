@@ -1,6 +1,34 @@
 {
   "version": 1,
   "cores": {
+    "mednafen_pce": {
+      "repository": "https://github.com/libretro/beetle-pce-libretro.git",
+      "revision": "974fe085a9842be2069afc95beaf469a90e9ae44",
+      "license": "GPL-2.0-or-later",
+      "license_file": "COPYING",
+      "systems": [
+        "pcengine"
+      ],
+      "target": "mednafen_pce_libretro",
+      "build_system": "make",
+      "makefile": "Makefile",
+      "make_options": {
+        "NIGHTSHADE_PCE": "1",
+        "HAVE_CDROM": "0",
+        "HAVE_CHD": "1",
+        "NO_GCC": "1"
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/mednafen-pce-portable-build.patch",
+          "sha256": "84c5d539483fad238aeb0a508bad24a4ef96b699321e826e517248fd56645b0b"
+        },
+        {
+          "path": "tools/retro-patches/mednafen-pce-nightshade-runtime.patch",
+          "sha256": "65cf9b2a6d4e465b6a2473216d42b3bbaaf1fa2d28db9250e3c8f7603bc84c00"
+        }
+      ]
+    },
     "gearsystem": {
       "repository": "https://github.com/drhelius/Gearsystem.git",
       "revision": "7babc530c30b5bfd06f300a899e44074f8cadcbc",

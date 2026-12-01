@@ -46,6 +46,9 @@ inline bool NativeCoreIncluded(System system) {
 #ifdef NIGHTSHADE_CORE_GEARSYSTEM
     if (system == System::mastersystem || system == System::gamegear) return true;
 #endif
+#ifdef NIGHTSHADE_CORE_MEDNAFEN_PCE
+    if (system == System::pcengine) return true;
+#endif
     (void)system;
     return false;
 }

@@ -15,7 +15,7 @@
 #include <unistd.h>
 
 namespace Nightshade::Systems {
-namespace PlayStation {
+namespace DiscMedia {
 namespace fs = std::filesystem;
 constexpr std::size_t kCueMaxBytes = 1024 * 1024;
 constexpr std::size_t kCueMaxLine = 1022; // SwanStation's physical line buffer has room for 1023 bytes and a terminator.
@@ -79,7 +79,7 @@ inline bool AddDiscFile(const fs::path& path, self_update_sha256& hash, std::str
 }
 
 inline bool AddCueTracks(const fs::path& parent, std::string_view cue, self_update_sha256& hash,
-                         std::string& problem) {
+                         std::string_view disc_name, std::string& problem) {
     if (std::any_of(cue.begin(), cue.end(), [](unsigned char c) {
             return c == 127 || (c < 32 && c != '\t' && c != '\r' && c != '\n');
         })) return false;
@@ -98,7 +98,7 @@ inline bool AddCueTracks(const fs::path& parent, std::string_view cue, self_upda
         const auto mode = CueToken(line);
         if (!filename || !mode || Lower(*mode) != "binary" || filename->find(':') != filename->npos ||
             !ValidRelativePath(*filename)) {
-            problem = "PlayStation CUE tracks must be BINARY files beside the sheet or in its subfolders.";
+            problem = std::string(disc_name) + " CUE tracks must be BINARY files beside the sheet or in its subfolders.";
             return false;
         }
         if (!seen.insert(*filename).second) continue;
@@ -109,41 +109,43 @@ inline bool AddCueTracks(const fs::path& parent, std::string_view cue, self_upda
             directory /= part;
             std::error_code error;
             if (!fs::is_directory(fs::symlink_status(directory, error)) || error) {
-                problem = "The PlayStation track folder is missing or linked: " + directory.string();
+                problem = "The " + std::string(disc_name) + " track folder is missing or linked: " + directory.string();
                 return false;
             }
         }
         if (!AddDiscFile(directory / relative.filename(), hash)) {
-            problem = "The PlayStation track is missing, empty or unreadable: " + std::string(*filename);
+            problem = "The " + std::string(disc_name) + " track is missing, empty or unreadable: " + std::string(*filename);
             return false;
         }
     }
     return !seen.empty();
 }
-} // namespace PlayStation
+} // namespace DiscMedia
 
 // Hash real media in bounded chunks. The emulator streams the original files by path.
-inline std::optional<std::array<std::uint8_t, 32>> InspectPlayStationMedia(const std::filesystem::path& path,
-                                                                         std::string& problem) {
-    using namespace PlayStation;
+inline std::optional<std::array<std::uint8_t, 32>> InspectDiscMedia(const std::filesystem::path& path,
+                                                                 System system, std::string& problem) {
+    using namespace DiscMedia;
+    const bool playstation = system == System::ps1;
+    const std::string_view disc_name = playstation ? "PlayStation" : "PC Engine CD";
     const auto extension = Lower(path.extension().string());
     self_update_sha256 hash;
     self_update_sha256_start(&hash);
     self_update_sha256_add(&hash, extension.data(), extension.size());
     if (extension == ".cue") {
         std::string cue;
-        if (!AddDiscFile(path, hash, {}, &cue) || !AddCueTracks(path.parent_path(), cue, hash, problem)) {
-            if (problem.empty()) problem = "The PlayStation CUE sheet is unreadable, malformed or contains no tracks.";
+        if (!AddDiscFile(path, hash, {}, &cue) || !AddCueTracks(path.parent_path(), cue, hash, disc_name, problem)) {
+            if (problem.empty()) problem = "The " + std::string(disc_name) + " CUE sheet is unreadable, malformed or contains no tracks.";
             return {};
         }
-    } else if (extension == ".chd" || extension == ".pbp") {
+    } else if (extension == ".chd" || (playstation && extension == ".pbp")) {
         const auto magic = extension == ".chd" ? std::string_view("MComprHD") : std::string_view("\0PBP", 4);
         if (!AddDiscFile(path, hash, magic)) {
-            problem = "The PlayStation disc image is unreadable or its format does not match its filename.";
+            problem = "The " + std::string(disc_name) + " disc image is unreadable or its format does not match its filename.";
             return {};
         }
     } else {
-        problem = "Choose a PlayStation CUE, CHD or PBP file.";
+        problem = playstation ? "Choose a PlayStation CUE, CHD or PBP file." : "Choose a PC Engine CD CUE or CHD file.";
         return {};
     }
     std::array<std::uint8_t, 32> digest;

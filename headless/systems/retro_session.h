@@ -20,7 +20,7 @@ inline constexpr unsigned kMaxJoypadPorts = 4;
 // Standard pad ports used by the pinned cores. SNES multitaps and PS1 expansion
 // modes require a separate device configuration.
 inline constexpr unsigned JoypadPorts(std::string_view core, Systems::System system = Systems::System::switch1) {
-    if (core == "fceumm" || core == "mupen64plus_next") return kMaxJoypadPorts;
+    if (core == "fceumm" || core == "mupen64plus_next" || core == "mednafen_pce") return kMaxJoypadPorts;
     if (core == "bsnes" || core == "mesen" || core == "mesens" || core == "swanstation") return 2;
     if (core == "gearsystem" && system == Systems::System::mastersystem) return 2;
     return 1;

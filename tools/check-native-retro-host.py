@@ -17,17 +17,21 @@ from retro_host_archive import archive_objects
 root = Path(__file__).resolve().parents[1]
 systems = {"mgba": ["gb", "sgb"], "fceumm": ["nes", "fds"], "mesen": ["vs"], "mesens": ["satellaview"],
            "bsnes": ["snes"], "melondsds": ["ds"], "swanstation": ["ps1"], "gearsystem": ["mastersystem", "gamegear"],
-           "mupen64plus_next": ["n64"], "mednafen_vb": ["virtualboy"], "pokemini": ["pokemini"]}
+           "mupen64plus_next": ["n64"], "mednafen_vb": ["virtualboy"], "pokemini": ["pokemini"],
+           "mednafen_pce": ["pcengine"]}
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", type=Path)
 parser.add_argument("--core-id", choices=systems, default="mgba")
 parser.add_argument("--system", choices=[system for supported in systems.values() for system in supported])
 parser.add_argument("--ui-build", type=Path, required=True)
 parser.add_argument("--output", type=Path, required=True)
+parser.add_argument("--pce-disc", action="store_true", help="use an original PC Engine CUE and test firmware as the fixture")
 args = parser.parse_args()
 system = args.system or systems[args.core_id][0]
 if system not in systems[args.core_id]:
     parser.error("The selected system must belong to the selected core")
+if args.pce_disc and args.core_id != "mednafen_pce":
+    parser.error("--pce-disc requires the mednafen_pce core")
 graphics = ["bidi", "draw_list", "font", "gl_batch", "gl_program", "harfbuzz", "system_fonts", "image"]
 objects = [args.ui_build / "obj" / ("pe_gfx_" + name + ".cpp.o") for name in graphics]
 if not args.core.is_file() or not all(p.is_file() for p in objects):
@@ -55,6 +59,9 @@ with tempfile.TemporaryDirectory(prefix="nightshade-native-host-") as temp:
     with tempfile.TemporaryDirectory(prefix="session-", dir=args.output) as fixtures:
         env = dict(os.environ, EGL_PLATFORM="surfaceless", LIBGL_ALWAYS_SOFTWARE="1", GALLIUM_DRIVER="llvmpipe",
                    MESA_GL_VERSION_OVERRIDE="4.6", MESA_GLSL_VERSION_OVERRIDE="460")
-        subprocess.run([str(binary), str(root/"headless/prosperoeden/ui/fonts/montserrat-medium.pefont"), fixtures, system], env=env, check=True, timeout=60)
+        run = [str(binary), str(root/"headless/prosperoeden/ui/fonts/montserrat-medium.pefont"), fixtures, system]
+        if args.pce_disc:
+            run.append("--pce-disc")
+        subprocess.run(run, env=env, check=True, timeout=60)
         for screenshot in Path(fixtures).glob("*.png"):
             (args.output/screenshot.name).write_bytes(screenshot.read_bytes())

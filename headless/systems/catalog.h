@@ -70,7 +70,7 @@ inline constexpr std::array<Descriptor, 33> kSystems{{
     {System::segacd, "segacd", "Sega CD / Mega-CD", "Sega CD / Mega-CD", Engine::libretro, "|cue|chd|", {}},
     {System::saturn, "saturn", "Sega Saturn", "Saturn", Engine::libretro, "|cue|chd|ccd|mds|", {}},
     {System::dreamcast, "dreamcast", "Sega Dreamcast", "Dreamcast", Engine::libretro, "|gdi|cdi|chd|", {}},
-    {System::pcengine, "pcengine", "PC Engine / TurboGrafx-16", "PC Engine / TG-16", Engine::libretro, "|pce|tg16|sgx|cue|chd|", {}},
+    {System::pcengine, "pcengine", "PC Engine / TurboGrafx-16", "PC Engine / TG-16", Engine::libretro, "|pce|tg16|sgx|cue|chd|zip|7z|", "mednafen_pce", Status::development},
     {System::neogeo, "neogeo", "Neo Geo", "Neo Geo", Engine::libretro, "|zip|7z|", {}},
 }};
 inline constexpr const Descriptor* Find(std::string_view id) {

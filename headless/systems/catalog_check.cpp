@@ -10,6 +10,7 @@
 #define NIGHTSHADE_CORE_MESENS 1
 #define NIGHTSHADE_CORE_SWANSTATION 1
 #define NIGHTSHADE_CORE_GEARSYSTEM 1
+#define NIGHTSHADE_CORE_MEDNAFEN_PCE 1
 #define NIGHTSHADE_CORE_MEDNAFEN_VB 1
 #define NIGHTSHADE_CORE_POKEMINI 1
 #include "catalog.h"
@@ -90,7 +91,7 @@ static void PlannedSystems(const fs::path& base) {
     const std::set<System> runnable{System::n64, System::nds, System::gb, System::gbc, System::gba, System::sgb,
                                     System::nes, System::fds, System::snes, System::vs, System::satellaview,
                                     System::virtualboy, System::pokemini, System::ps1, System::mastersystem,
-                                    System::gamegear};
+                                    System::gamegear, System::pcengine};
     for (const auto& d : kSystems) {
         assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
         if (runnable.contains(d.system)) assert(d.status == Status::development);
@@ -519,7 +520,7 @@ static void DeferredCatalogSystems(const fs::path& base) {
         {System::psp, "psp", "Example.ISO"},
         {System::genesis, "genesis", "Example.MD"}, {System::segacd, "segacd", "Example.CHD"},
         {System::saturn, "saturn", "Example.CCD"}, {System::dreamcast, "dreamcast", "Example.GDI"},
-        {System::pcengine, "pcengine", "Example.PCE"}, {System::neogeo, "neogeo", "Example.ZIP"},
+        {System::neogeo, "neogeo", "Example.ZIP"},
     };
     std::vector<Root> roots;
     std::set<std::string> expected;
@@ -606,9 +607,51 @@ static void ClassicFirmware(const fs::path& base) {
     assert(NativeFirmwareProblem(System::fds, data).empty());
 }
 
+static void PcEngineCatalog(const fs::path& base) {
+    constexpr auto system = System::pcengine;
+    const auto folder = base / "systems/pcengine";
+    const auto games = folder / "games";
+    const auto bios = folder / "bios";
+    const auto firmware = bios / kPceSystemCard;
+    const auto data = base.string();
+    assert(Describe(system).core == "mednafen_pce");
+    const std::array<std::string_view, 7> supported{"Sample.PCE", "Sample.TG16", "Sample.SGX", "Disc.CUE", "Disc.CHD",
+                                                    "Sample.ZIP", "Sample.7z"};
+    for (const auto name : supported) Put(games / name);
+    Put(games / "Track.BIN");
+    Put(games / "Other.PBP");
+    const std::vector<Root> roots{{system, "default", games.string()}};
+    const auto scanned = Scan(roots);
+    assert(scanned.issues.empty() && scanned.games.size() == supported.size());
+    for (const auto name : supported) {
+        const auto game = Resolve(Key({system, "default", std::string(name)}), roots);
+        assert(game && game->path == fs::canonical(games / name).string());
+        const bool disc = name == "Disc.CUE" || name == "Disc.CHD";
+        assert(NativeFirmwareRequired(system, name) == disc);
+        assert(NativeFirmwareProblem(system, data, name).empty() != disc);
+    }
+    for (const auto name : {"Sample.PCE", "Sample.TG16", "Sample.SGX"})
+        assert(AcceptsArchiveMember(system, name));
+    for (const auto name : {"Disc.CUE", "Disc.CHD", "Track.BIN"})
+        assert(!AcceptsArchiveMember(system, name));
+    assert(NativeSetupProblem(system, data).find(firmware.filename().string()) != std::string::npos);
+
+    Put(firmware, std::string(kPceSystemCardSize - 1, '\0'));
+    assert(!NativeFirmwareProblem(system, data, "Disc.CHD").empty());
+    Put(firmware, std::string(kPceSystemCardSize, '\0'));
+    assert(NativeFirmwareProblem(system, data, "Disc.CUE").empty());
+    fs::rename(firmware, bios / "copy.pce");
+    fs::create_symlink(bios / "copy.pce", firmware);
+    assert(!NativeFirmwareProblem(system, data, "Disc.CUE").empty());
+    fs::remove(firmware);
+    assert(::mkfifo(firmware.c_str(), 0600) == 0);
+    assert(!NativeFirmwareProblem(system, data, "Disc.CHD").empty());
+}
+
 static void ArchiveCatalogFormats(const fs::path& base) {
     const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::vs, System::snes,
-                                    System::satellaview, System::mastersystem, System::gamegear, System::neogeo};
+                                    System::satellaview, System::mastersystem, System::gamegear, System::pcengine,
+                                    System::neogeo};
     for (const auto& descriptor : kSystems) {
         assert(Accepts(descriptor.system, "Collection.ZiP") == supported.contains(descriptor.system));
         assert(Accepts(descriptor.system, "Collection.7Z") == supported.contains(descriptor.system));
@@ -847,6 +890,7 @@ int main(int argc, char** argv) {
     PlannedSystems(base);
     DeferredCatalogSystems(base / "deferred");
     PlayStationCatalog(base / "playstation");
+    PcEngineCatalog(base / "pcengine");
     ClassicFirmware(base / "firmware");
     AdditionalCatalogFormats(base);
     ArchiveCatalogFormats(base);

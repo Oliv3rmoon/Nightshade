@@ -70,6 +70,12 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   [emu2413](https://github.com/digital-sound-antiques/emu2413) by Mitsutaka
   Okazaki, MIT. Include both pins' matching source, patches, and build recipes
   with builds that include the core.
+- **[Beetle PCE](https://github.com/libretro/beetle-pce-libretro)** by the
+  Mednafen and libretro contributors, GPL-2.0-or-later. The optional PC Engine
+  adapter uses the pin and patches in `tools/retro-cores.json`. Preserve
+  `COPYING` and the bundled libretro-common, libchdr, LZMA, zstd, zlib and Tremor
+  license notices. Distribute the matching core source archive and build inputs
+  with builds that include the core.
 - **[Mesen-S](https://github.com/libretro/Mesen-S)** by M. Bibaud (Sour) and
   contributors, GPL-3.0-or-later. The optional Satellaview adapter uses the
   pinned revision and Nightshade patches in `tools/retro-cores.json`. Keep its
