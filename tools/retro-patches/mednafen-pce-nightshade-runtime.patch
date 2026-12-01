@@ -1,0 +1,912 @@
+diff --git a/libretro-common/vfs/vfs_implementation.c b/libretro-common/vfs/vfs_implementation.c
+index b81fbfddae11ea4c4519a37692f214f400b46cb9..691c0269a78707b3bcaaca4415d89949bd38bc2a 100644
+--- a/libretro-common/vfs/vfs_implementation.c
++++ b/libretro-common/vfs/vfs_implementation.c
+@@ -211,6 +211,9 @@
+ #endif
+ #include <encodings/utf.h>
+ #include <compat/fopen_utf8.h>
++#ifdef NIGHTSHADE_PCE
++#include "nightshade_media.h"
++#endif
+ #include <file/file_path.h>
+ #include <string/stdstring.h>
+ #if defined(_WIN32) && !defined(_XBOX) && !defined(HAVE_MMAP) && defined(HAVE_THREADS)
+@@ -243,7 +246,7 @@ static void vfs_win32_warm_free(void *data);
+  * it; QNX 6.5 does not, ORBIS's FreeBSD-derived libc does not, and on
+  * Apple it arrived with the 10.10 SDK, which the PowerPC cross SDK
+  * predates.  Everyone else takes the join+stat path in dirent_stat. */
+-#if defined(VFS_HAVE_POSIX_METADATA) && !defined(__QNX__) && !defined(ORBIS)
++#if defined(VFS_HAVE_POSIX_METADATA) && !defined(__QNX__) && !defined(ORBIS) && !defined(__PROSPERO__)
+ #if defined(__APPLE__)
+ #include <AvailabilityMacros.h>
+ #if defined(MAC_OS_X_VERSION_MIN_REQUIRED) && MAC_OS_X_VERSION_MIN_REQUIRED >= 101000
+@@ -292,7 +295,7 @@ static void vfs_win32_warm_free(void *data);
+ #include <sys/ioctl.h>
+ #define VFS_VOLUME_MAGIC 1
+ #elif (defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) \
+-   || defined(__DragonFly__)) && !defined(ORBIS)
++   || defined(__DragonFly__)) && !defined(ORBIS) && !defined(__PROSPERO__)
+ #include <sys/param.h>
+ #include <sys/mount.h>
+ #define VFS_VOLUME_NAME 1
+@@ -1421,6 +1424,11 @@ static libretro_vfs_implementation_file *vfs_file_open(
+       const char *path, unsigned mode, unsigned hints,
+       struct retro_vfs_file_identity *id)
+ {
++#ifdef NIGHTSHADE_PCE
++   if (mode != RETRO_VFS_FILE_ACCESS_READ)
++      return NULL;
++   hints = RETRO_VFS_FILE_ACCESS_HINT_NONE;
++#endif
+    int64_t                      stable_size = -1;
+    int                                flags = 0;
+    const char                     *mode_str = NULL;
+@@ -1648,6 +1656,10 @@ static libretro_vfs_implementation_file *vfs_file_open(
+ #endif
+ 
+          default:
++#ifdef NIGHTSHADE_PCE
++            if (!(fp = nightshade_pce_open_regular_file(path, &stable_size)))
++               goto error;
++#else
+ #ifdef VFS_NATIVE
+             if (     !(stream->hints
+                      & RETRO_VFS_FILE_ACCESS_HINT_FREQUENT_ACCESS)
+@@ -1666,6 +1678,7 @@ static libretro_vfs_implementation_file *vfs_file_open(
+ #endif
+                goto error;
+             }
++#endif
+             stream->fp  = fp;
+             break;
+       }
+diff --git a/libretro.cpp b/libretro.cpp
+index 5325d76322d721061f7979f9d200b61fb3a016f5..556378108749b24d24f7baad7b7fac864650035d 100644
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -28,7 +28,11 @@
+ #define MEDNAFEN_CORE_NAME_MODULE "pce"
+ #define MEDNAFEN_CORE_NAME "Beetle PCE"
+ #define MEDNAFEN_CORE_VERSION "v1.29.0"
++#ifdef NIGHTSHADE_PCE
++#define MEDNAFEN_CORE_EXTENSIONS "pce|tg16|sgx|cue|chd"
++#else
+ #define MEDNAFEN_CORE_EXTENSIONS "pce|sgx|cue|ccd|chd|toc|m3u"
++#endif
+ #define MEDNAFEN_CORE_TIMING_FPS 7159090.90909090 / 455.0 / 263.0
+ #define MEDNAFEN_CORE_GEOMETRY_BASE_W 256
+ #define MEDNAFEN_CORE_GEOMETRY_BASE_H 224
+@@ -692,6 +696,7 @@ static bool MDFNI_LoadCD(const char *path, const char *ext)
+       return false;
+    }
+ 
++#ifndef NIGHTSHADE_PCE
+    if (!strcasecmp(ext, "m3u"))
+    {
+       std::vector<std::string> file_list;
+@@ -705,6 +710,7 @@ static bool MDFNI_LoadCD(const char *path, const char *ext)
+       }
+    }
+    else
++#endif
+    {
+       CDIF *cdif = CDIF_Open(path, cdimagecache);
+ 
+@@ -753,8 +759,10 @@ static bool MDFNI_LoadCD(const char *path, const char *ext)
+       return false;
+    }
+ 
++#ifndef NIGHTSHADE_PCE
+    MDFN_LoadGameCheats(NULL);
+    MDFNMP_InstallReadPatches();
++#endif
+ 
+    return true;
+ }
+@@ -762,6 +770,15 @@ static bool MDFNI_LoadCD(const char *path, const char *ext)
+ static bool MDFNI_LoadGame(const char *path, const char *ext,
+       const uint8_t *data, size_t size)
+ {
++#ifdef NIGHTSHADE_PCE
++   if (!ext)
++      return false;
++   if (!strcasecmp(ext, "cue") || !strcasecmp(ext, "chd"))
++      return !data && MDFNI_LoadCD(path, ext);
++   if (strcasecmp(ext, "pce") && strcasecmp(ext, "tg16") && strcasecmp(ext, "sgx"))
++      return false;
++   return data && size && PCE_Load(data, size, ext) > 0;
++#else
+    MDFNFILE *GameFile          = NULL;
+    const uint8_t *content_data = NULL;
+    size_t content_size         = 0;
+@@ -815,6 +832,7 @@ error:
+       file_close(GameFile);
+ 
+    return false;
++#endif
+ }
+ 
+ struct retro_perf_callback perf_cb;
+@@ -879,6 +897,10 @@ void retro_init(void)
+ {
+    struct retro_log_callback log;
+    const char *dir = NULL;
++#ifdef NIGHTSHADE_PCE
++   failed_init = false;
++   retro_base_directory.clear();
++#endif
+    if (environ_cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log))
+       log_cb = log.log;
+    else
+@@ -1037,6 +1059,7 @@ static void check_variables(bool loaded)
+ 
+    if (!loaded)
+    {
++#ifndef NIGHTSHADE_PCE
+       var.key      = "pce_cdimagecache";
+       cdimagecache = false;
+ 
+@@ -1061,6 +1084,7 @@ static void check_variables(bool loaded)
+          else if (strcmp(var.value, "System Card 2 US") == 0)
+             setting_pce_cdbios = "syscard2u.pce";
+       }
++#endif
+ 
+       var.key = "pce_arcadecard";
+ 
+@@ -1408,6 +1432,13 @@ bool retro_load_game(const struct retro_game_info *info)
+    /* Attempt to fetch extended game info */
+    if (environ_cb(RETRO_ENVIRONMENT_GET_GAME_INFO_EXT, &info_ext))
+    {
++#ifdef NIGHTSHADE_PCE
++      if (!info_ext || !info_ext->ext)
++         return false;
++      content_path = info_ext->full_path;
++      strncpy(content_ext, info_ext->ext, sizeof(content_ext) - 1);
++      content_ext[sizeof(content_ext) - 1] = '\0';
++#endif
+       content_data = (const uint8_t *)info_ext->data;
+       content_size = info_ext->size;
+ 
+@@ -1428,8 +1459,13 @@ bool retro_load_game(const struct retro_game_info *info)
+       if (!info || !info->path)
+          return false;
+ 
++#ifdef NIGHTSHADE_PCE
++      content_data = static_cast<const uint8_t *>(info->data);
++      content_size = info->size;
++#else
+       content_data = NULL;
+       content_size = 0;
++#endif
+       content_path = info->path;
+ 
+       if ((ext = strrchr(info->path, '.')))
+@@ -1450,7 +1486,12 @@ bool retro_load_game(const struct retro_game_info *info)
+    surf = (MDFN_Surface*)calloc(1, sizeof(*surf));
+ 
+    if (!surf)
++   {
++#ifdef NIGHTSHADE_PCE
++      retro_unload_game();
++#endif
+       return false;
++   }
+ 
+    surf->width  = FB_WIDTH;
+    surf->height = FB_HEIGHT;
+@@ -1460,6 +1501,10 @@ bool retro_load_game(const struct retro_game_info *info)
+    if (!surf->pixels)
+    {
+       free(surf);
++#ifdef NIGHTSHADE_PCE
++      surf = NULL;
++      retro_unload_game();
++#endif
+       return false;
+    }
+ 
+@@ -1922,7 +1967,11 @@ void retro_set_environment(retro_environment_t cb)
+ 
+    static const struct retro_system_content_info_override content_overrides[] = {
+       {
++#ifdef NIGHTSHADE_PCE
++         "pce|tg16|sgx", /* extensions */
++#else
+          "pce|sgx", /* extensions */
++#endif
+          false,     /* need_fullpath */
+          false      /* persistent_data */
+       },
+@@ -1954,10 +2003,12 @@ void retro_set_environment(retro_environment_t cb)
+    environ_cb(RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, (void*)ports);
+    environ_cb(RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE, (void*)content_overrides);
+ 
++#ifndef NIGHTSHADE_PCE
+    vfs_iface_info.required_interface_version = 2;
+    vfs_iface_info.iface                      = NULL;
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &vfs_iface_info))
+       filestream_vfs_init(&vfs_iface_info);
++#endif
+ 
+    if (environ_cb(RETRO_ENVIRONMENT_GET_LED_INTERFACE, &led_interface))
+       if (led_interface.set_led_state && !led_state_cb)
+@@ -2067,6 +2118,12 @@ void *retro_get_memory_data(unsigned type)
+          if (IsPopulous)
+             return (uint8_t*)PopRAM;
+ 
++#ifdef NIGHTSHADE_PCE
++         if (IsTsushin)
++            return TsushinRAM;
++         if (!PCE_HasBRAM)
++            return NULL;
++#endif
+          return (uint8_t*)SaveRAM;
+ 
+       case RETRO_MEMORY_SYSTEM_RAM:
+@@ -2087,6 +2144,12 @@ size_t retro_get_memory_size(unsigned type)
+       if (IsPopulous)
+          return 32768;
+ 
++#ifdef NIGHTSHADE_PCE
++         if (IsTsushin)
++            return 32768;
++         if (!PCE_HasBRAM)
++            return 0;
++#endif
+       return 2048;
+ 
+    case RETRO_MEMORY_SYSTEM_RAM:
+diff --git a/libretro_core_options.h b/libretro_core_options.h
+index 928e86e5ec390e4c0c5b10b7213de733e9400d5e..50966c278b7f2813b97f2d89a60052aab5a389ad 100644
+--- a/libretro_core_options.h
++++ b/libretro_core_options.h
+@@ -641,6 +641,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       },
+       "disabled"
+    },
++#ifndef NIGHTSHADE_PCE
+    {
+       "pce_cdimagecache",
+       "CD Image Cache (Restart Required)",
+@@ -673,6 +674,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       },
+       "System Card 3"
+    },
++#endif
+    {
+       "pce_arcadecard",
+       "Arcade Card (Restart Required)",
+diff --git a/mednafen/cdrom/CDAccess.cpp b/mednafen/cdrom/CDAccess.cpp
+index 9c82c7506a20ac04814817cdb84721b3a01106f7..642062eb7ff4431497b312d4106069c581bb3508 100644
+--- a/mednafen/cdrom/CDAccess.cpp
++++ b/mednafen/cdrom/CDAccess.cpp
+@@ -38,6 +38,24 @@ CDAccess::~CDAccess()
+ 
+ CDAccess* CDAccess_Open(const std::string& path, bool image_memcache)
+ {
++#ifdef NIGHTSHADE_PCE
++   const char *extension = path.size() >= 4 ? path.c_str() + path.size() - 4 : "";
++   if (!strcasecmp(extension, ".chd"))
++   {
++      CDAccess_CHD *image = new CDAccess_CHD(path, false);
++      if (image->IsOpen())
++         return image;
++      delete image;
++   }
++   else if (!strcasecmp(extension, ".cue"))
++   {
++      CDAccess_Image *image = new CDAccess_Image(path, false);
++      if (image->IsOpen())
++         return image;
++      delete image;
++   }
++   return NULL;
++#else
+    CDAccess *ret = NULL;
+ 
+    if(path.size() >= 4 && !strcasecmp(path.c_str() + path.size() - 4, ".ccd"))
+@@ -54,5 +72,6 @@ CDAccess* CDAccess_Open(const std::string& path, bool image_memcache)
+       ret = new CDAccess_Image(path, image_memcache);
+ 
+    return ret;
++#endif
+ }
+ 
+diff --git a/mednafen/cdrom/CDAccess_CHD.cpp b/mednafen/cdrom/CDAccess_CHD.cpp
+index cd57b348de479c2f2ad4678f3cb107328ac5529a..5a8508f5bef17839015060cdfbcd689463fe2dd3 100644
+--- a/mednafen/cdrom/CDAccess_CHD.cpp
++++ b/mednafen/cdrom/CDAccess_CHD.cpp
+@@ -25,6 +25,9 @@
+ #include <stdio.h>
+ 
+ #include "CDAccess_CHD.h"
++#ifdef NIGHTSHADE_PCE
++#include "../nightshade_media.h"
++#endif
+ 
+ // Disk-image(rip) track/sector formats
+ enum
+@@ -52,14 +55,26 @@ static const int32_t DI_Size_Table[8] =
+         2352  // CD-I RAW
+ };
+ 
+-CDAccess_CHD::CDAccess_CHD(const std::string &path, bool image_memcache) : NumTracks(0), total_sectors(0)
++CDAccess_CHD::CDAccess_CHD(const std::string &path, bool image_memcache) : NumTracks(0), total_sectors(0), chd(NULL), hunkmem(NULL)
+ {
++#ifdef NIGHTSHADE_PCE
++  memset(Tracks, 0, sizeof(Tracks));
++  nightshade_open = Load(path, false);
++#else
+   Load(path, image_memcache);
++#endif
+ }
+ 
+ bool CDAccess_CHD::Load(const std::string &path, bool image_memcache)
+ {
++#ifdef NIGHTSHADE_PCE
++  nightshade_file = nightshade_pce_open_regular_file(path.c_str(), NULL);
++  if (!nightshade_file)
++    return false;
++  chd_error err = chd_open_file(nightshade_file, CHD_OPEN_READ, NULL, &chd);
++#else
+   chd_error err = chd_open(path.c_str(), CHD_OPEN_READ, NULL, &chd);
++#endif
+   if (err != CHDERR_NONE)
+   {
+     log_cb(RETRO_LOG_ERROR, "Failed to load CHD image: %s", path.c_str());
+@@ -79,7 +94,13 @@ bool CDAccess_CHD::Load(const std::string &path, bool image_memcache)
+ 
+   /* allocate storage for sector reads */
+   const chd_header *head = chd_get_header(chd);
++#ifdef NIGHTSHADE_PCE
++  if (!head || !head->hunkbytes || head->hunkbytes % 2448 || head->hunkbytes > 1024 * 1024)
++    return false;
++#endif
+   hunkmem = (uint8_t *)malloc(head->hunkbytes);
++  if (!hunkmem)
++    return false;
+   oldhunk = -1;
+ 
+   log_cb(RETRO_LOG_DEBUG, "chd_load '%s' hunkbytes=%d\n", path.c_str(), head->hunkbytes);
+@@ -90,13 +111,16 @@ bool CDAccess_CHD::Load(const std::string &path, bool image_memcache)
+   while (1)
+   {
+     int tkid = 0, frames = 0, pad = 0, pregap = 0, postgap = 0;
+-    char type[64], subtype[32], pgtype[32], pgsub[32];
+-    char tmp[512];
++    char type[64] = {}, subtype[32] = {}, pgtype[32] = {}, pgsub[32] = {};
++    char tmp[512] = {};
+ 
+     err = chd_get_metadata(chd, CDROM_TRACK_METADATA2_TAG, NumTracks, tmp, sizeof(tmp), NULL, NULL, NULL);
++    tmp[sizeof(tmp) - 1] = 0;
+     if (err == CHDERR_NONE)
+     {
+-      sscanf(tmp, CDROM_TRACK_METADATA2_FORMAT, &tkid, type, subtype, &frames, &pregap, pgtype, pgsub, &postgap);
++      if (sscanf(tmp, "TRACK:%d TYPE:%63s SUBTYPE:%31s FRAMES:%d PREGAP:%d PGTYPE:%31s PGSUB:%31s POSTGAP:%d",
++                 &tkid, type, subtype, &frames, &pregap, pgtype, pgsub, &postgap) != 8)
++        return false;
+     }
+     else
+     {
+@@ -106,8 +130,9 @@ bool CDAccess_CHD::Load(const std::string &path, bool image_memcache)
+                              NULL);
+       if (err == CHDERR_NONE)
+       {
+-        sscanf(tmp, CDROM_TRACK_METADATA_FORMAT, &tkid, type, subtype,
+-               &frames);
++        tmp[sizeof(tmp) - 1] = 0;
++        if (sscanf(tmp, "TRACK:%d TYPE:%63s SUBTYPE:%31s FRAMES:%d", &tkid, type, subtype, &frames) != 4)
++          return false;
+       }
+       else
+       {
+@@ -116,6 +141,13 @@ bool CDAccess_CHD::Load(const std::string &path, bool image_memcache)
+       }
+     }
+ 
++#ifdef NIGHTSHADE_PCE
++    constexpr int max_cd_sectors = 450000;
++    if (NumTracks >= 99 || tkid != NumTracks + 1 || frames <= 0 || frames > max_cd_sectors ||
++        pregap < 0 || pregap > max_cd_sectors || postgap < 0 || postgap > max_cd_sectors ||
++        (pgtype[0] == 'V' && pregap >= frames) || plba + frames + pregap + postgap > max_cd_sectors)
++      return false;
++#endif
+     if (strcmp(type, "MODE1") && strcmp(type, "MODE1_RAW") && strcmp(type, "MODE2_RAW") &&
+         strcmp(type, "AUDIO"))
+     {
+@@ -208,13 +240,21 @@ bool CDAccess_CHD::Load(const std::string &path, bool image_memcache)
+     }
+   }
+ 
++#ifdef NIGHTSHADE_PCE
++  return NumTracks > 0 && numsectors > 0;
++#else
+   return true;
++#endif
+ }
+ 
+ CDAccess_CHD::~CDAccess_CHD()
+ {
+   if (chd != NULL)
+     chd_close(chd);
++#ifdef NIGHTSHADE_PCE
++  if (nightshade_file)
++    fclose(nightshade_file);
++#endif
+ 
+   if (hunkmem)
+     free(hunkmem);
+diff --git a/mednafen/cdrom/CDAccess_CHD.h b/mednafen/cdrom/CDAccess_CHD.h
+index 3031d57b812e15b5e1e455073b6213e0af979336..47eeb3d70bee5dc4201774aa2b7438dcf999a10c 100644
+--- a/mednafen/cdrom/CDAccess_CHD.h
++++ b/mednafen/cdrom/CDAccess_CHD.h
+@@ -56,6 +56,9 @@ class CDAccess_CHD : public CDAccess
+ 
+  CDAccess_CHD(const std::string& path, bool image_memcache);
+  virtual ~CDAccess_CHD();
++#ifdef NIGHTSHADE_PCE
++ bool IsOpen() const { return nightshade_open; }
++#endif
+ 
+  virtual bool Read_Raw_Sector(uint8 *buf, int32 lba);
+ 
+@@ -90,6 +93,10 @@ class CDAccess_CHD : public CDAccess
+   int num_tracks;
+ 
+   chd_file *chd;
++#ifdef NIGHTSHADE_PCE
++  bool nightshade_open = false;
++  FILE *nightshade_file = NULL;
++#endif
+   /* hunk data cache */
+   uint8_t *hunkmem;
+   /* last hunknum read */
+diff --git a/mednafen/cdrom/CDAccess_Image.cpp b/mednafen/cdrom/CDAccess_Image.cpp
+index cf195807e6a0df3f33659248245da4208de13011..685b51babe28d9bb582ddc6c9ff004cbf2ac9fee 100644
+--- a/mednafen/cdrom/CDAccess_Image.cpp
++++ b/mednafen/cdrom/CDAccess_Image.cpp
+@@ -368,9 +368,36 @@ static bool StringToMSF(const char* str, unsigned* m, unsigned* s, unsigned* f)
+    return true;
+ }
+ 
++#ifdef NIGHTSHADE_PCE
++static bool LocalCueTrack(const std::string &path)
++{
++   if (path.empty() || path.find_first_of("\\:") != std::string::npos)
++      return false;
++   size_t start = 0;
++   for (;;)
++   {
++      const size_t end = path.find('/', start);
++      const std::string part = path.substr(start, end - start);
++      if (part.empty() || part == "." || part == "..")
++         return false;
++      if (end == std::string::npos)
++         return true;
++      start = end + 1;
++   }
++}
++#endif
++
+ bool CDAccess_Image::ImageOpen(const std::string& path, bool image_memcache)
+ {
++#ifdef NIGHTSHADE_PCE
++   std::unique_ptr<FileStream> sheet(new FileStream(path.c_str(), MODE_READ));
++   const int64_t size = sheet->size();
++   if (size <= 0 || size > 1024 * 1024)
++      return false;
++   MemoryStream fp(sheet.release());
++#else
+    MemoryStream fp(new FileStream(path.c_str(), MODE_READ));
++#endif
+    static const unsigned max_args = 4;
+    std::string linebuf;
+    std::string cmdbuf, args[max_args];
+@@ -639,6 +666,18 @@ bool CDAccess_Image::ImageOpen(const std::string& path, bool image_memcache)
+                active_track = -1;
+             }
+ 
++#ifdef NIGHTSHADE_PCE
++            if (argcount < 2 || strcasecmp(args[1].c_str(), "BINARY") || !LocalCueTrack(args[0]) || nightshade_tracks.size() >= 99)
++               return false;
++            const std::string efn = MDFN_EvalFIP(base_dir, args[0]);
++            std::unique_ptr<Stream> track(new FileStream(efn.c_str(), MODE_READ));
++            const int64_t track_size = track->size();
++            if (track_size <= 0 || track_size > 450000LL * 2448)
++               return false;
++            TmpTrack.fp = track.get();
++            TmpTrack.FirstFileInstance = 1;
++            nightshade_tracks.push_back(std::move(track));
++#else
+             std::string efn;
+ 
+             if(args[0].find("cdrom://") == std::string::npos)
+@@ -678,6 +717,7 @@ bool CDAccess_Image::ImageOpen(const std::string& path, bool image_memcache)
+                log_cb(RETRO_LOG_ERROR, "Unsupported track format: %s\n", args[1].c_str());
+                return false;
+             }
++#endif
+          }
+          else if(cmdbuf == "TRACK")
+          {
+@@ -884,6 +924,10 @@ bool CDAccess_Image::ImageOpen(const std::string& path, bool image_memcache)
+          if(Tracks[x].index[0] != -1)
+             Tracks[x].pregap_dv = Tracks[x].index[1] - Tracks[x].index[0];
+ 
++#ifdef NIGHTSHADE_PCE
++         if (Tracks[x].pregap_dv < 0)
++            return false;
++#endif
+          FileOffset += Tracks[x].pregap_dv * DI_Size_Table[Tracks[x].DIFormat];
+ 
+          RunningLBA += Tracks[x].pregap_dv;
+@@ -892,7 +936,14 @@ bool CDAccess_Image::ImageOpen(const std::string& path, bool image_memcache)
+ 
+          // Make sure FileOffset this is set before the call to GetSectorCount()
+          Tracks[x].FileOffset = FileOffset;
++#ifdef NIGHTSHADE_PCE
++         if (FileOffset < 0 || FileOffset >= Tracks[x].fp->size())
++            return false;
++#endif
+          Tracks[x].sectors = GetSectorCount(&Tracks[x]);
++#ifdef NIGHTSHADE_PCE
++         const uint32_t track_capacity = Tracks[x].sectors;
++#endif
+ 
+          if((x + 1) >= (FirstTrack + NumTracks) || Tracks[x+1].FirstFileInstance)
+          {
+@@ -907,6 +958,11 @@ bool CDAccess_Image::ImageOpen(const std::string& path, bool image_memcache)
+                Tracks[x].sectors = Tracks[x + 1].index[0] - Tracks[x].index[1];	//Tracks[x + 1].index - Tracks[x].index;
+          }
+ 
++#ifdef NIGHTSHADE_PCE
++         if (Tracks[x].sectors <= 0 || static_cast<uint32_t>(Tracks[x].sectors) > track_capacity ||
++             RunningLBA + Tracks[x].sectors + Tracks[x].postgap > 450000)
++            return false;
++#endif
+          RunningLBA += Tracks[x].sectors;
+          RunningLBA += Tracks[x].postgap;
+ 
+@@ -937,6 +993,7 @@ bool CDAccess_Image::ImageOpen(const std::string& path, bool image_memcache)
+    //
+    // Load SBI file, if present
+    //
++#ifndef NIGHTSHADE_PCE
+    if(!IsTOC)
+    {
+       char sbi_ext[4] = { 's', 'b', 'i', 0 };
+@@ -953,6 +1010,7 @@ bool CDAccess_Image::ImageOpen(const std::string& path, bool image_memcache)
+       if (!LoadSBI(MDFN_EvalFIP(base_dir, file_base + std::string(".") + std::string(sbi_ext), true).c_str()))
+          return false;
+    }
++#endif
+ 
+    GenerateTOC();
+ 
+@@ -961,6 +1019,7 @@ bool CDAccess_Image::ImageOpen(const std::string& path, bool image_memcache)
+ 
+ void CDAccess_Image::Cleanup(void)
+ {
++#ifndef NIGHTSHADE_PCE
+    for(int32_t track = 0; track < 100; track++)
+    {
+       CDRFILE_TRACK_INFO *this_track = &Tracks[track];
+@@ -980,13 +1039,18 @@ void CDAccess_Image::Cleanup(void)
+          }
+       }
+    }
++#endif
+ }
+ 
+ CDAccess_Image::CDAccess_Image(const std::string& path, bool image_memcache) : NumTracks(0), FirstTrack(0), LastTrack(0), total_sectors(0)
+ {
+    memset(Tracks, 0, sizeof(Tracks));
+ 
++#ifdef NIGHTSHADE_PCE
++   nightshade_open = ImageOpen(path, false);
++#else
+    ImageOpen(path, image_memcache);
++#endif
+ }
+ 
+ CDAccess_Image::~CDAccess_Image()
+diff --git a/mednafen/cdrom/CDAccess_Image.h b/mednafen/cdrom/CDAccess_Image.h
+index 4f4827732e898100a8856dc32ad733db02d94470..3002e0c3de45fd6c0f8d1f52615798e30c155f19 100644
+--- a/mednafen/cdrom/CDAccess_Image.h
++++ b/mednafen/cdrom/CDAccess_Image.h
+@@ -2,6 +2,10 @@
+ #define __MDFN_CDACCESS_IMAGE_H
+ 
+ #include <map>
++#ifdef NIGHTSHADE_PCE
++#include <memory>
++#include <vector>
++#endif
+ 
+ #include "CDUtility.h"
+ 
+@@ -57,6 +61,9 @@ class CDAccess_Image : public CDAccess
+ 
+       CDAccess_Image(const std::string& path, bool image_memcache);
+       virtual ~CDAccess_Image();
++#ifdef NIGHTSHADE_PCE
++      bool IsOpen() const { return nightshade_open; }
++#endif
+ 
+       virtual bool Read_Raw_Sector(uint8_t *buf, int32_t lba);
+ 
+@@ -66,6 +73,11 @@ class CDAccess_Image : public CDAccess
+ 
+    private:
+ 
++#ifdef NIGHTSHADE_PCE
++      bool nightshade_open = false;
++      std::vector<std::unique_ptr<Stream> > nightshade_tracks;
++#endif
++
+       int32_t NumTracks;
+       int32_t FirstTrack;
+       int32_t LastTrack;
+diff --git a/mednafen/cdrom/cdromif.cpp b/mednafen/cdrom/cdromif.cpp
+index 04742382376e1a9c887d79c3b8b73e3144942145..3e108e1272f41b13afbaf5f120ec010552972baf 100644
+--- a/mednafen/cdrom/cdromif.cpp
++++ b/mednafen/cdrom/cdromif.cpp
+@@ -242,5 +242,5 @@ CDIF *CDIF_Open(const std::string& path, bool image_memcache)
+ {
+    CDAccess *cda = CDAccess_Open(path, image_memcache);
+ 
+-   return new CDIF_ST(cda);
++   return cda ? new CDIF_ST(cda) : NULL;
+ }
+diff --git a/mednafen/nightshade_media.c b/mednafen/nightshade_media.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..610314f3f0637515987501caa61a21de735c9b4a
+--- /dev/null
++++ b/mednafen/nightshade_media.c
+@@ -0,0 +1,91 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "nightshade_media.h"
++
++#include <fcntl.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#ifdef __PROSPERO__
++/* Native titles export lstat/open, while the fallback for openat in the
++ * SDK's libc archive issues a raw system call. */
++static int plain_path(char *path, struct stat *info)
++{
++   char *part = path + 1;
++   for (;;)
++   {
++      char *separator = strchr(part, '/');
++      size_t length = separator ? (size_t)(separator - part) : strlen(part);
++      int directory;
++      if (!length || (length == 1 && part[0] == '.') ||
++          (length == 2 && part[0] == '.' && part[1] == '.'))
++         return 0;
++      if (!separator)
++         return lstat(path, info) == 0 && S_ISREG(info->st_mode);
++      *separator = '\0';
++      directory = lstat(path, info) == 0 && S_ISDIR(info->st_mode);
++      *separator = '/';
++      if (!directory)
++         return 0;
++      part = separator + 1;
++   }
++}
++#else
++static int open_components(char *path)
++{
++   char *part = path + 1;
++   int directory = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
++   while (directory >= 0)
++   {
++      char *separator = strchr(part, '/');
++      int next;
++      if (separator)
++         *separator = '\0';
++      next = (!*part || !strcmp(part, ".") || !strcmp(part, "..")) ? -1 :
++         openat(directory, part, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC |
++                (separator ? O_DIRECTORY : 0));
++      close(directory);
++      if (!separator)
++         return next;
++      directory = next;
++      part = separator + 1;
++   }
++   return -1;
++}
++#endif
++
++FILE *nightshade_pce_open_regular_file(const char *path, int64_t *size)
++{
++   char *local_path;
++   int fd = -1;
++   struct stat opened;
++   FILE *stream = NULL;
++#ifdef __PROSPERO__
++   struct stat before, after;
++#endif
++   if (!path || path[0] != '/' || !(local_path = strdup(path)))
++      return NULL;
++#ifdef __PROSPERO__
++   if (plain_path(local_path, &before))
++      fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
++#else
++   fd = open_components(local_path);
++#endif
++   if (fd >= 0)
++   {
++      if (fstat(fd, &opened) == 0 && S_ISREG(opened.st_mode) && opened.st_size > 0
++#ifdef __PROSPERO__
++          && before.st_dev == opened.st_dev && before.st_ino == opened.st_ino
++          && plain_path(local_path, &after) && after.st_dev == opened.st_dev && after.st_ino == opened.st_ino
++#endif
++          )
++         stream = fdopen(fd, "rb");
++      if (!stream)
++         close(fd);
++      else if (size)
++         *size = opened.st_size;
++   }
++   free(local_path);
++   return stream;
++}
+diff --git a/mednafen/nightshade_media.h b/mednafen/nightshade_media.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..e2c1c27c3ece023f283d2007f0b5d37066ebf93f
+--- /dev/null
++++ b/mednafen/nightshade_media.h
+@@ -0,0 +1,17 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#ifndef NIGHTSHADE_PCE_MEDIA_H
++#define NIGHTSHADE_PCE_MEDIA_H
++
++#include <stdint.h>
++#include <stdio.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++FILE *nightshade_pce_open_regular_file(const char *path, int64_t *size);
++
++#ifdef __cplusplus
++}
++#endif
++#endif
+diff --git a/mednafen/pce/huc.cpp b/mednafen/pce/huc.cpp
+index e6d3a93557857cddbd06fe796b4778aa91ea3928..39944cbba91b3aed59f44be260453d258fac32a4 100644
+--- a/mednafen/pce/huc.cpp
++++ b/mednafen/pce/huc.cpp
+@@ -39,6 +39,9 @@ static uint8 *ROMMap[0x100] = { NULL };
+ bool IsPopulous;
+ bool IsTsushin;
+ bool PCE_IsCD;
++#ifdef NIGHTSHADE_PCE
++bool PCE_HasBRAM;
++#endif
+ 
+ uint8 *TsushinRAM = NULL; // 0x8000
+ uint8 *PopRAM = NULL; // 0x8000
+@@ -225,7 +228,12 @@ uint32 HuC_Load(const uint8_t *data, size_t size, bool DisableBRAM, SysCardType
+ 	}
+ 
+ 	IsPopulous = 0;
++	IsTsushin = 0;
+ 	PCE_IsCD = 0;
++#ifdef NIGHTSHADE_PCE
++	PCE_HasBRAM = false;
++	memset(SaveRAM, 0, sizeof(SaveRAM));
++#endif
+ 
+ 	if(syscard != SYSCARD_NONE)
+ 	{
+@@ -416,6 +424,10 @@ BRAM_Init:
+ 	if(BRAM_Disabled)
+ 		UseBRAM = false;
+ 
++#ifdef NIGHTSHADE_PCE
++	PCE_HasBRAM = UseBRAM;
++#endif
++
+ 	if(UseBRAM)
+ 	{
+ 		// Initialize BRAM here so users don't have to manually intialize the file cabinet
+@@ -452,7 +464,11 @@ int HuC_StateAction(StateMem *sm, const unsigned load, const bool data_only)
+ 	{
+ 		SFARRAY(PopRAM, IsPopulous ? 32768 : 0),
+ 		SFARRAY(TsushinRAM, IsTsushin ? 32768 : 0),
++#ifdef NIGHTSHADE_PCE
++		SFARRAY(SaveRAM, PCE_HasBRAM ? sizeof(SaveRAM) : 0),
++#else
+ 		SFARRAY(SaveRAM, (IsPopulous || IsTsushin || BRAM_Disabled) ? 0 : 2048),
++#endif
+ 		SFARRAY(CDRAM, CDRAM ? (8192 * 8) : 0),
+ 		SFARRAY(SysCardRAM, SysCardRAM ? (8192 * 24) : 0),
+ 		SFVAR(HuCSF2Latch),
+@@ -521,6 +537,12 @@ void HuC_SaveNV(void)
+ void HuC_Kill(void)
+ {
+ 	Cleanup();
++#ifdef NIGHTSHADE_PCE
++	IsPopulous = false;
++	IsTsushin = false;
++	PCE_HasBRAM = false;
++	PCE_IsCD = false;
++#endif
+ }
+ 
+ void HuC_Update(int32 timestamp)
+diff --git a/mednafen/pce/huc.h b/mednafen/pce/huc.h
+index 7c51303d2d5b9455b0a3d3b9289c823d64876992..361b4a4f9bc2d3a670b2047af24bde04c52e0de8 100644
+--- a/mednafen/pce/huc.h
++++ b/mednafen/pce/huc.h
+@@ -29,6 +29,9 @@ DECLFW(PCE_ACWrite);
+ extern bool PCE_IsCD;
+ extern bool IsPopulous;
+ extern bool IsTsushin;
++#ifdef NIGHTSHADE_PCE
++extern bool PCE_HasBRAM;
++#endif
+ 
+ extern uint8 *TsushinRAM;
+ extern uint8 *PopRAM;
+diff --git a/mednafen/pce/pce.cpp b/mednafen/pce/pce.cpp
+index 54a9224f49c05d29e0a7ddefea20345f9724fdb9..a9663306d6986e08a8a405e67f8257bc74594e68 100644
+--- a/mednafen/pce/pce.cpp
++++ b/mednafen/pce/pce.cpp
+@@ -29,6 +29,9 @@
+ #include "../cdrom/cdromif.h"
+ #include "../FileStream.h"
+ #include "../sound/OwlResampler.h"
++#ifdef NIGHTSHADE_PCE
++#include "../nightshade_media.h"
++#endif
+ 
+ static std::vector<CDIF*> *cdifs = NULL;
+ 
+@@ -440,6 +443,30 @@ static MDFN_COLD bool DetectSGXCD(std::vector<CDIF*>* CDInterfaces)
+ 
+ MDFN_COLD int PCE_LoadCD(std::vector<CDIF *> *CDInterfaces)
+ {
++#ifdef NIGHTSHADE_PCE
++	if (DetectGECD((*CDInterfaces)[0]))
++	{
++		MDFN_DispMessage("Games Express CDs require firmware outside this build's System Card 3 support.");
++		return 0;
++	}
++	const std::string directory = MDFN_GetSettingS("filesys.path_firmware");
++	const std::string path = directory + "/syscard3.pce";
++	int64_t firmware_size = 0;
++	FILE *firmware = directory.empty() ? NULL : nightshade_pce_open_regular_file(path.c_str(), &firmware_size);
++	const size_t card_size = 256 * 1024;
++	std::vector<uint8> bios(card_size);
++	const bool valid = firmware && firmware_size == card_size && fread(bios.data(), 1, bios.size(), firmware) == bios.size();
++	if (firmware)
++		fclose(firmware);
++	if (!valid)
++	{
++		MDFN_DispMessage("PC Engine CD requires a regular 256 KiB System Card 3 file at '%s'.", path.c_str());
++		return 0;
++	}
++	IsSGX = DetectSGXCD(CDInterfaces);
++	LoadCommonPre();
++	HuC_Load(bios.data(), bios.size(), MDFN_GetSettingB("pce.disable_bram_cd"), PCE_ACEnabled ? SYSCARD_ARCADE : SYSCARD_3);
++#else
+ 	IsSGX = DetectSGXCD(CDInterfaces);
+ 
+ 	LoadCommonPre();
+@@ -458,6 +485,7 @@ MDFN_COLD int PCE_LoadCD(std::vector<CDIF *> *CDInterfaces)
+ 
+ 	HuC_Load(fp->data, fp->size, disable_bram_cd, PCE_ACEnabled ? SYSCARD_ARCADE : SYSCARD_3);
+ 	file_close(fp);
++#endif
+ 
+ 	ADPCMBuf = new RavenBuffer();
+ 	for(unsigned lr = 0; lr < 2; lr++)

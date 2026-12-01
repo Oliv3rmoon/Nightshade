@@ -275,6 +275,24 @@ Cartridges start directly without separate firmware. Game Gear cable linking
 is unavailable in this adapter. On Master System, loading a state restores FM
 registers and restarts the synthesizer's oscillator and envelope phase.
 
+### PC Engine development builds
+
+Build the pinned Beetle PCE core with `tools/build-retro-core.py mednafen_pce`.
+For a native build, pass `--platform ps5 --toolchain tools/retro-ps5.cmake`
+and set `NIGHTSHADE_ENABLE_MEDNAFEN_PCE=ON` for the OpenGL build. Set
+`NIGHTSHADE_MEDNAFEN_PCE_BUILD` to select another verified native build directory.
+
+Put `.pce`, `.tg16`, or `.sgx` cartridges in `systems/pcengine/games` or a
+registered PC Engine folder. A ZIP or 7z archive can contain one matching
+cartridge. Cartridges start without a separate firmware file.
+
+Place PC Engine CD `.cue` or `.chd` images in the same games folder. Use a CUE
+with `BINARY` tracks beside the sheet or in its subfolders. CD games require a
+user-provided 256 KiB System Card 3 image named `syscard3.pce` in
+`systems/pcengine/bios`. Save states are tied to the disc and System Card
+bytes used at launch. Battery saves stay with the game and profile. The core
+reads disc and firmware files without modifying them.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

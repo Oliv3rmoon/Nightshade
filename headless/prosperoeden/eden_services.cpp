@@ -1085,7 +1085,7 @@ std::vector<pe::ui::Game> EdenServices::games() {
             game.cover = SelectedCover(entry.key, entry.cover);
             game.system = entry.system;
             game.launch_problem = SystemEngineProblem(entry.system);
-            if (game.launch_problem.empty() && (entry.system != System::satellaview || entry.format == "BS")) {
+            if (game.launch_problem.empty() && Nightshade::Systems::NativeFirmwareRequired(entry.system, entry.path)) {
                 auto [check, inserted] = firmware_checks.try_emplace(entry.system);
                 if (inserted) check->second = Nightshade::Systems::NativeSetupProblem(entry.system, Eden::kDataDir, entry.path);
                 game.launch_problem = check->second;
@@ -1704,7 +1704,7 @@ pe::ui::SystemSetup EdenServices::system_setup(Nightshade::Systems::System syste
         result.firmware = NativeSetupProblem(system, Eden::kDataDir);
         result.firmware_problem = !result.firmware.empty();
         if (!result.firmware_problem)
-            result.firmware = system == System::fds || system == System::satellaview ?
+            result.firmware = NativeFirmwareRequired(system) ?
                 tr("Firmware ready") : tr("No required firmware");
     }
     return result;

@@ -10,6 +10,7 @@
 #include "diagnostic_ds.h"
 #include "diagnostic_gearsystem.h"
 #include "diagnostic_n64.h"
+#include "diagnostic_pce.h"
 #include "diagnostic_pokemini.h"
 #include "diagnostic_ps1.h"
 #include "diagnostic_vs.h"
@@ -122,7 +123,7 @@ void Capture(const std::string& name) {
         const auto* center = pixels.data() + (360 * 1280 + 640) * 4;
         assert(center[2] > center[0] + 30 && center[2] > center[1] + 30);
     }
-    const bool color_fixture = name.starts_with("PS1") || name.starts_with("SMS") || name.starts_with("GG");
+    const bool color_fixture = name.starts_with("PS1") || name.starts_with("SMS") || name.starts_with("GG") || name.starts_with("PCE");
     if (color_fixture && (name.ends_with("01-gameplay") || name.ends_with("02-controller"))) {
         const bool pressed = name.ends_with("02-controller");
         unsigned matching = 0;
@@ -494,7 +495,12 @@ void CheckLocalControllers() {
 }
 
 int main(int argc, char** argv) {
+#ifdef NIGHTSHADE_CORE_MEDNAFEN_PCE
+    assert(argc == 4 || (argc == 5 && std::string_view(argv[4]) == "--pce-disc"));
+    const bool optical = argc == 5;
+#else
     assert(argc == 4);
+#endif
     CheckLocalControllers();
     output_path = argv[2];
     std::filesystem::create_directories(output_path + "/saves");
@@ -548,6 +554,9 @@ int main(int argc, char** argv) {
     const auto rom = Nightshade::Retro::Test::DiagnosticGearsystem(handheld);
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::mastersystem));
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::gamegear));
+#elif defined(NIGHTSHADE_CORE_MEDNAFEN_PCE)
+    const std::string system = "pcengine", core = "mednafen_pce";
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::pcengine));
 #else
     const std::string system = argv[3], core = "mgba";
     sgb_mode = system == "sgb";
@@ -558,6 +567,11 @@ int main(int argc, char** argv) {
 #ifdef NIGHTSHADE_CORE_SWANSTATION
     const std::string filename = "diagnostic.cue";
     const auto rom_path = Nightshade::Retro::Test::WritePs1DiagnosticDisc(output_path).string();
+#elif defined(NIGHTSHADE_CORE_MEDNAFEN_PCE)
+    const std::string filename = optical ? "diagnostic.cue" : "diagnostic.pce";
+    const auto rom_path = output_path + "/" + filename;
+    if (optical) Nightshade::Retro::Test::WritePceDiagnosticDisc(output_path);
+    else Nightshade::Retro::Test::PceFixture::Write(rom_path, Nightshade::Retro::Test::DiagnosticPce(false));
 #else
 #ifdef NIGHTSHADE_CORE_GEARSYSTEM
     const std::string filename = handheld ? "diagnostic.gg" : "diagnostic.sms";
@@ -571,7 +585,7 @@ int main(int argc, char** argv) {
     game.system = Nightshade::Systems::Find(system)->system;
     game.name = "Nightshade diagnostic cartridge";
     const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode || system == "ps1" ||
-        core == "gearsystem" ? filename : "diagnostic." + system;
+        core == "gearsystem" || core == "mednafen_pce" ? filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
     if (core == "mgba") Nightshade::Systems::ApplyMgbaDefaults(game.system, launch);
@@ -580,6 +594,7 @@ int main(int argc, char** argv) {
         launch.options.clear();
         assert(Nightshade::Systems::NativeSetupProblem(game.system, output_path).empty());
     }
+    if (core == "mednafen_pce") launch.options.clear();
     if (vb_mode) launch.options.clear(); // exercise the production right-stick default
     if (vs_mode) {
         launch.options.clear();
@@ -800,6 +815,63 @@ int main(int argc, char** argv) {
                   << " production presenter video, Buttons 1/2, " << (handheld ? "Start" : "Pause NMI")
                   << (handheld ? ", neutral P2" : ", isolated P2")
                   << ", audio, pause menu, state restore, and cartridge battery write\n";
+        return 0;
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_MEDNAFEN_PCE
+    {
+        using namespace ps5::pad;
+        using namespace Nightshade::Retro::Test;
+        namespace fs = std::filesystem;
+        if (optical) PceFixture::Write(fs::path(launch.system_directory) / "syscard3.pce", DiagnosticPce(true));
+        const auto api = Nightshade::Systems::CoreApi(core);
+        const auto memory = [&] {
+            auto* ram = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+            assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) >= 8192);
+            assert(ram[0] == 'N' && ram[1] == 'P' && ram[2] == (optical ? 'D' : 'H') && ram[3] == '1');
+            if (optical) assert(std::memcmp(ram + kPceDiscMarker, "CD01", 4) == 0);
+            return ram;
+        };
+        scripted_buttons.resize(102);
+        const auto button = [&](unsigned frame, std::uint32_t value) { scripted_buttons.at(frame - 1) = value; };
+        const std::string prefix = optical ? "PCECD" : "PCE";
+        scripted_captures = {{64, prefix + "01-gameplay"}, {70, prefix + "02-controller"},
+                             {84, prefix + "03-pause"}, {92, prefix + "04-restored-state"}};
+        scripted_actions[64] = [&] {
+            assert(memory()[kPcePad] == 0x0f);
+            memory()[kPceState] = 0x35;
+        };
+        for (unsigned frame = 66; frame <= 71; ++frame) button(frame, kButtonCross);
+        scripted_actions[70] = [&] { assert(memory()[kPcePad] == 0x0d); };
+        for (unsigned frame = 73; frame <= 76; ++frame) button(frame, kButtonCircle);
+        scripted_actions[76] = [&] { assert(memory()[kPcePad] == 0x0e); };
+        for (unsigned frame = 78; frame <= 81; ++frame) button(frame, kButtonOptions);
+        scripted_actions[81] = [&] { assert(memory()[kPcePad] == 0x07); };
+        button(83, kButtonTouchPad | kButtonL1);
+        button(85, kButtonDown);
+        button(87, kButtonCross);
+        button(89, kButtonDown);
+        scripted_actions[89] = [&] { memory()[kPceState] = 0x87; };
+        button(91, kButtonCross);
+        scripted_actions[92] = [&] { assert(memory()[kPceState] == 0x35); };
+        button(93, kButtonDown);
+        button(95, kButtonCross);
+        run();
+        assert(poll_count == 95 && swaps >= 90 && remembered == 1 && audio_energy > 10000);
+        bool found_save = false, found_state = false;
+        for (const auto& entry : fs::directory_iterator(launch.save_directory)) {
+            const auto extension = entry.path().extension();
+            if (extension == ".state0") found_state = true;
+            if (extension != ".srm") continue;
+            assert(!found_save && fs::file_size(entry.path()) == kPceBatterySize);
+            std::ifstream save(entry.path(), std::ios::binary);
+            save.seekg(kPceBattery);
+            assert(save.get() == PceSaveValue(optical));
+            found_save = true;
+        }
+        assert(found_save && found_state);
+        std::cout << "PASS: PC Engine " << (optical ? "CD sector read and CD-DA" : "HuCard PSG")
+                  << ", production presenter video, I/II/Run, audio, pause, state restore, and BRAM write\n";
         return 0;
     }
 #endif

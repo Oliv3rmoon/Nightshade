@@ -318,6 +318,7 @@ bool AcceptsArchiveMember(System system, std::string_view filename) {
     // Keep GBC's loose GB compatibility. For an archive, a GB cartridge goes
     // to GB, and the observed Color-specific extensions go to GBC.
     if (system == System::gbc) return extension == "gbc" || extension == "cgb";
+    if (system == System::pcengine) return extension == "pce" || extension == "tg16" || extension == "sgx";
     return extension != "zip" && extension != "7z" && HasExtension(descriptor, extension);
 }
 

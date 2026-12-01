@@ -19,14 +19,15 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", type=Path, help="path to the built libretro shared library")
 checks = {"fceumm": "retro_nes_check.cpp", "bsnes": "retro_snes_check.cpp", "mgba": "retro_session_check.cpp",
           "melondsds": "retro_ds_check.cpp", "mesen": "retro_vs_check.cpp", "mesens": "retro_satellaview_check.cpp",
-          "swanstation": "retro_ps1_check.cpp", "gearsystem": "retro_gearsystem_check.cpp"}
+          "swanstation": "retro_ps1_check.cpp", "gearsystem": "retro_gearsystem_check.cpp",
+          "mednafen_pce": "retro_pce_check.cpp"}
 parser.add_argument("--core-id", choices=checks, default="mgba")
 parser.add_argument("--host-architecture", choices=["arm64", "x86_64"],
                     help="Compile the macOS session check for this core architecture")
 parser.add_argument("--seven-zip", type=Path,
                     help="7zz/7z executable for also testing original diagnostics in solid 7z archives")
 parser.add_argument("--chdman", type=Path,
-                    help="chdman executable for also testing the original PlayStation diagnostic on CHD")
+                    help="chdman executable for also testing the original PlayStation or PC Engine diagnostic on CHD")
 parser.add_argument("--ds-jit", choices=["enabled", "disabled"],
                     help="Require the DS core's JIT option and run in the selected mode")
 args = parser.parse_args()
@@ -36,11 +37,11 @@ if args.ds_jit and args.core_id != "melondsds":
     parser.error("--ds-jit requires --core-id melondsds")
 if args.seven_zip and (args.core_id in {"melondsds", "swanstation"} or not args.seven_zip.is_file()):
     parser.error("--seven-zip needs an existing archiver executable and a supported cartridge core")
-if args.chdman and (args.core_id != "swanstation" or not args.chdman.is_file()):
-    parser.error("--chdman needs an existing executable and --core-id swanstation")
+if args.chdman and (args.core_id not in {"swanstation", "mednafen_pce"} or not args.chdman.is_file()):
+    parser.error("--chdman needs an existing executable and a supported CD core")
 if not args.core.is_file():
     parser.error("build the host core with tools/build-retro-core.py first")
-receipt_bound = args.core_id in {"mesen", "mesens", "swanstation", "gearsystem"}
+receipt_bound = args.core_id in {"mesen", "mesens", "swanstation", "gearsystem", "mednafen_pce"}
 if receipt_bound:
     receipt_path = args.core.resolve().parent.parent / "build-receipt.json"
     if not receipt_path.is_file():
@@ -87,7 +88,8 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
     if args.chdman:
         disc_directory = Path(temp) / "chd-input"
         chd = disc_directory / "diagnostic.chd"
-        subprocess.run([binary, "--write-ps1-fixtures", disc_directory], check=True)
+        fixture = "--write-ps1-fixtures" if args.core_id == "swanstation" else "--write-pce-fixtures"
+        subprocess.run([binary, fixture, disc_directory], check=True)
         subprocess.run([args.chdman.resolve(), "createcd", "-i", disc_directory / "diagnostic.cue", "-o", chd], check=True)
         run.append(str(chd))
     if args.seven_zip:

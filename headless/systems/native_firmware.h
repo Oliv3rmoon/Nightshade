@@ -56,21 +56,41 @@ inline std::string BsxFirmwareProblemInDirectory(const std::filesystem::path& di
         directory.string() + ".";
 }
 
+inline constexpr std::string_view kPceSystemCard = "syscard3.pce";
+inline constexpr std::size_t kPceSystemCardSize = 256 * 1024;
+
+inline constexpr bool IsCdImageExtension(std::string_view extension) {
+    return extension == ".cue" || extension == ".chd";
+}
+
+inline std::string PceCdFirmwareProblemInDirectory(const std::filesystem::path& directory) {
+    std::error_code error;
+    if (std::filesystem::is_directory(std::filesystem::symlink_status(directory, error)) && !error &&
+        Firmware::Check(directory / kPceSystemCard, kPceSystemCardSize, false)) return {};
+    return "PC Engine CD games need a readable 256 KiB syscard3.pce in " + directory.string() + ".";
+}
+
+inline bool NativeFirmwareRequired(System system, std::string_view game_path = {}) {
+    if (system == System::fds) return true;
+    if (system != System::satellaview && system != System::pcengine) return false;
+    if (game_path.empty()) return true;
+    auto extension = std::filesystem::path(game_path).extension().string();
+    for (auto& letter : extension) if (letter >= 'A' && letter <= 'Z') letter += 'a' - 'A';
+    // Satellaview archives are checked after selecting a member.
+    return system == System::satellaview ? extension == ".bs" : IsCdImageExtension(extension);
+}
+
 inline std::string NativeFirmwareProblem(System system, const std::string& data_directory,
                                          std::string_view game_path = {}) {
+    if (!NativeFirmwareRequired(system, game_path)) return {};
     const std::filesystem::path data(data_directory);
     if (system == System::fds) {
         const auto directory = data / "systems/fds/bios";
         if (!Firmware::Check(directory / "disksys.rom", 8192, false))
             return "Famicom Disk System needs a readable 8 KiB disksys.rom in " + directory.string() + ".";
     }
-    if (system == System::satellaview) {
-        auto extension = std::filesystem::path(game_path).extension().string();
-        for (auto& letter : extension) if (letter >= 'A' && letter <= 'Z') letter += 'a' - 'A';
-        // Slotted cartridges carry their own program. Archives are checked after selecting a member.
-        if (game_path.empty() || extension == ".bs")
-            return BsxFirmwareProblemInDirectory(data / "systems/satellaview/bios");
-    }
+    if (system == System::satellaview) return BsxFirmwareProblemInDirectory(data / "systems/satellaview/bios");
+    if (system == System::pcengine) return PceCdFirmwareProblemInDirectory(data / "systems/pcengine/bios");
     return {};
 }
 } // namespace Nightshade::Systems

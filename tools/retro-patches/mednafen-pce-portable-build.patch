@@ -1,0 +1,81 @@
+diff --git a/Makefile b/Makefile
+index 7275c838f9a93d08f5cb17f7a65ab230c912ad0c..235e1c8d8831e27e6d92ade1bae7fa91a1ab36f0 100644
+--- a/Makefile
++++ b/Makefile
+@@ -54,7 +54,7 @@ LIBRETRO_INSTALL_DIR := libretro
+ TARGET_NAME := mednafen_pce
+ 
+ # GIT HASH
+-GIT_VERSION := " $(shell git rev-parse --short HEAD || echo unknown)"
++GIT_VERSION ?= " $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+ ifneq ($(GIT_VERSION)," unknown")
+    CXXFLAGS += -DGIT_VERSION=\"$(GIT_VERSION)\"
+ endif
+@@ -141,7 +141,14 @@ else ifeq ($(platform), osx)
+    endif
+    OSXVER = `sw_vers -productVersion | cut -d. -f 2`
+    OSX_LT_MAVERICKS = `(( $(OSXVER) <= 9)) && echo "YES"`
+-   fpic += -mmacosx-version-min=10.7
++   ifeq ($(NIGHTSHADE_PCE),1)
++      fpic += -mmacosx-version-min=11.0
++      ifneq ($(NIGHTSHADE_MAC_ARCH),)
++         fpic += -arch $(NIGHTSHADE_MAC_ARCH)
++      endif
++   else
++      fpic += -mmacosx-version-min=10.7
++   endif
+    CXXFLAGS += -stdlib=libc++
+    LDFLAGS += -stdlib=libc++
+    ifeq ($(CROSS_COMPILE),1)
+@@ -572,6 +579,10 @@ LDFLAGS += $(fpic) $(SHARED)
+ FLAGS += $(fpic) $(NEW_GCC_FLAGS)
+ FLAGS += $(INCFLAGS) $(INCFLAGS_PLATFORM)
+ 
++ifeq ($(NIGHTSHADE_PCE),1)
++   FLAGS += -DNIGHTSHADE_PCE -DZSTD_TRACE=0
++endif
++
+ FLAGS += $(ENDIANNESS_DEFINES) $(WARNINGS) -DPACKAGE=\"mednafen\" -DMEDNAFEN_VERSION_NUMERIC=931 $(CORE_DEFINE) -DSTDC_HEADERS -D__STDC_LIMIT_MACROS -D__LIBRETRO__ -D_LOW_ACCURACY_ $(EXTRA_INCLUDES) $(SOUND_DEFINE)
+ 
+ ifneq (,$(findstring msvc,$(platform)))
+diff --git a/Makefile.common b/Makefile.common
+index e496c0385e7c15f5151d608ab1b5ccd71ea19cfb..0ad94ca95a5faf5e609d270b3056b5c302cfb6d4 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -186,8 +186,11 @@ ifneq ($(HAVE_GRIFFIN), 1)
+ 		$(MEDNAFEN_DIR)/cputest/cputest.c
+ endif
+ 
+-ifneq ($(STATIC_LINKING), 1)
+-	SOURCES_C += \
++ifeq ($(NIGHTSHADE_PCE),1)
++SOURCES_C += $(MEDNAFEN_DIR)/nightshade_media.c
++endif
++
++LIBRETRO_COMMON_SOURCES = \
+ 		$(LIBRETRO_COMM_DIR)/streams/file_stream.c \
+ 		$(LIBRETRO_COMM_DIR)/string/rstrtod.c \
+ 		$(LIBRETRO_COMM_DIR)/file/file_path_io.c \
+@@ -208,4 +211,9 @@ ifneq ($(STATIC_LINKING), 1)
+ 		$(LIBRETRO_COMM_DIR)/memmap/memalign.c \
+ 		$(LIBRETRO_COMM_DIR)/string/stdstring.c \
+ 		$(LIBRETRO_COMM_DIR)/time/rtime.c
++
++ifneq ($(STATIC_LINKING),1)
++	SOURCES_C += $(LIBRETRO_COMMON_SOURCES)
++else ifeq ($(NIGHTSHADE_PCE),1)
++	SOURCES_C += $(LIBRETRO_COMMON_SOURCES)
+ endif
+diff --git a/deps/zlib-1.2.11/zutil.h b/deps/zlib-1.2.11/zutil.h
+index b079ea6a80f5abd23a6b2451d6eaee50ceda969b..a9b0cfd86da1abea0c1093a554bed4699a13b04a 100644
+--- a/deps/zlib-1.2.11/zutil.h
++++ b/deps/zlib-1.2.11/zutil.h
+@@ -130,7 +130,7 @@ extern z_const char * const z_errmsg[10]; /* indexed by 2-zlib_error */
+ #  endif
+ #endif
+ 
+-#if defined(MACOS) || defined(TARGET_OS_MAC)
++#if !defined(__APPLE__) && (defined(MACOS) || defined(TARGET_OS_MAC))
+ #  define OS_CODE  7
+ #  ifndef Z_SOLO
+ #    if defined(__MWERKS__) && __dest_os != __be_os && __dest_os != __win32_os
