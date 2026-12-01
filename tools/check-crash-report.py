@@ -17,8 +17,8 @@ process and logs folder:
   what the next start does (TakeLast)               the logs move beside the report, the notice
                                                     comes once, five reports stay
 
-and the functions are named from the report with tools/symbolize-crash.py (--show prints that
-report).
+and the functions are named from the report with tools/symbolize-crash.py using the full ELF and
+a compact symbol map (--show prints the full ELF result).
 """
 import datetime
 import pathlib
@@ -228,7 +228,8 @@ def build(work, name, flags):
     binary = work / name
     # The app's linker script names the code's bounds; the host's linker takes it as an input.
     subprocess.run(['clang++-18', '-std=c++20', '-O2', '-g', '-pthread', '-Wall', '-Wextra', '-Werror',
-                    '-Wno-unused-parameter', '-fno-rtti', '-fuse-ld=lld', *flags, '-I', str(root / 'headless'),
+                    '-Wno-unused-parameter', '-fno-rtti', '-fuse-ld=lld', '-Wl,--build-id=sha1',
+                    *flags, '-I', str(root / 'headless'),
                     str(source), str(root / 'headless/crash_report.cpp'), str(root / 'tools/unwind.ld'),
                     '-o', str(binary)], check=True)
     return binary
@@ -261,6 +262,54 @@ def run(binary, mode, console):
 
 def offsets(text):
     return [int(value, 16) for value in re.findall(r'eboot\+0x([0-9a-f]+)', text)]
+
+
+def check_symbol_map(binary, unchecked, code_size, stray, caller_end):
+    tool = [sys.executable, str(root / 'tools/symbolize-crash.py')]
+    symbol_map = binary.with_suffix('.symmap.gz')
+    subprocess.run([*tool, '--make-map', binary, 'test-version', symbol_map],
+                   capture_output=True, text=True, check=True)
+    assert symbol_map.read_bytes().startswith(b'\x1f\x8b'), symbol_map
+
+    report = unchecked.read_text()
+    outside = code_size + 1
+    report = report.replace(f'  eboot+0x{stray:x} ?',
+                            f'  eboot+0x{stray:x} ?\n  eboot+0x{caller_end:x} ?', 1)
+    report = re.sub(r'^(where: eboot\+0x[0-9a-f]+)$',
+                    rf'\1\noutside: eboot+0x{outside:x} 0x0000008000123456', report, count=1, flags=re.M)
+    probe = unchecked.with_name('compact.txt')
+    probe.write_text(report)
+    result = subprocess.run([*tool, probe, symbol_map], capture_output=True, text=True)
+    named = result.stdout
+    assert result.returncode == 0, (named, result.stderr)
+    assert re.search(r'^where: eboot\+0x[0-9a-f]+\s+Innermost\(', named, re.M), named
+    assert re.search(r'^  eboot\+0x[0-9a-f]+[^\n]*\bMiddle\(', named, re.M), named
+    assert re.search(r'^  eboot\+0x[0-9a-f]+[^\n]*\bOuter\(', named, re.M), named
+    for offset, function in ((stray, 'Innermost'), (caller_end, 'Middle')):
+        candidates = [line for line in named.splitlines() if line.startswith(f'  eboot+0x{offset:x} ')]
+        assert any('?' in line and function + '(' in line for line in candidates), (candidates, named)
+    assert f'outside: eboot+0x{outside:x} 0x0000008000123456' in named.splitlines(), named
+
+    build_id = re.search(r'^build-id: ([0-9a-f]{40})\n', report, re.M)
+    assert build_id, report[:200]
+    actual = build_id.group(1)
+    wrong = ('1' if actual[0] == '0' else '0') + actual[1:]
+    legacy = report.replace(build_id.group(0), '', 1)
+    probe.write_text(legacy)
+    result = subprocess.run([*tool, probe, symbol_map], capture_output=True, text=True)
+    assert result.returncode == 0 and 'Innermost(' in result.stdout, result
+    assert 'warning' in (result.stdout + result.stderr).lower(), result
+
+    rejected = {
+        'version': report.replace('version: test-version', 'version: different-test-version', 1),
+        'code size': report.replace(f'(code size 0x{code_size:x})', f'(code size 0x{outside:x})', 1),
+        'build ID': report.replace(f'build-id: {actual}', f'build-id: {wrong}', 1),
+    }
+    for field, text in rejected.items():
+        assert text != report, field
+        probe.write_text(text)
+        result = subprocess.run([*tool, probe, symbol_map], capture_output=True, text=True)
+        assert result.returncode != 0 and 'Innermost(' not in result.stdout, (field, result)
 
 
 def check(binary, console):
@@ -329,6 +378,7 @@ def check(binary, console):
     assert re.search(r'^  eboot\+0x[0-9a-f]+   Middle\(', named, re.M) and \
         re.search(r'^  eboot\+0x[0-9a-f]+   Outer\(', named, re.M) and ' ?' not in named, named
     assert '\n1 stack values that point into the code but do not follow a call were left out.' in named, named
+    check_symbol_map(binary, unchecked, _size, stray, sum(where['Middle']))
 
     # Other ways to end.
     status, out, err, reports, note = run(binary, 'abort', console)
@@ -392,4 +442,4 @@ with tempfile.TemporaryDirectory(prefix='eden-crash-') as work:
     check(build(work, 'console-calls', ['-DPS5_NATIVE']), True)
 print('Crash report: signal, address, thread, session, registers and calls; abort, illegal instruction and '
       'uncaught exception; one report for many threads; no restart loop; refusal falls back to the system; '
-      'unreadable memory; logs kept beside five reports; functions named from the report PASS')
+      'unreadable memory; logs kept beside five reports; full ELF and compact map symbolization PASS')

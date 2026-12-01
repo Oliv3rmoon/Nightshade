@@ -6,3 +6,12 @@ PROVIDE(__eh_frame_hdr_end = ADDR(.eh_frame_hdr) + SIZEOF(.eh_frame_hdr));
 /* The app's code, for the crash report (headless/crash_report.cpp). */
 PROVIDE(__eden_text_start = ADDR(.text));
 PROVIDE(__eden_text_end = ADDR(.text) + SIZEOF(.text));
+
+/* Keep the linker-generated identity in the read-only load segment. */
+SECTIONS {
+    .note.gnu.build-id : {
+        PROVIDE_HIDDEN(__eden_build_note_start = .);
+        *(.note.gnu.build-id)
+        PROVIDE_HIDDEN(__eden_build_note_end = .);
+    }
+} INSERT AFTER .rodata;

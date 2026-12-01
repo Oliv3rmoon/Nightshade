@@ -244,15 +244,34 @@ When the app crashes it writes `crash-YYYYMMDD-HHMMSS.txt` to its logs folder
 instead: an app started again would find the GPU still stuck. At the next start that run's logs are moved beside the report
 (`-stderr.log`, `-heap.log`, `-eden_log.txt`); the five newest reports are kept.
 
-The report lists addresses as `eboot+0x...`. To get function names, files and lines:
+The report lists addresses as `eboot+0x...`. Use the crash symbol map from the
+same build to add function names to the report.
+
+```bash
+python3 tools/symbolize-crash.py crash-20261001-121314.txt build/symbols/Nightshade-v1.000.040.symmap.gz
+```
+
+The tool checks the report's version and code size against the map. A report
+with a build ID also requires that ID to match. Older reports without one
+get a warning even when the version and code size match. Map output retains
+`?` on addresses found by scanning the stack because the map does not contain
+the instructions needed to check them.
+
+For source filenames and line numbers, pass the unstripped ELF from the same
+build to the same tool. The ELF also lets the tool check whether an address
+found on the stack follows a call instruction.
 
 ```bash
 python3 tools/symbolize-crash.py crash-20261001-121314.txt build/symbols/Nightshade-v1.000.040.elf
 ```
 
-The second argument is the unstripped executable of the build that wrote the report:
-`build/headless-native/llvm-pie.elf` right after a build. `make release` copies it to
-`build/symbols/Nightshade-vX.Y.Z.elf`; keep that file with the release, it is not published.
+`make release` copies the unstripped executable and writes its compressed
+symbol map to `build/symbols/`. To generate a map for a local build, pass the
+numeric app version from the crash report.
+
+```bash
+python3 tools/symbolize-crash.py --make-map build/headless-native/llvm-pie.elf 01.000.040 Nightshade-v1.000.040.symmap.gz
+```
 
 `make test` checks the report on the host (`tools/check-crash-report.py`). A development build
 crashes on request, to try it on a console: write `segv`, `thread`, `abort` or `throw` to
@@ -299,8 +318,9 @@ dependencies are reused instead of fetched) for a build on your own machine.
   nightly run on the same branch, cancels the run in progress.
 - **Tag `vX.Y.Z`** (by itself, when the tag is pushed): builds and checks them the same way, checks that the tag matches the package
   version, and publishes a pre-release with the ZIP and `SHA256SUMS` (a second job). The release notes come from the "vX.Y.Z" section of [the changelog](CHANGELOG.md).
-- Every run also keeps `build/symbols/` as an artifact with `-symbols` after the name: 90 days
-  for a tag, 7 days otherwise.
+- Every run also keeps `build/symbols/` as an artifact with `-symbols` after the name.
+  The unstripped ELF and its compressed symbol map are kept for 90 days for a tag
+  and 7 days otherwise.
 - A tag's or a manual run's ZIP is attested (signed build provenance): a release ZIP built by
   the workflow can be checked with
   `gh attestation verify Nightshade-vX.Y.Z.zip -R Oliv3rmoon/Nightshade` (GitHub
@@ -323,8 +343,8 @@ To cut a release:
    current release in the README.
 3. Test the build on a console.
 4. Push a `vX.Y.Z` tag.
-5. Keep `build/symbols/Nightshade-vX.Y.Z.elf` from the build that was published (crash reports
-   are read with it): download the tag run's `ProsperoEden-symbols` artifact before it expires.
+5. Keep the ELF and compressed symbol map from the published build. Download
+   the tag run's `ProsperoEden-symbols` artifact before it expires.
 6. For builds that ask a GitHub repository's releases (`EDEN_UPDATE_REPOSITORY`): the workflow
    publishes a pre-release, which they are not offered. Once it is tested, edit the release on
    GitHub and make it the latest release (not a pre-release); from then on they offer it.

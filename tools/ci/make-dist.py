@@ -14,6 +14,7 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from urllib.parse import urljoin
@@ -55,6 +56,10 @@ if unstripped.exists():
     symbols.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(unstripped, symbols)
     print(f'{symbols} (keep it with the release: crash reports are read with it)')
+    compact_symbols = symbols.with_suffix('.symmap.gz')
+    subprocess.run([sys.executable, str(root / 'tools/symbolize-crash.py'), '--make-map', str(symbols),
+                    version, str(compact_symbols)], check=True)
+    print(f'{compact_symbols} (compact function map for crash reports)')
 # The release notes: this version's section of the changelog. A link that is relative there (to
 # another guide, to another version) would lead nowhere on the release's page, so it is pointed
 # at the file as the tag has it.
