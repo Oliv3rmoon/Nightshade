@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import platform
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -41,6 +42,8 @@ parser.add_argument("--psp-pbp", type=Path, help="original PBP generated with th
 parser.add_argument("--vita-vpk", type=Path, help="original Ripple Lights VPK from tools/vita-diagnostic")
 parser.add_argument("--vita-interpreter-sha256",
                     help="check a local Vita bridge build by digest and require actual bridge execution")
+parser.add_argument("--vita-static", action="store_true",
+                    help="link a symbol-isolated Vita object into the host checker")
 parser.add_argument("--wiiu-rpx", type=Path, help="original Prism Crossing RPX from tools/wiiu-diagnostic")
 parser.add_argument("--wiiu-wuhb", type=Path, help="original Prism Crossing WUHB from tools/wiiu-diagnostic")
 parser.add_argument("--gamecube-dol", type=Path, help="original Lumen Ferry DOL from tools/gamecube-diagnostic")
@@ -51,6 +54,10 @@ if args.vita_interpreter_sha256 is not None:
     digest = args.vita_interpreter_sha256
     if args.core_id != "vita3k" or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
         parser.error("--vita-interpreter-sha256 requires --core-id vita3k and a lowercase SHA-256")
+if args.vita_static and (args.vita_interpreter_sha256 is None or args.core.suffix != ".o"):
+    parser.error("--vita-static requires an isolated Vita object and --vita-interpreter-sha256")
+if args.vita_static and sys.platform != "linux":
+    parser.error("--vita-static requires a Linux host")
 if args.host_architecture and sys.platform != "darwin":
     parser.error("--host-architecture is only supported on macOS")
 if args.ds_jit and args.core_id != "melondsds":
@@ -123,6 +130,10 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
                "-I" + str(root / "third_party"), *[str(root / p) for p in sources], "-o", str(binary)]
     command += [str(root / "headless/systems/rom_zip.cpp"), str(root / "headless/systems/rom_7z.cpp"), "-x", "none",
                 *archive_objects(root, temp, args.host_architecture)]
+    if args.vita_static:
+        command += ["-DNIGHTSHADE_CHECK_VITA_STATIC=1", str(args.core.resolve()),
+                    *shlex.split(os.environ.get("LDFLAGS", "-fuse-ld=lld")),
+                    "-lcurl", "-lssl", "-lcrypto", "-lz", "-lm", "-pthread"]
     if sys.platform != "darwin":
         command += ["-ldl"]
     if args.core_id in gl_diagnostic:

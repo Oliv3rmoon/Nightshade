@@ -132,3 +132,26 @@ Mesa in surfaceless mode. The tested libretro library used the freestanding
 bridge and contained no Dynarmic backend symbols. The original VPK booted,
 responded to Cross, closed, and reopened with the frontend graphics state
 restored.
+
+## Check the statically linked core on Linux
+
+To test how the core links alongside other emulators, make one relocatable
+object from the Vita3K Ninja build. The packager retains the reachable core
+and renames the 25 public libretro entry points to `vita3k_retro_*`. Only
+those renamed entry points stay global.
+
+```sh
+python3 -B "$probe/sdk/isolate_core.py" "$work/core" "$work/isolated"
+core="$work/isolated/vita3k-native.o"
+EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B \
+  tools/check-retro-session.py "$core" --core-id vita3k --vita-static \
+  --vita-vpk build/vita-diagnostic/ripple-lights.vpk \
+  --vita-interpreter-sha256 "$(sha256sum "$core" | cut -d ' ' -f1)"
+```
+
+Use LLVM's linker, symbol inspector, and object copier for this build. The
+Linux check used LLVM 20 and a C++ compiler with C++20 support. Set `LDFLAGS`
+if the C++ compiler needs a custom linker search path. The checker passed
+with the isolated object, the original VPK, and Vita3K's
+interpreter active through startup, input, video, and cleanup. This verifies the
+static libretro entry points on the Linux test build.

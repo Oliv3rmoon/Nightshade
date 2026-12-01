@@ -45,6 +45,15 @@ index 033f218..ca541d0 100644
 +			list(REMOVE_ITEM MCL_COMPILE_OPTIONS /std:c++latest)
 +			set_property(TARGET mcl PROPERTY COMPILE_OPTIONS ${MCL_COMPILE_OPTIONS})
 +		endif()
+diff --git a/vita3k/app/src/app_init.cpp b/vita3k/app/src/app_init.cpp
+index 9d59746..d47e234 100644
+--- a/vita3k/app/src/app_init.cpp
++++ b/vita3k/app/src/app_init.cpp
+@@ -280 +280 @@ bool init_paths(Root &root_paths) {
+-#endif
++#else
+@@ -444,0 +445 @@ bool init_paths(Root &root_paths) {
++#endif
 diff --git a/vita3k/cpu/CMakeLists.txt b/vita3k/cpu/CMakeLists.txt
 index ac23b7e..266d445 100644
 --- a/vita3k/cpu/CMakeLists.txt
@@ -493,6 +502,20 @@ index 0000000..f263698
 +    std::puts("PASS: exact Vita3K CPU factory and memory, ARM/Thumb step, SVC, checked return sentinel, TLS and bitwise context");
 +    std::puts("PASS: breakpoint, paused entry, cross-thread stop during guest execution, memory fault and unsupported mapping refusal");
 +}
+diff --git a/vita3k/io/src/io.cpp b/vita3k/io/src/io.cpp
+index f38079a..b4076dd 100644
+--- a/vita3k/io/src/io.cpp
++++ b/vita3k/io/src/io.cpp
+@@ -44,4 +43,0 @@
+-#if defined(__aarch64__) && defined(__APPLE__)
+-#define stat64 stat
+-#endif
+-
+@@ -617,0 +614,4 @@ int stat_file(IOState &io, const char *file, SceIoStat *statp, const fs::path &v
++#elif defined(__PROSPERO__) || (defined(__aarch64__) && defined(__APPLE__))
++    struct stat sb;
++    if (::stat(file_path.generic_string().c_str(), &sb) < 0)
++        return IO_ERROR_UNK();
 diff --git a/vita3k/kernel/include/kernel/state.h b/vita3k/kernel/include/kernel/state.h
 index 22d3e50..2117907 100644
 --- a/vita3k/kernel/include/kernel/state.h
