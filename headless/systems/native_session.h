@@ -12,6 +12,11 @@ namespace Nightshade::Systems {
      !defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_REVISION))
 #error The native Nintendo 64 core requires an interpreter-only build receipt and revision.
 #endif
+#if defined(PS5_NATIVE) && defined(NIGHTSHADE_CORE_AZAHAR) && \
+    (!defined(NIGHTSHADE_CORE_AZAHAR_SOFTWARE_ONLY) || \
+     !NIGHTSHADE_CORE_AZAHAR_SOFTWARE_ONLY || !defined(NIGHTSHADE_CORE_AZAHAR_REVISION))
+#error The native Nintendo 3DS core requires a software-only SDK build receipt and revision.
+#endif
 
 inline bool NativeCoreIncluded(System system) {
 #ifdef NIGHTSHADE_CORE_POKEMINI
@@ -68,6 +73,9 @@ inline bool NativeCoreIncluded(System system) {
 #ifdef NIGHTSHADE_CORE_PPSSPP
     if (system == System::psp) return true;
 #endif
+#ifdef NIGHTSHADE_CORE_AZAHAR
+    if (system == System::n3ds) return true;
+#endif
     (void)system;
     return false;
 }
@@ -78,6 +86,8 @@ inline std::string_view NativeMediaProblem(System system, std::string_view game_
         return kDreamcastMediaProblem;
     if (system == System::psp && !game_path.empty() && NativeMediaExtension(game_path) != ".elf")
         return kPspMediaProblem;
+    if (system == System::n3ds && !game_path.empty() && NativeMediaExtension(game_path) != ".3dsx")
+        return kHomebrew3dsMediaProblem;
     return {};
 }
 inline std::string NativeSetupProblem(System system, const std::string& data_directory,

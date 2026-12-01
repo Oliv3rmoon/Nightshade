@@ -6,6 +6,66 @@ Make build copy or verified CMake source copy. Build receipts record the patch l
 identity from the source revision, patch hashes and pinned dependency revisions. Native inclusion verifies the
 same chain; save states use that build identity.
 
+## Experimental Nintendo 3DS loader
+
+`azahar-nightshade-homebrew.patch` applies to the pinned [Azahar fork
+revision](https://github.com/mihawk-99/PS5_Azahar/tree/4aef900a1a903d0aa6ea86fdb1e18236fb0d5907).
+It gives libretro a bounded, read-only `.3dsx` byte reader and connects that
+reader to the existing Azahar loader. The loader receives the fixed virtual
+name `homebrew.3dsx`. The frontend supplies a new private empty directory for
+the core's emulated system files. This configuration selects DynCom and the
+software shader interpreter at build time and disables built-in keys, key
+initialization, guest networking services, plugins, cheats and state import.
+Azahar's upstream notices remain in its source.
+
+To prepare the exact development source, run
+`python3 tools/prepare-azahar-dev.py --output /path/to/azahar-closure --cache /path/to/cache`.
+The lock records the fork, all 17 required gitlinks, an independent robin-map
+pin and the Nightshade patch and validator headers. The command produces a
+staged `source` directory, a deterministic `source.tar` and a receipt for
+the source archive and component identities. This closure is separate from the
+release core manifest.
+
+Configure this development target with `-DNIGHTSHADE_AZAHAR_HOMEBREW=ON`,
+`-DNIGHTSHADE_AZAHAR_HEADERS=/path/to/azahar-closure/source/.nightshade-headers`,
+`-DENABLE_LIBRETRO=ON`, `-DENABLE_SOFTWARE_RENDERER=ON`,
+`-DENABLE_OPENGL=OFF`, `-DENABLE_VULKAN=OFF`, and
+`-DENABLE_BUILTIN_KEYBLOB=OFF`. Configure with `-DUSE_SYSTEM_BOOST=OFF`
+to use the staged Boost pin. The software-only configuration skips Dynarmic,
+Xbyak and Oaknut. `-DNIGHTSHADE_AZAHAR_STATIC=ON` selects the SDK archive
+target for development qualification. The ordinary SDK's C++ flags also
+need `-frtti` for the pinned Boost.Serialization code. The SDK qualification
+uses the existing `tools/retro-ps5.cmake` toolchain and section collection at
+link time.
+
+The loader and libretro entry points have been compiled on macOS arm64.
+`tools/check-azahar-3dsx-loader.cpp` links directly to the patched
+`src/core/loader/3dsx.cpp` with section stripping and checks the original
+Lantern Grove image's three segments, two relocations and BSS. Compile both
+units with C++20, `-DNIGHTSHADE_AZAHAR_HOMEBREW`, `-DHAVE_LIBRETRO`,
+`-DENABLE_SOFTWARE_RENDERER`, `-ffunction-sections`, `-fdata-sections` and
+`-fsanitize=address,undefined`. Include Azahar's `src` and generated
+`common/setting_keys.h` tree, Nightshade's `headless/systems`, and the
+libretro, Boost and fmt headers. Pass Lantern Grove as the executable's single
+argument. The same loader test also links as an ordinary x86-64 SDK PIE with
+the standard libc and kernel libraries. The complete core archive remains
+outside the release manifest pending the native link and import audit.
+
+The complete macOS arm64 host build uses the staged Boost revision. The
+software configuration removes path-based application loads and omits the
+upstream HTTP, socket, remote loader and title download translation units.
+The macOS shared library exports only the libretro interface. Its audited
+socket, DNS, dynamic loading and executable-memory imports are absent.
+`tools/check-retro-session.py /path/to/azahar_libretro.dylib --core-id azahar`
+boots an original 3DSX program through Nightshade's Session twice and uses the
+native presenter's shared pixel conversion on the returned software frames.
+The experimental core reports its fixed two-screen geometry. Session supplies a fresh
+private directory for emulated files, removes it after the core closes, and
+retains existing profile files. The launcher still lists Nintendo 3DS as
+planned. Native import requires the complete SDK archive to link against the
+ordinary application libraries and pass the same import audit before creation
+of a verified software-only receipt.
+
 `fceumm-save-lifetime.patch` (Nightshade, 2026-11-07) clears iNES and UNIF cartridge
 descriptors after closing a game. The core's save-memory API otherwise tests stale
 cartridge pointers before FDS memory when switching systems in one process. The

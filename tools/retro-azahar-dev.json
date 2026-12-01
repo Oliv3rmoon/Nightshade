@@ -1,0 +1,88 @@
+{
+  "source": {
+    "repository": "https://github.com/mihawk-99/PS5_Azahar.git",
+    "revision": "4aef900a1a903d0aa6ea86fdb1e18236fb0d5907"
+  },
+  "gitlinks": {
+    "externals/boost": {
+      "repository": "https://github.com/azahar-emu/ext-boost.git",
+      "revision": "6a85c3100499e886e11c87a5c2109eedacea0a61"
+    },
+    "externals/cryptopp": {
+      "repository": "https://github.com/cryptopp-modern/cryptopp-modern.git",
+      "revision": "8d92d788421483a43e09acf1cd4a2861cb2b8cab"
+    },
+    "externals/dds-ktx": {
+      "repository": "https://github.com/septag/dds-ktx",
+      "revision": "c3ca8febc2457ab5c581604f3236a8a511fc2e45"
+    },
+    "externals/enet": {
+      "repository": "https://github.com/lsalzman/enet.git",
+      "revision": "2662c0de09e36f2a2030ccc2c528a3e4c9e8138a"
+    },
+    "externals/faad2/faad2": {
+      "repository": "https://github.com/knik0/faad2",
+      "revision": "216f00e8ddba6f2c64caf481a04f1ddd78b93e78"
+    },
+    "externals/fmt": {
+      "repository": "https://github.com/fmtlib/fmt.git",
+      "revision": "e424e3f2e607da02742f73db84873b8084fc714c"
+    },
+    "externals/inih/inih": {
+      "repository": "https://github.com/benhoyt/inih.git",
+      "revision": "5cc5e2c24642513aaa5b19126aad42d0e4e0923e"
+    },
+    "externals/library-headers": {
+      "repository": "https://github.com/azahar-emu/ext-library-headers.git",
+      "revision": "3b3e28dbe6d033395ce2967fa8030825e7b89de7"
+    },
+    "externals/libressl": {
+      "repository": "https://github.com/azahar-emu/ext-libressl-portable.git",
+      "revision": "88b8e41b71099fabc57813bc06d8bc1aba050a19"
+    },
+    "externals/libretro-common/libretro-common": {
+      "repository": "https://github.com/libretro/libretro-common.git",
+      "revision": "7fc7feeddca391be65c94e6541381467684b814d"
+    },
+    "externals/libyuv": {
+      "repository": "https://github.com/lemenkov/libyuv.git",
+      "revision": "6f729fbe658a40dfd993fa8b22bd612bb17cde5c"
+    },
+    "externals/lodepng/lodepng": {
+      "repository": "https://github.com/lvandeve/lodepng.git",
+      "revision": "0b1d9ccfc2093e5d6620cd9a11d03ee6ff6705f5"
+    },
+    "externals/nihstro": {
+      "repository": "https://github.com/neobrain/nihstro.git",
+      "revision": "f4d8659decbfe5d234f04134b5002b82dc515a44"
+    },
+    "externals/soundtouch": {
+      "repository": "https://github.com/azahar-emu/soundtouch.git",
+      "revision": "9ef8458d8561d9471dd20e9619e3be4cfe564796"
+    },
+    "externals/teakra": {
+      "repository": "https://github.com/wwylele/teakra.git",
+      "revision": "3d697a18df504f4677b65129d9ab14c7c597e3eb"
+    },
+    "externals/xxHash": {
+      "repository": "https://github.com/Cyan4973/xxHash.git",
+      "revision": "e626a72bc2321cd320e953a0ccf1584cad60f363"
+    },
+    "externals/zstd": {
+      "repository": "https://github.com/facebook/zstd.git",
+      "revision": "f8745da6ff1ad1e7bab384bd1f9d742439278e99"
+    }
+  },
+  "robin_map": {
+    "repository": "https://github.com/Tessil/robin-map.git",
+    "revision": "188c45569cc2a5dd768077c193830b51d33a5020"
+  },
+  "patch": {
+    "path": "tools/retro-patches/azahar-nightshade-homebrew.patch",
+    "sha256": "20f50dd3332c28f8e269b213629b31563c1b4900091eeef4c18d27318fd750f9"
+  },
+  "headers": {
+    "headless/systems/homebrew_3ds.h": "95752e5a5e0ba662ea232d0256ce594e090a39b083486222fdee6c8e69c31a25",
+    "headless/systems/homebrew_3ds_exec.h": "368b3ef7b714f65d9845b43f5d0dfeb91f7b7512b38bbea253ecc500537d6b71"
+  }
+}
