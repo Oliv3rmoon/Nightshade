@@ -2992,3 +2992,43 @@ msgstr "Permainan ini sudah menggunakan kulit automatiknya."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Guna imej"
+
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "Tambah folder"
+
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "Sedang membatalkan..."
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "Sahkan"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "Cari permainan"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "Folder ditambahkan."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "Folder yang ditemui"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "Folder permainan"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "Had imbasan dicapai. Hasil carian mungkin tidak lengkap."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "Cari dalam folder ini"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "Berhenti menggunakan folder ini?"

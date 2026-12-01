@@ -2992,3 +2992,43 @@ msgstr "Trò chơi này đang dùng ảnh bìa tự động."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Dùng ảnh"
+
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "Thêm thư mục"
+
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "Đang hủy..."
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "Xác nhận"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "Tìm trò chơi"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "Đã thêm thư mục."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "Thư mục tìm thấy"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "Thư mục trò chơi"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "Đã đạt giới hạn quét. Kết quả có thể chưa đầy đủ."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "Tìm trong thư mục này"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "Ngừng sử dụng thư mục này?"

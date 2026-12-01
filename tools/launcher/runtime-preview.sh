@@ -26,6 +26,7 @@ fi
 
 sources=("$source_dir"/host/*.cpp "$source_dir"/pe/core/*.cpp "$source_dir"/pe/gfx/*.cpp "$source_dir"/pe/ui/*.cpp
     "$root/headless/systems/catalog.cpp"
+    "$root/headless/systems/discovery.cpp" "$root/headless/systems/library_roots.cpp"
     "$kit/ui/theme.cpp")
 objects=()
 pids=()

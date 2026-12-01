@@ -2992,3 +2992,43 @@ msgstr "تستخدم هذه اللعبة غلافها التلقائي بالف�
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "استخدام الصورة"
+
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "إضافة مجلد"
+
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "جارٍ الإلغاء..."
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "تأكيد"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "البحث عن الألعاب"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "تمت إضافة المجلد."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "المجلدات التي عُثر عليها"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "مجلدات الألعاب"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "تم بلوغ حد الفحص. قد تكون النتائج غير مكتملة."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "البحث في هذا المجلد"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "هل تريد التوقف عن استخدام هذا المجلد؟"

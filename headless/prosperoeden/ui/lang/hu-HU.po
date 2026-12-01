@@ -84,6 +84,10 @@ msgstr "Kisegítő lehetőségek"
 msgid "Add"
 msgstr "Hozzáadás"
 
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "Mappa hozzáadása"
+
 #: pe/ui/remote.cpp
 msgid "Added to the downloads. Settings, Downloads shows the queue."
 msgstr "Hozzáadva a letöltésekhez. A sor a Beállítások, Letöltések alatt látható."
@@ -256,6 +260,10 @@ msgstr "Letöltés megszakítása"
 msgid "Cancelling"
 msgstr "Megszakítás…"
 
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "Megszakítás…"
+
 #: eden_services.cpp
 msgid "Cannot read firmware/ in {0}. Install extracted firmware NCAs."
 msgstr "A firmware/ nem olvasható itt: {0}. Telepítsd a firmware kicsomagolt NCA-fájljait."
@@ -287,6 +295,38 @@ msgstr "Csalások"
 #: pe/ui/library.cpp
 msgid "Cheats folder"
 msgstr "Csalások mappája"
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "Megerősítés"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "Játékok keresése"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "Mappa hozzáadva."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "Talált mappák"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "Játékmappák"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "A keresés elérte a határt. A találatok hiányosak lehetnek."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "Keresés ebben a mappában"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "Ne használjuk tovább ezt a mappát?"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

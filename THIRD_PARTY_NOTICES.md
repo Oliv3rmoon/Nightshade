@@ -14,6 +14,9 @@ builds on the following projects, each under its own license.
   - Classic archive extension rules and the bounded ZIP filename probe from
     `port/retro/library.cpp` in `headless/systems/catalog.cpp`, originating in
     [2c4c55126ffdc24f27f01ee66bb07d3b8adc91e8](https://github.com/premohq/PlayTendoh/commit/2c4c55126ffdc24f27f01ee66bb07d3b8adc91e8).
+  - Folder containment and registered-root precedence from
+    [`port/app/found_folders.h`](https://github.com/premohq/PlayTendoh/blob/7814ac7c9fab8f8675e74f7112b3e24d67790d81/port/app/found_folders.h)
+    adapted in `headless/systems/discovery.cpp`.
   - Case-insensitive Wii U folder lookup from
     `patches/cemu/0053-PS5-a-game-whose-Code-Content-and-Meta-have-capitals.patch`
     in `headless/systems/catalog.cpp`.

@@ -2992,3 +2992,43 @@ msgstr "此游戏已使用自动封面。"
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "使用图片"
+
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "添加文件夹"
+
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "正在取消……"
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "确认"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "查找游戏"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "已添加文件夹。"
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "找到的文件夹"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "游戏文件夹"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "已达到扫描上限。结果可能不完整。"
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "搜索此文件夹"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "停止使用此文件夹？"

@@ -1643,7 +1643,10 @@ void showcase_pictures(Stage &s)
     s.press({Key::down, Key::down, Key::down, Key::down, Key::down, Key::down, Key::down, Key::cross});
     s.wait(1.0f);
     s.shoot("S25c-game-files");
-    s.press({Key::circle});
+    s.press({Key::options, Key::cross});
+    expect(s.launcher->managing_game_folders(), "Game files did not open the system folder manager");
+    s.shoot("F00-game-folders-from-settings");
+    s.press({Key::circle, Key::circle, Key::circle});
     s.wait(0.8f);
     s.press({Key::down, Key::down, Key::down, Key::cross});
     s.wait(1.0f);
@@ -2197,6 +2200,54 @@ int main(int argc, char **argv)
         expect(!stage.launcher->cover_art_open() && !services.cover_selection("Unreadable.nsp").custom,
                "cancelling folder browsing changed a cover or kept the browser open");
         expect(services.launch_commits == commits && !stage.launcher->done(), "cover browser committed a launch");
+
+        // Additional folders are discovered through the system picker and require a choice.
+        const auto nes = Nightshade::Systems::System::nes;
+        const std::string nes_folder = "/mnt/usb0/ROMs/NES";
+        services.extra_games.clear();
+        stage.restart(); stage.wait(2.0f); stage.press({Key::r1});
+        const auto wait_for = [&](const auto& condition) {
+            for (int i = 0; i < 600 && !condition(); ++i) {
+                stage.frame(); std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            return condition();
+        };
+        expect(wait_for([&] { return stage.launcher->library_shown() > 0; }), "library did not load before folder discovery");
+        const auto open_system_picker = [&] {
+            for (int i = 0; i < 20; ++i) stage.press({Key::up});
+            stage.press({Key::right, Key::right, Key::right, Key::cross});
+        };
+        open_system_picker();
+        stage.press({Key::down, Key::down, Key::right, Key::right, Key::triangle});
+        stage.wait(.4f);
+        stage.shoot("F01-manage-game-folders");
+        stage.press({Key::cross, Key::down, Key::cross,
+                     Key::down, Key::down, Key::down, Key::cross, Key::down, Key::cross});
+        stage.wait(.4f);
+        stage.shoot("F02-browse-game-folders");
+        stage.press({Key::square});
+        expect(wait_for([&] { return !stage.launcher->game_folders_scanning(); }), "folder discovery did not finish");
+        expect(stage.launcher->suggested_game_folders() == 2 && services.managed_game_folders(nes).empty(),
+               "folder discovery did not find both candidates or it saved a folder before approval");
+        stage.wait(.4f);
+        stage.shoot("F03-found-game-folders");
+        stage.press({Key::cross});
+        const auto accepted = services.managed_game_folders(nes);
+        expect(accepted.size() == 1 && accepted[0].path == nes_folder, "approving the NES folder did not save that exact path");
+        stage.press({Key::circle, Key::circle, Key::circle, Key::cross});
+        expect(wait_for([&] { return stage.launcher->library_shown() == 3; }), "saved folder did not refresh the NES library");
+        stage.wait(.4f);
+        stage.shoot("F04-discovered-games-in-library");
+        open_system_picker();
+        stage.press({Key::triangle, Key::down, Key::cross});
+        expect(services.managed_game_folders(nes).size() == 1, "first remove press changed the saved folders");
+        stage.wait(.4f);
+        stage.shoot("F05-confirm-folder-removal");
+        stage.press({Key::circle, Key::cross, Key::cross});
+        expect(services.managed_game_folders(nes).empty(), "confirming removal did not forget the selected folder");
+        stage.press({Key::circle, Key::circle});
+        expect(wait_for([&] { return stage.launcher->library_shown() == 0; }), "forgotten folder still appears in the library");
+        expect(services.launch_commits == commits && !stage.launcher->done(), "folder management started a game");
     }
     else
         pictures(stage);

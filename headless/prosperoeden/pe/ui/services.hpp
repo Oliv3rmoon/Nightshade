@@ -15,6 +15,7 @@
 #include "../../../multiplayer.h"
 #include "../../../multiplayer_directory.h"
 #include "../../../systems/catalog.h"
+#include "../../../systems/discovery.h"
 
 namespace pe::ui
 {
@@ -733,6 +734,15 @@ class Services
     // games apart ("games_folder").
     virtual std::string games_folder() { return files_folder(); }
     virtual int filesystem_access() = 0; // 0: the whole filesystem
+    virtual std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System) { return {}; }
+    virtual Nightshade::Systems::DiscoveryResult discover_game_folders(
+        Nightshade::Systems::System, const std::string&, const std::atomic<bool>&) {
+        return {{}, "Game folder discovery is unavailable.", false};
+    }
+    virtual bool change_game_folder(Nightshade::Systems::System, const std::string&, bool, std::string& error) {
+        error = "Game folders cannot be changed in this launcher.";
+        return false;
+    }
 
     // ---- save transfer: a game's save in from, or out to, a folder (not in every build) ----
     // ---- profiles: who is playing ----

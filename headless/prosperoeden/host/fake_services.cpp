@@ -8,6 +8,7 @@
 #include "pe/core/strings.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cctype>
 #include <cstdio>
@@ -18,6 +19,24 @@ namespace pe::host
 
 namespace
 {
+
+using Nightshade::Systems::System;
+
+struct GameFolderFixture {
+    System system;
+    std::string_view path;
+    std::string_view id;
+    std::string_view extension;
+    std::array<std::string_view, 3> names;
+};
+constexpr GameFolderFixture kGameFolderFixtures[]{
+    {System::nes, "/mnt/usb0/ROMs/NES", "found-fixture-nes", ".nes",
+     {"Canyon Quest", "Lantern Lab", "Copper Run"}},
+    {System::nes, "/mnt/usb0/ROMs/NES Extras", "found-fixture-nes-extras", ".nes",
+     {"Starling Island", {}, {}}},
+    {System::gb, "/mnt/usb0/ROMs/Game Boy", "found-fixture-gb", ".gb",
+     {"Kite Workshop", "Sparrow Trail", {}}},
+};
 
 struct Sample
 {
@@ -413,6 +432,10 @@ bool FakeServices::folders(const std::string &directory, std::vector<std::string
         *names = {"backups", "eden", "media", "music", "photos", "retro", "saves", "videos"};
     else if (directory == "/mnt")
         *names = {"ext0", "ext1", "usb0"};
+    else if (directory == "/mnt/usb0")
+        *names = {"ROMs"};
+    else if (directory == "/mnt/usb0/ROMs")
+        *names = {"Game Boy", "NES", "NES Extras"};
     else if (directory == "/")
         *names = {"data", "mnt", "user"};
     else if (directory == "/data")
@@ -420,6 +443,73 @@ bool FakeServices::folders(const std::string &directory, std::vector<std::string
     else if (directory == "/data/prosperoeden")
         *names = {"config", "covers", "logs"};
     return true;
+}
+
+std::vector<Nightshade::Systems::Root> FakeServices::managed_game_folders(System system) {
+    const std::lock_guard lock(discovered_folders_lock_);
+    auto folders = discovered_folders_;
+    std::erase_if(folders, [system](const auto& folder) { return folder.system != system; });
+    return folders;
+}
+
+Nightshade::Systems::DiscoveryResult FakeServices::discover_game_folders(
+    System system, const std::string& directory, const std::atomic<bool>& stop) {
+    if (stop.load()) return {{}, "Folder scan cancelled.", false};
+    if (directory.empty()) return {{}, "Choose a folder to scan.", false};
+
+    Nightshade::Systems::DiscoveryResult result;
+    const auto known = managed_game_folders(system);
+    for (const auto& fixture : kGameFolderFixtures) {
+        if (fixture.system != system || (fixture.path != directory &&
+            !(fixture.path.starts_with(directory) && (directory == "/" || fixture.path[directory.size()] == '/'))))
+            continue;
+        if (std::any_of(known.begin(), known.end(), [&](const auto& root) { return root.path == fixture.path; }))
+            continue;
+        const auto games = std::count_if(fixture.names.begin(), fixture.names.end(),
+                                         [](auto name) { return !name.empty(); });
+        result.folders.push_back({std::string(fixture.path), static_cast<std::size_t>(games)});
+    }
+    return result;
+}
+
+bool FakeServices::change_game_folder(System system, const std::string& directory, bool add, std::string& error) {
+    error.clear();
+    const auto fixture = std::find_if(std::begin(kGameFolderFixtures), std::end(kGameFolderFixtures),
+        [&](const auto& candidate) { return candidate.system == system && candidate.path == directory; });
+    if (fixture == std::end(kGameFolderFixtures)) {
+        error = "This folder is unavailable.";
+        return false;
+    }
+    const std::lock_guard lock(discovered_folders_lock_);
+    const auto entry = std::find_if(discovered_folders_.begin(), discovered_folders_.end(),
+        [&](const auto& root) { return root.system == system && root.path == directory; });
+    if (add && entry == discovered_folders_.end())
+        discovered_folders_.push_back({system, std::string(fixture->id), directory});
+    else if (!add && entry != discovered_folders_.end())
+        discovered_folders_.erase(entry);
+    return true;
+}
+
+std::vector<ui::Game> FakeServices::discovered_games() {
+    const std::lock_guard lock(discovered_folders_lock_);
+    std::vector<ui::Game> games;
+    for (const auto& fixture : kGameFolderFixtures) {
+        if (std::none_of(discovered_folders_.begin(), discovered_folders_.end(),
+                         [&](const auto& folder) { return folder.id == fixture.id; }))
+            continue;
+        for (const auto name : fixture.names) {
+            if (name.empty()) continue;
+            ui::Game game;
+            game.name = name;
+            game.format = fixture.system == System::gb ? "GB" : "NES";
+            game.size = "128 KiB";
+            game.system = fixture.system;
+            game.file = Nightshade::Systems::Key({fixture.system, std::string(fixture.id),
+                                                 std::string(name) + std::string(fixture.extension)});
+            games.push_back(std::move(game));
+        }
+    }
+    return games;
 }
 
 std::vector<ui::Mod> FakeServices::mods(std::uint64_t title_id)

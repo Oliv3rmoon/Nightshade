@@ -2992,3 +2992,43 @@ msgstr "이 게임에는 이미 자동 표지가 적용되어 있습니다."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "이미지 사용"
+
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "폴더 추가"
+
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "취소하는 중..."
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "확인"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "게임 찾기"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "폴더를 추가했습니다."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "찾은 폴더"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "게임 폴더"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "검색 한도에 도달했습니다. 일부 결과가 빠졌을 수 있습니다."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "이 폴더 검색"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "이 폴더를 더 이상 사용하지 않으시겠습니까?"

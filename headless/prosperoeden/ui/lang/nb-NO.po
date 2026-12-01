@@ -84,6 +84,10 @@ msgstr "Tilgjengelighet"
 msgid "Add"
 msgstr "Legg til"
 
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "Legg til mappe"
+
 #: pe/ui/remote.cpp
 msgid "Added to the downloads. Settings, Downloads shows the queue."
 msgstr "Lagt til i nedlastinger. Innstillinger, Nedlastinger viser køen."
@@ -256,6 +260,10 @@ msgstr "Avbryt nedlasting"
 msgid "Cancelling"
 msgstr "Avbryter"
 
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "Avbryter..."
+
 #: eden_services.cpp
 msgid "Cannot read firmware/ in {0}. Install extracted firmware NCAs."
 msgstr "Kan ikke lese firmware/ i {0}. Installer utpakkede fastvare-NCA-filer."
@@ -287,6 +295,38 @@ msgstr "Juksekoder"
 #: pe/ui/library.cpp
 msgid "Cheats folder"
 msgstr "Mappe for juksekoder"
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "Bekreft"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "Finn spill"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "Mappe lagt til."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "Mapper funnet"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "Spillmapper"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "Søkegrensen er nådd. Resultatene kan være ufullstendige."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "Søk i denne mappen"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "Slutte å bruke denne mappen?"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

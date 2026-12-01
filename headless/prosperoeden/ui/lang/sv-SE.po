@@ -84,6 +84,10 @@ msgstr "Hjälpmedel"
 msgid "Add"
 msgstr "Lägg till"
 
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "Lägg till mapp"
+
 #: pe/ui/remote.cpp
 msgid "Added to the downloads. Settings, Downloads shows the queue."
 msgstr "Tillagt bland nedladdningarna. Inställningar, Nedladdningar visar kön."
@@ -256,6 +260,10 @@ msgstr "Avbryt nedladdning"
 msgid "Cancelling"
 msgstr "Avbryter"
 
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "Avbryter..."
+
 #: eden_services.cpp
 msgid "Cannot read firmware/ in {0}. Install extracted firmware NCAs."
 msgstr "Kan inte läsa firmware/ i {0}. Installera extraherade firmware-NCA-filer."
@@ -287,6 +295,38 @@ msgstr "Fusk"
 #: pe/ui/library.cpp
 msgid "Cheats folder"
 msgstr "Fuskmapp"
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "Bekräfta"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "Hitta spel"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "Mappen har lagts till."
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "Hittade mappar"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "Spelmappar"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "Sökgränsen har nåtts. Resultaten kan vara ofullständiga."
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "Sök i den här mappen"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "Sluta använda den här mappen?"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

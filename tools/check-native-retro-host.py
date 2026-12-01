@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory(prefix="nightshade-native-host-") as temp:
     command += ["-D" + args.core_id + "_retro_" + name + "=retro_" + name for name in bindings]
     command += ["-I" + str(root/p) for p in ["headless", "headless/prosperoeden", "third_party", "tools/launcher/stb"]]
     command += [str(root/p) for p in ["headless/systems/native_session_check.cpp", "headless/systems/catalog.cpp",
+        "headless/systems/discovery.cpp", "headless/systems/library_roots.cpp",
         "headless/systems/retro_session.cpp", "headless/prosperoeden/pe/audio/mixer.cpp",
         "headless/prosperoeden/pe/platform/audio_out.cpp", "headless/update_check/self_update_sha256.c"]]
     command += [str(root / "headless/systems/rom_zip.cpp"), str(root / "headless/systems/rom_7z.cpp"), "-x", "none", *archive_objects(root, temp)]

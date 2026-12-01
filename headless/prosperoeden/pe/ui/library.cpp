@@ -143,7 +143,17 @@ void Launcher::apply_games(std::vector<Game> games)
     const std::string selected = library_.selected < static_cast<int>(games_.size()) ?
                                      games_[static_cast<std::size_t>(library_.selected)].file :
                                      std::string{};
+    const std::string shown_details = modal_shown_ == Modal::system_game && system_game_ >= 0 &&
+                                      system_game_ < static_cast<int>(games_.size()) ?
+                                      games_[static_cast<std::size_t>(system_game_)].file : std::string{};
     games_ = std::move(games);
+    if (!same && !shown_details.empty()) {
+        const auto item = std::find_if(games_.begin(), games_.end(), [&](const Game& game) {
+            return game.file == shown_details;
+        });
+        system_game_ = item == games_.end() ? -1 : static_cast<int>(item - games_.begin());
+        if (system_game_ < 0 && modal_ == Modal::system_game) close_modal();
+    }
     // A scan started before a cover commit must not restore its stale snapshot.
     for (auto& game : games_) if (const auto found = cover_changes_.find(game.file); found != cover_changes_.end()) game.cover = found->second;
     for (Game &game : games_)

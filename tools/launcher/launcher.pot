@@ -84,6 +84,10 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr ""
+
 #: pe/ui/systems.cpp
 msgid "Add to favorites"
 msgstr ""
@@ -192,7 +196,7 @@ msgid "Average frame time"
 msgstr ""
 
 #. Button hint: go back one screen.
-#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/browse.cpp, pe/ui/game_options.cpp, pe/ui/library.cpp, pe/ui/multiplayer.cpp, pe/ui/pairing.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/settings.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp, pe/ui/update.cpp
+#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/game_options.cpp, pe/ui/library.cpp, pe/ui/multiplayer.cpp, pe/ui/pairing.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/settings.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp, pe/ui/update.cpp
 msgid "Back"
 msgstr ""
 
@@ -264,7 +268,7 @@ msgstr ""
 msgid "Button mapping"
 msgstr ""
 
-#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/pairing.cpp, pe/ui/update.cpp
+#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/game_folders.cpp, pe/ui/pairing.cpp, pe/ui/update.cpp
 msgid "Cancel"
 msgstr ""
 
@@ -278,6 +282,10 @@ msgstr ""
 
 #: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/update.cpp
 msgid "Cancelling"
+msgstr ""
+
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
 msgstr ""
 
 #: eden_services.cpp
@@ -408,6 +416,10 @@ msgstr ""
 msgid "Compressed"
 msgstr ""
 
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr ""
+
 #: pe/ui/multiplayer.cpp
 msgid "Connect using a room address, port and password."
 msgstr ""
@@ -494,7 +506,7 @@ msgstr ""
 msgid "Could not save the folder. Please try again."
 msgstr ""
 
-#: pe/ui/browse.cpp, pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/showcase.cpp
+#: pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/showcase.cpp
 msgid "Could not save. Please try again."
 msgstr ""
 
@@ -794,6 +806,10 @@ msgstr ""
 msgid "Files"
 msgstr ""
 
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr ""
+
 #: pe/ui/settings.cpp
 msgid "Fine-tune your experience"
 msgstr ""
@@ -818,12 +834,20 @@ msgstr ""
 msgid "Firmware SystemVersion data is missing or unreadable. Install a complete firmware dump."
 msgstr ""
 
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr ""
+
 #: pe/ui/cover_art.cpp
 msgid "Folder limit reached. Use a smaller folder to see all images."
 msgstr ""
 
 #: pe/ui/browse.cpp
 msgid "FOLDERS"
+msgstr ""
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
 msgstr ""
 
 #. A kind of setting that this game takes from the launcher's Settings menu.
@@ -929,6 +953,10 @@ msgstr ""
 
 #: pe/ui/browse.cpp, pe/ui/settings.cpp
 msgid "Game files"
+msgstr ""
+
+#: pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
 msgstr ""
 
 #: pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp
@@ -1486,7 +1514,7 @@ msgstr ""
 msgid "No release yet."
 msgstr ""
 
-#: pe/ui/library.cpp, pe/ui/showcase.cpp
+#: pe/ui/game_folders.cpp, pe/ui/library.cpp, pe/ui/showcase.cpp
 msgid "No ROM files found."
 msgstr ""
 
@@ -1579,7 +1607,7 @@ msgid "On"
 msgstr ""
 
 #. Button hint: open the highlighted folder.
-#: pe/ui/apps.cpp, pe/ui/browse.cpp, pe/ui/library.cpp, pe/ui/settings.cpp
+#: pe/ui/apps.cpp, pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/library.cpp, pe/ui/settings.cpp
 msgid "Open"
 msgstr ""
 
@@ -1873,7 +1901,7 @@ msgstr ""
 msgid "Reading the game lists..."
 msgstr ""
 
-#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/launcher.cpp, pe/ui/library.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp
+#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/game_folders.cpp, pe/ui/launcher.cpp, pe/ui/library.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp
 msgid "Reading..."
 msgstr ""
 
@@ -1931,7 +1959,7 @@ msgstr ""
 msgid "Release {0}, from {1}"
 msgstr ""
 
-#: pe/ui/profiles.cpp
+#: pe/ui/game_folders.cpp, pe/ui/profiles.cpp
 msgid "Remove"
 msgstr ""
 
@@ -2091,6 +2119,10 @@ msgstr ""
 msgid "Says when homebrew.page has a newer version. Off, only About names it."
 msgstr ""
 
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr ""
+
 #: pe/ui/browse.cpp, pe/ui/community.cpp, pe/ui/pairing.cpp
 msgid "Scan the code with your phone, or open the address below."
 msgstr ""
@@ -2102,6 +2134,10 @@ msgstr ""
 
 #: pe/ui/showcase.cpp
 msgid "Search games"
+msgstr ""
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
 msgstr ""
 
 #: pe/ui/game_options.cpp
@@ -2278,6 +2314,10 @@ msgstr ""
 
 #: pe/ui/quick.cpp
 msgid "Starts with: {0}"
+msgstr ""
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
 msgstr ""
 
 #: pe/ui/settings.cpp
@@ -2486,7 +2526,7 @@ msgstr ""
 msgid "THIS FOLDER"
 msgstr ""
 
-#: pe/ui/browse.cpp
+#: pe/ui/browse.cpp, pe/ui/game_folders.cpp
 msgid "This folder cannot be opened."
 msgstr ""
 
@@ -2860,7 +2900,7 @@ msgid "{0} free"
 msgstr ""
 
 #. Exactly one game. In a language with more than two plural forms, word it so that it reads well with any number (Games: {0}).
-#: pe/ui/browse.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp
+#: pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp
 msgid "{0} game"
 msgstr ""
 
@@ -2874,7 +2914,7 @@ msgid "{0} game lists could not be read."
 msgstr ""
 
 #. Any number of games other than one (also 0). See '{0} game'.
-#: pe/ui/browse.cpp, pe/ui/library.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp
+#: pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/library.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp
 msgid "{0} games"
 msgstr ""
 

@@ -12,7 +12,7 @@ constexpr int kColumns = 3;
 constexpr int kChoices = static_cast<int>(Nightshade::Systems::kSystems.size()) + 1;
 }
 void Launcher::open_systems() {
-    system_choice_ = library_system_;
+    system_choice_ = screen_ == Screen::files ? 2 : library_system_;
     modal_ = modal_shown_ = Modal::systems;
     message_.clear();
     popup_.clear();
@@ -22,11 +22,24 @@ void Launcher::press_systems(Key key) {
     int next = system_choice_;
     switch (key) {
     case Key::circle: close_modal(); return;
+    case Key::triangle:
+        if (system_choice_ > 0) {
+            const auto system = Nightshade::Systems::kSystems[static_cast<std::size_t>(system_choice_ - 1)].system;
+            if (system != Nightshade::Systems::System::switch1) open_game_folders(system);
+        }
+        return;
     case Key::up: next -= kColumns; break;
     case Key::down: next += kColumns; break;
     case Key::left: if (next % kColumns != 0) --next; break;
     case Key::right: if (next % kColumns != kColumns - 1) ++next; break;
     case Key::cross:
+        if (screen_ == Screen::files) {
+            if (system_choice_ > 1)
+                open_game_folders(Nightshade::Systems::kSystems[static_cast<std::size_t>(system_choice_ - 1)].system);
+            else
+                close_modal();
+            return;
+        }
         library_system_ = system_choice_;
         filter_library();
         close_modal();
@@ -59,8 +72,11 @@ void Launcher::draw_systems(Canvas& c, float opened) {
         if (descriptor && descriptor->experimental) detail += "  /  " + std::string(tr("Experimental"));
         text_fit(c, detail, row.x + 18.0f, row.y + 57.0f, 20.0f, t.meta, row.w - 36.0f);
     }
-    static constexpr Hint hints[] = {{Pad::cross, TR("Select")}, {Pad::circle, TR("Back")}};
-    draw_menu_hints(c, hints, 2, kPanel.x + 40.0f, 922.0f, t.copy, kPanel.w - 80.0f);
+    const bool can_find = system_choice_ > 0 &&
+        Nightshade::Systems::kSystems[static_cast<std::size_t>(system_choice_ - 1)].system != Nightshade::Systems::System::switch1;
+    static constexpr Hint hints[] = {{Pad::cross, TR("Select")}, {Pad::circle, TR("Back")},
+                                     {Pad::triangle, TR("Game folders")}};
+    draw_menu_hints(c, hints, can_find && screen_ != Screen::files ? 3 : 2, kPanel.x + 40.0f, 922.0f, t.copy, kPanel.w - 80.0f);
     c.list.pop_opacity();
 }
 void Launcher::open_system_game(int index) {

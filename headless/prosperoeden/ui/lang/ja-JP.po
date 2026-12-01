@@ -2992,3 +2992,43 @@ msgstr "このゲームはすでに自動カバーを使用しています。"
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "画像を使用"
+
+#: pe/ui/game_folders.cpp
+msgid "Add folder"
+msgstr "フォルダーを追加"
+
+#: pe/ui/game_folders.cpp
+msgid "Cancelling..."
+msgstr "キャンセルしています..."
+
+#: pe/ui/game_folders.cpp
+msgid "Confirm"
+msgstr "確認"
+
+#: pe/ui/game_folders.cpp
+msgid "Find games"
+msgstr "ゲームを探す"
+
+#: pe/ui/game_folders.cpp
+msgid "Folder added."
+msgstr "フォルダーを追加しました。"
+
+#: pe/ui/game_folders.cpp
+msgid "Folders found"
+msgstr "見つかったフォルダー"
+
+#: pe/ui/game_folders.cpp, pe/ui/systems.cpp
+msgid "Game folders"
+msgstr "ゲームフォルダー"
+
+#: pe/ui/game_folders.cpp
+msgid "Scan limit reached. Results may be incomplete."
+msgstr "検索の上限に達しました。一部の結果が表示されていない可能性があります。"
+
+#: pe/ui/game_folders.cpp
+msgid "Search this folder"
+msgstr "このフォルダーを検索"
+
+#: pe/ui/game_folders.cpp
+msgid "Stop using this folder?"
+msgstr "このフォルダーの使用をやめますか？"

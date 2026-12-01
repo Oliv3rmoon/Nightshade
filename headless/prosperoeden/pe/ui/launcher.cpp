@@ -151,6 +151,8 @@ Launcher::Launcher(Services &services, Textures &textures, const Fonts &fonts, b
 
 Launcher::~Launcher()
 {
+    folder_stop_ = true;
+    if (folder_scan_.valid()) folder_scan_.wait();
     cover_stop_ = true;
     if (cover_browse_task_.valid()) cover_browse_task_.wait();
     if (cover_change_task_.valid()) cover_change_task_.wait();
@@ -388,6 +390,8 @@ void Launcher::press(Key key)
         return press_community(key);
     if (modal_ == Modal::systems)
         return press_systems(key);
+    if (modal_ == Modal::game_folders)
+        return press_game_folders(key);
     if (modal_ == Modal::system_game)
         return press_system_game(key);
     if (modal_ == Modal::cover_art)
@@ -500,6 +504,11 @@ void Launcher::update(float dt)
     }
     textures_.pump(dt);
     finish_scan();
+    if (library_roots_changed_ && !scan_.valid()) {
+        library_roots_changed_ = false;
+        start_scan();
+    }
+    poll_game_folders();
     poll_cover_art();
     poll_search();
     poll_sources(dt);
@@ -556,6 +565,7 @@ void Launcher::update(float dt)
     pane_.update(dt, 18.0f);
     settings_.update(dt);
     files_.update(dt);
+    folder_rows_.update(dt);
     language_.update(dt);
     video_rows_.update(dt);
     performance_rows_.update(dt);
@@ -1054,6 +1064,8 @@ void Launcher::draw(gfx::DrawList &list)
             draw_community(c, opened);
         else if (modal_shown_ == Modal::systems)
             draw_systems(c, opened);
+        else if (modal_shown_ == Modal::game_folders)
+            draw_game_folders(c, opened);
         else if (modal_shown_ == Modal::system_game)
             draw_system_game(c, opened);
         else if (modal_shown_ == Modal::cover_art)
