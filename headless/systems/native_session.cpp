@@ -22,6 +22,13 @@
 #include <string_view>
 #include <thread>
 
+namespace {
+struct LoginUserIdList {
+    std::int32_t ids[4]{-1, -1, -1, -1};
+};
+}
+extern "C" std::int32_t sceUserServiceGetLoginUserIdList(LoginUserIdList* list);
+
 namespace Nightshade::Systems {
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -298,9 +305,32 @@ Retro::Api CoreApi(std::string_view id) {
 }
 
 class NativeHost final : public Retro::Host {
+    struct GuestPad {
+        std::int32_t user = -1;
+        int handle = -1;
+        bool owns_handle = false;
+        Data sample = neutral_data();
+        Vibration vibration{};
+
+        void StopVibration() {
+            if (handle < 0 || (!vibration.large_motor && !vibration.small_motor)) return;
+            vibration = {};
+            scePadSetVibration(handle, &vibration);
+        }
+
+        void ReleaseHandle() {
+            StopVibration();
+            if (handle >= 0 && owns_handle) scePadClose(handle);
+            handle = -1;
+            owns_handle = false;
+            sample = neutral_data();
+        }
+    };
+
 public:
     ~NativeHost() override {
         audio.stop();
+        for (auto& guest : guest_pads) guest.ReleaseHandle();
         if (pad_handle >= 0) {
             const Vibration off{}; scePadSetVibration(pad_handle, &off);
             if (owns_pad) scePadClose(pad_handle);
@@ -323,11 +353,10 @@ public:
             core_texture = batch.create_texture(art.width, art.height, art.rgba.data());
         menu_access = {preferences.large_text, preferences.high_contrast, preferences.reduce_motion};
         owns_users = sceUserServiceInitialize(nullptr) == 0;
-        std::int32_t user = -1;
-        if (sceUserServiceGetInitialUser(&user) < 0) return Fail("No signed-in controller user is available.");
+        if (sceUserServiceGetInitialUser(&initial_user) < 0) return Fail("No signed-in controller user is available.");
         scePadInit();
-        pad_handle = scePadGetHandle(user, kPortTypeStandard, 0);
-        if (pad_handle < 0) { pad_handle = scePadOpen(user, kPortTypeStandard, 0, nullptr); owns_pad = pad_handle >= 0; }
+        pad_handle = scePadGetHandle(initial_user, kPortTypeStandard, 0);
+        if (pad_handle < 0) { pad_handle = scePadOpen(initial_user, kPortTypeStandard, 0, nullptr); owns_pad = pad_handle >= 0; }
         if (pad_handle < 0) return Fail("The controller could not be opened.");
         scePadSetVibrationMode(pad_handle, kVibrationModeCompatible);
         ControllerInformation controller{};
@@ -390,24 +419,30 @@ public:
             "    Right coin " + MappedButtonName(Eden::game_zr);
     }
     std::int16_t Input(unsigned port, unsigned device, unsigned index, unsigned id) override {
-        if (paused || port) return 0;
-        if (device == RETRO_DEVICE_ANALOG) return Retro::Analog(game_pad, index, id);
-        if (device == RETRO_DEVICE_POINTER && !index && system == System::nds && !blocked_touch)
+        if (paused || port >= joypad_ports) return 0;
+        const auto& sample = port ? guest_pads[port - 1].sample : game_pad;
+        if (device == RETRO_DEVICE_ANALOG) return Retro::Analog(sample, index, id);
+        if (!port && device == RETRO_DEVICE_POINTER && !index && system == System::nds && !blocked_touch)
             return Retro::DSPointer(game_pad, touch_info, width, height, id);
         if (index || device != RETRO_DEVICE_JOYPAD) return 0;
-        auto filtered = game_pad;
-        filtered.buttons &= ~blocked_buttons;
-        const auto buttons = Retro::Joypad(filtered, mapping) | pulse_buttons;
+        auto filtered = sample;
+        if (!port) filtered.buttons &= ~blocked_buttons;
+        auto buttons = Retro::Joypad(filtered, mapping);
+        if (!port) buttons |= pulse_buttons;
         if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return static_cast<std::int16_t>(buttons);
         return id < 16 ? ((buttons >> id) & 1) : 0;
     }
     bool Rumble(unsigned port, retro_rumble_effect effect, std::uint16_t strength) override {
-        if (port || pad_handle < 0 || effect > RETRO_RUMBLE_WEAK) return false;
+        if (port >= joypad_ports || effect > RETRO_RUMBLE_WEAK) return false;
+        auto* guest = port ? &guest_pads[port - 1] : nullptr;
+        const auto handle = guest ? guest->handle : pad_handle;
+        if (handle < 0 || (guest && !guest->sample.connected)) return false;
         const auto level = static_cast<std::uint8_t>(vibration_enabled && !paused ?
             (static_cast<unsigned>(strength) * vibration_percent / 100 / 257) : 0);
-        if (effect == RETRO_RUMBLE_STRONG) vibration.large_motor = level;
-        else vibration.small_motor = level;
-        return scePadSetVibration(pad_handle, &vibration) >= 0;
+        auto& motors = guest ? guest->vibration : vibration;
+        if (effect == RETRO_RUMBLE_STRONG) motors.large_motor = level;
+        else motors.small_motor = level;
+        return scePadSetVibration(handle, &motors) >= 0;
     }
     void Message(const std::string& message) override {
         // Core logs can be extremely frequent; the core host's actionable failures
@@ -417,6 +452,59 @@ public:
     void Notification(const std::string& message) override {
         notification = message.substr(0, 512);
         notification_until = Clock::now() + std::chrono::seconds(3);
+    }
+    bool OpenGuestPad(GuestPad& guest, std::int32_t user) {
+        int handle = scePadGetHandle(user, kPortTypeStandard, 0);
+        const bool owns_handle = handle < 0;
+        if (owns_handle) handle = scePadOpen(user, kPortTypeStandard, 0, nullptr);
+        if (handle < 0 || handle == pad_handle || std::any_of(guest_pads.begin(), guest_pads.end(),
+                [&](const GuestPad& other) { return other.handle == handle; })) return false;
+        auto sample = neutral_data();
+        if (scePadReadState(handle, &sample) < 0 || !is_usable(sample)) {
+            if (owns_handle) scePadClose(handle);
+            return false;
+        }
+        guest = {user, handle, owns_handle, sample};
+        scePadSetVibrationMode(handle, kVibrationModeCompatible);
+        return true;
+    }
+    void ScanGuestPads(std::span<GuestPad> guests) {
+        LoginUserIdList users;
+        if (sceUserServiceGetLoginUserIdList(&users) < 0) return;
+        // Reserve each assigned port for that user until sign-out, including during a reconnect.
+        for (auto& guest : guests) {
+            if (guest.user < 0) continue;
+            if (std::find(std::begin(users.ids), std::end(users.ids), guest.user) == std::end(users.ids)) {
+                guest.ReleaseHandle();
+                guest.user = -1;
+            } else if (guest.handle < 0) {
+                OpenGuestPad(guest, guest.user);
+            }
+        }
+        for (const auto user : users.ids) {
+            if (user < 0 || user == initial_user || std::any_of(guests.begin(), guests.end(),
+                    [&](const GuestPad& guest) { return guest.user == user; })) continue;
+            auto free = std::find_if(guests.begin(), guests.end(), [](const GuestPad& guest) { return guest.user < 0; });
+            if (free == guests.end()) break;
+            OpenGuestPad(*free, user);
+        }
+    }
+    void ReadGuestPads(Clock::time_point now) {
+        if (joypad_ports <= 1) return;
+        const auto guests = std::span(guest_pads).first(joypad_ports - 1);
+        for (auto& guest : guests) {
+            if (guest.handle < 0) continue;
+            auto sample = neutral_data();
+            if (scePadReadState(guest.handle, &sample) < 0) guest.ReleaseHandle();
+            else if (!is_usable(sample)) {
+                guest.StopVibration();
+                guest.sample = neutral_data();
+            } else guest.sample = sample;
+        }
+        if (now >= next_guest_scan) {
+            next_guest_scan = now + std::chrono::seconds(1);
+            ScanGuestPads(guests);
+        }
     }
     void ReadPad() {
         const bool was_touch = (pad.buttons & kButtonTouchPad) != 0;
@@ -439,6 +527,7 @@ public:
         game_pad.buttons &= ~kButtonTouchPad;
         if (was_touch && !touch && !touch_shortcut) game_pad.buttons |= kButtonTouchPad;
         if (touch && touch_shortcut) game_pad.buttons &= ~kButtonL1;
+        ReadGuestPads(Clock::now());
     }
     void Pause(bool value) {
         if (paused == value) return;
@@ -447,6 +536,7 @@ public:
         audio.stop(); // sole consumer stopped before draining its ring
         ring.drain(); resampler.Reset();
         vibration = {}; scePadSetVibration(pad_handle, &vibration);
+        for (auto& guest : guest_pads) guest.StopVibration();
         if (!paused && !audio.start(mixer)) Fail("The game audio output could not resume.");
     }
     bool Present(double aspect, const std::string& name, const std::string& notice, unsigned selection, unsigned slot,
@@ -615,6 +705,8 @@ public:
     bool paused = false, owns_pad = false, owns_users = false, vibration_enabled = true;
     System system = System::gb;
     unsigned pulse_buttons = 0;
+    unsigned joypad_ports = 1;
+    std::int32_t initial_user = -1;
     int pad_handle = -1;
     Data pad = neutral_data(), game_pad = neutral_data();
     Eden::ButtonMapping mapping = Eden::kDefaultMapping;
@@ -623,6 +715,8 @@ public:
     bool blocked_touch = false;
     TouchpadInformation touch_info{};
     Vibration vibration{};
+    std::array<GuestPad, Retro::kMaxJoypadPorts - 1> guest_pads;
+    Clock::time_point next_guest_scan{};
     std::string error, last_message, notification;
     Clock::time_point notification_until{};
     Clock::time_point hint_until = Clock::now() + std::chrono::seconds(6);
@@ -632,6 +726,7 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                                 const std::function<bool()>& remember, bool settings_only = false) {
     NativeHost host;
     host.system = game.system;
+    if (!settings_only) host.joypad_ports = Retro::JoypadPorts(launch.core_id);
     if (!host.Open(font_path, preferences)) return host.error;
     // Beetle VB can translate libretro's right analog stick to the cartridge's second D-pad.
     if (game.system == System::virtualboy) launch.options.try_emplace("vb_right_analog_to_digital", "enabled");

@@ -44,6 +44,17 @@ unsigned initial_disk_status = 0;
 std::vector<std::uint32_t> scripted_buttons;
 std::map<unsigned, std::function<void()>> scripted_actions;
 std::map<unsigned, std::string> scripted_captures;
+struct MockGuestPad {
+    int handle;
+    bool borrowed;
+    ps5::pad::Data sample;
+    bool read_failed = false;
+};
+std::map<int, MockGuestPad> guest_devices;
+std::map<int, ps5::pad::Vibration> guest_vibration;
+std::vector<int> closed_guest_handles;
+LoginUserIdList signed_in;
+unsigned user_scans = 0;
 void CheckPokeMiniSave(const std::string& directory, int expected) {
     bool found = false;
     for (const auto& entry : std::filesystem::directory_iterator(directory)) {
@@ -130,17 +141,41 @@ extern "C" {
 std::int32_t sceUserServiceInitialize(void*) { return 0; }
 std::int32_t sceUserServiceTerminate() { return 0; }
 std::int32_t sceUserServiceGetInitialUser(std::int32_t* user) { *user = 1; return 0; }
+std::int32_t sceUserServiceGetLoginUserIdList(LoginUserIdList* users) {
+    ++user_scans;
+    *users = signed_in;
+    return 0;
+}
 std::int32_t scePadInit() { return 0; }
-std::int32_t scePadGetHandle(std::int32_t, std::int32_t, std::int32_t) { return -1; }
-std::int32_t scePadOpen(std::int32_t, std::int32_t, std::int32_t, const void*) { return 1; }
-std::int32_t scePadClose(std::int32_t) { return 0; }
+std::int32_t scePadGetHandle(std::int32_t user, std::int32_t, std::int32_t) {
+    const auto pad = guest_devices.find(user);
+    return pad != guest_devices.end() && pad->second.borrowed ? pad->second.handle : -1;
+}
+std::int32_t scePadOpen(std::int32_t user, std::int32_t, std::int32_t, const void*) {
+    const auto pad = guest_devices.find(user);
+    return user == 1 ? 1 : pad == guest_devices.end() ? -1 : pad->second.handle;
+}
+std::int32_t scePadClose(std::int32_t handle) {
+    if (handle != 1) closed_guest_handles.push_back(handle);
+    return 0;
+}
 std::int32_t scePadSetVibrationMode(std::int32_t, std::int32_t) { return 0; }
 std::int32_t scePadGetControllerInformation(std::int32_t, ps5::pad::ControllerInformation* info) {
     *info={}; info->touchpad.resolution_x=1920; info->touchpad.resolution_y=942; return 0;
 }
-std::int32_t scePadSetVibration(std::int32_t, const ps5::pad::Vibration*) { return 0; }
-std::int32_t scePadReadState(std::int32_t, ps5::pad::Data* pad) {
+std::int32_t scePadSetVibration(std::int32_t handle, const ps5::pad::Vibration* vibration) {
+    if (!guest_devices.empty()) guest_vibration[handle] = *vibration;
+    return 0;
+}
+std::int32_t scePadReadState(std::int32_t handle, ps5::pad::Data* pad) {
     using namespace ps5::pad;
+    if (!guest_devices.empty()) {
+        const auto found = std::find_if(guest_devices.begin(), guest_devices.end(),
+            [&](const auto& entry) { return entry.second.handle == handle; });
+        if (found == guest_devices.end() || found->second.read_failed) return -1;
+        *pad = found->second.sample;
+        return 0;
+    }
     *pad = neutral_data(); pad->connected = 1;
     ++poll_count;
     if (!scripted_buttons.empty()) {
@@ -356,8 +391,108 @@ void Display::close() {
 }
 }
 
+namespace {
+void CheckLocalControllers() {
+    using namespace ps5::pad;
+    using Nightshade::Systems::NativeHost;
+    using Nightshade::Retro::JoypadPorts;
+    using Clock = std::chrono::steady_clock;
+    const auto now = Clock::now();
+    const auto sample = [](std::uint32_t buttons) {
+        auto pad = neutral_data();
+        pad.connected = 1;
+        pad.buttons = buttons;
+        return pad;
+    };
+    guest_devices = {{1, {1, true, sample(kButtonCircle)}},
+                     {2, {22, true, sample(kButtonCross | kButtonTouchPad | kButtonL1)}},
+                     {3, {33, false, sample(kButtonSquare)}},
+                     {4, {44, false, sample(kButtonTriangle)}}};
+    guest_devices.at(2).sample.right_stick.x = 255;
+    signed_in = {{1, 2, 2, 3}};
+    const auto buttons = [](NativeHost& host, unsigned port) {
+        return host.Input(port, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK);
+    };
+    const auto bit = [](unsigned id) { return static_cast<std::int16_t>(1u << id); };
+    {
+        NativeHost host;
+        host.initial_user = 1;
+        host.pad_handle = 1;
+        host.joypad_ports = JoypadPorts("melondsds");
+        host.ReadPad();
+        assert(user_scans == 0 && buttons(host, 0) == bit(RETRO_DEVICE_ID_JOYPAD_A));
+        assert(buttons(host, 1) == 0 && !host.Rumble(1, RETRO_RUMBLE_WEAK, 65535));
+    }
+    {
+        NativeHost host;
+        host.initial_user = 1;
+        host.pad_handle = 1;
+        host.joypad_ports = JoypadPorts("mupen64plus_next");
+        host.ReadPad();
+        assert(user_scans == 1 && host.pad.buttons == kButtonCircle);
+        assert(buttons(host, 0) == bit(RETRO_DEVICE_ID_JOYPAD_A));
+        assert(buttons(host, 1) == (bit(RETRO_DEVICE_ID_JOYPAD_B) | bit(RETRO_DEVICE_ID_JOYPAD_L) |
+                                    bit(RETRO_DEVICE_ID_JOYPAD_SELECT)));
+        assert(buttons(host, 2) == bit(RETRO_DEVICE_ID_JOYPAD_Y));
+        assert(!buttons(host, 3) && !buttons(host, 4));
+        assert(host.Input(1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X) == 32767);
+        assert(!host.Input(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X));
+        assert(host.Rumble(1, RETRO_RUMBLE_WEAK, 65535) && guest_vibration[22].small_motor == 255);
+        assert(host.Rumble(2, RETRO_RUMBLE_STRONG, 65535) && guest_vibration[33].large_motor == 255);
+        assert(!guest_vibration[22].large_motor && !guest_vibration[33].small_motor);
+        host.Pause(true);
+        assert(!buttons(host, 0) && !buttons(host, 1) && !buttons(host, 2));
+        assert(!guest_vibration[22].small_motor && !guest_vibration[33].large_motor);
+        host.paused = false;
+        guest_devices.at(2).sample.connected = 0;
+        host.ReadGuestPads(now);
+        assert(!buttons(host, 1) && !host.Rumble(1, RETRO_RUMBLE_WEAK, 65535));
+        assert(!host.Input(1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X));
+        assert(buttons(host, 2) == bit(RETRO_DEVICE_ID_JOYPAD_Y));
+        guest_devices.at(2).sample.connected = 1;
+        host.ReadGuestPads(now);
+        assert(buttons(host, 1) & bit(RETRO_DEVICE_ID_JOYPAD_B));
+        signed_in = {{4, 2, 3, 1}};
+        host.ReadGuestPads(now + std::chrono::seconds(2));
+        assert(buttons(host, 1) & bit(RETRO_DEVICE_ID_JOYPAD_B));
+        assert(buttons(host, 2) == bit(RETRO_DEVICE_ID_JOYPAD_Y));
+        assert(buttons(host, 3) == bit(RETRO_DEVICE_ID_JOYPAD_X));
+        signed_in = {{4, 3, 1, -1}};
+        host.ReadGuestPads(now + std::chrono::seconds(3));
+        assert(!buttons(host, 1) && buttons(host, 2) == bit(RETRO_DEVICE_ID_JOYPAD_Y));
+        assert(buttons(host, 3) == bit(RETRO_DEVICE_ID_JOYPAD_X));
+        assert(closed_guest_handles.empty()); // borrowed handle 22 belongs to the launcher
+        signed_in = {{4, 3, 2, 1}};
+        guest_devices.at(3).read_failed = true;
+        host.ReadGuestPads(now + std::chrono::seconds(3));
+        assert(!buttons(host, 2) && closed_guest_handles == std::vector<int>{33});
+        guest_devices.at(3).read_failed = false;
+        host.ReadGuestPads(now + std::chrono::seconds(4));
+        assert(buttons(host, 1) & bit(RETRO_DEVICE_ID_JOYPAD_B));
+        assert(buttons(host, 2) == bit(RETRO_DEVICE_ID_JOYPAD_Y));
+    }
+    assert((closed_guest_handles == std::vector<int>{33, 33, 44}));
+    {
+        NativeHost host;
+        host.initial_user = 1;
+        host.pad_handle = 1;
+        host.joypad_ports = JoypadPorts("swanstation");
+        signed_in = {{1, 2, 3, 4}};
+        host.ReadPad();
+        assert(buttons(host, 1) & bit(RETRO_DEVICE_ID_JOYPAD_B));
+        assert(!buttons(host, 2) && !host.Rumble(2, RETRO_RUMBLE_WEAK, 65535));
+    }
+    signed_in = {};
+    guest_devices.clear();
+    guest_vibration.clear();
+    closed_guest_handles.clear();
+    std::cout << "PASS: single-player and bounded local controller slots, isolated inputs and rumble, sign-out and reconnect\n";
+}
+}
+
 int main(int argc, char** argv) {
     assert(argc == 4);
+    CheckLocalControllers();
     output_path = argv[2];
     std::filesystem::create_directories(output_path + "/saves");
 #ifdef NIGHTSHADE_CORE_MUPEN64PLUS_NEXT

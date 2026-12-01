@@ -33,6 +33,7 @@ while their engines are being integrated.
 - **Collections** - your own named groups of games across every system, next to favourites and recents. *Planned.*
 - **Other launchers** - a different launcher can be installed as a pack, with the built-in one always kept as the way back. *Built, and in releases as an experimental feature since v1.003.* A ready-made alternative front end offered as a download from inside the app, checked against a published checksum and resumable if the connection drops. *Investigating.*
 - **Controls shown on the controller** - button mapping for every system drawn on a DualSense of Nightshade's own, in the theme's colours. *Planned.*
+- **Local multiplayer for classic cores** - signed-in controllers use separate ports, up to the limit of each core. Player one controls the menus and the active profile owns the saves. Host tests covered separate inputs, rumble and reconnects. Physical PS5 controller verification is pending. *In progress.*
 - **System icons** - in the library, systems are named in plain text today. A set of simple hardware outlines is being considered; no console maker's logo will be used. *Investigating.*
 - **Every line in your language** - a release build stops when a launcher line is untranslated. *Built.* New screens, the in-game menu included, translated before they ship, and a check that stops a build that mixes spellings. *Planned.*
 

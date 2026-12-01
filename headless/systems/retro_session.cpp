@@ -160,6 +160,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     if (!active_.compare_exchange_strong(empty, this)) return Fail("Another emulator session is still running.");
     api_ = api;
     launch_ = launch;
+    joypad_ports_ = JoypadPorts(launch.core_id);
     error_.clear(); core_error_.clear(); options_.clear(); shutdown_ = false; variables_changed_ = false;
     option_order_.clear(); saved_options_.clear(); options_file_.clear(); options_warning_.clear();
     update_option_display_ = nullptr; updating_option_display_ = false;
@@ -335,7 +336,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         if (!host_.LeaveHardware()) { Fail("The game display could not be restored."); return failed(); }
         if (shutdown_) { Fail("The emulator could not initialize its graphics."); return failed(); }
     }
-    for (unsigned player = 0; player < 4; ++player) api_.set_controller_port_device(player, RETRO_DEVICE_JOYPAD);
+    for (unsigned player = 0; player < joypad_ports_; ++player)
+        api_.set_controller_port_device(player, RETRO_DEVICE_JOYPAD);
     if (!LoadRam()) return failed();
     save_allowed_ = true;
     return true;
@@ -545,6 +547,8 @@ bool Session::RegisterOptions(std::vector<CoreOption> options) {
     if (options.size() > 256) return false;
     for (auto& option : options) {
         if (option.key.empty() || option.values.empty() || parsed.contains(option.key)) return false;
+        // SwanStation defaults to two digital ports when this option is absent.
+        if (launch_.core_id == "swanstation" && option.key == "swanstation_ControllerPorts_MultitapMode") continue;
         if (option.label.empty()) option.label = option.key;
         if (!Contains(option, option.default_value)) option.default_value = option.values.front().value;
         option.selected = DefaultOption(option);
@@ -808,12 +812,12 @@ std::size_t Session::AudioBatch(const std::int16_t* samples, std::size_t frames)
 void Session::PollInput() { if (auto* self = active_.load()) self->host_.PollInput(); }
 std::int16_t Session::Input(unsigned port, unsigned device, unsigned index, unsigned id) {
     auto* self = active_.load();
-    if (!self || port >= 4) return 0;
+    if (!self || port >= self->joypad_ports_) return 0;
     return self->host_.Input(port, device, index, id);
 }
 bool Session::Rumble(unsigned port, retro_rumble_effect effect, std::uint16_t strength) {
     auto* self = active_.load();
-    return self && port < 4 && self->host_.Rumble(port, effect, strength);
+    return self && port < self->joypad_ports_ && self->host_.Rumble(port, effect, strength);
 }
 void Session::Log(retro_log_level, const char* format, ...) {
     auto* self = active_.load();

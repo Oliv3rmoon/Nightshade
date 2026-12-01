@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "diagnostic_ps1.h"
 #include "retro_inspect_check.h"
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstring>
@@ -109,7 +110,7 @@ int main(int argc, char** argv) {
         };
         const auto until_boot = [&](std::uint32_t marker) {
             std::uint32_t actual = 0;
-            for (unsigned i = 0; i < 400 && actual != marker; ++i) {
+            for (unsigned i = 0; i < 720 && actual != marker; ++i) {
                 Run(session, 1);
                 actual = ReadWord(ram(), kPs1BootMarker);
             }
@@ -133,7 +134,11 @@ int main(int argc, char** argv) {
         }
         assert(!fs::exists(launch.system_directory));
         Open(session, api, launch);
-        Run(session, 4); // exercise initialization and frame execution with bundled OpenBIOS
+        until_boot(kPs1DiscBoot); // OpenBIOS reads SYSTEM.CNF and executes the original disc program.
+        const auto options = session.Options();
+        assert(std::none_of(options.begin(), options.end(), [](const CoreOption& option) {
+            return option.key == "swanstation_ControllerPorts_MultitapMode";
+        }));
         assert(session.Close());
         assert(!fs::exists(launch.system_directory));
 
@@ -191,6 +196,6 @@ int main(int argc, char** argv) {
     for (const auto& entry : fs::recursive_directory_iterator(base))
         assert(entry.path().extension() != ".mcd" && entry.path().extension() != ".mcr");
     dlclose(library);
-    std::cout << "PASS: PlayStation OpenBIOS initialization, CUE disc execution with authored test firmware, "
+    std::cout << "PASS: PlayStation CUE disc execution with bundled OpenBIOS and authored test firmware, "
                  "software video, SPU audio, Cross input, reset/state restore, and profile-isolated 128 KiB cards (" << argv[3] << ")\n";
 }

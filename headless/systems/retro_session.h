@@ -10,9 +10,20 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Nightshade::Retro {
+inline constexpr unsigned kMaxJoypadPorts = 4;
+
+// Standard pad ports used by the pinned cores. SNES multitaps and PS1 expansion
+// modes require a separate device configuration.
+inline constexpr unsigned JoypadPorts(std::string_view core) {
+    if (core == "fceumm" || core == "mupen64plus_next") return kMaxJoypadPorts;
+    if (core == "bsnes" || core == "mesen" || core == "mesens" || core == "swanstation") return 2;
+    return 1;
+}
+
 // The same host drives statically linked PS5 cores and dynamically loaded host-test cores.
 // Binding is explicit: never probe arbitrary .so files from a game's directory.
 struct Api {
@@ -159,6 +170,7 @@ private:
     std::string save_base_, error_, core_error_;
     std::string save_files_directory_;
     SaveFiles save_files_;
+    unsigned joypad_ports_ = 1;
     std::size_t loaded_battery_bytes_ = 0;
     bool has_run_ = false;
     bool battery_saved_for_exit_ = false;
