@@ -289,6 +289,97 @@ static std::string FirstSlotWbfs(const std::string& disc_header) {
     return wbfs;
 }
 
+static std::string HomebrewMetadata(std::u16string_view english, std::u16string_view japanese = {},
+                                    std::u16string_view last_language = {}) {
+    constexpr std::size_t smdh = 0x3c;
+    std::string fixture(smdh + 0x36c0, '\0');
+    fixture.replace(0, 4, "3DSX");
+    fixture[4] = 0x2c;
+    fixture[6] = 8;
+    fixture[0x20] = smdh;
+    fixture[0x24] = static_cast<char>(0xc0);
+    fixture[0x25] = 0x36;
+    fixture.replace(smdh, 4, "SMDH");
+    const auto write_title = [&](std::size_t offset, std::u16string_view title) {
+        assert(title.size() <= 0x40);
+        for (char16_t unit : title) {
+            fixture[offset++] = static_cast<char>(unit);
+            fixture[offset++] = static_cast<char>(unit >> 8);
+        }
+    };
+    write_title(smdh + 8, japanese);
+    write_title(smdh + 8 + 0x200, english);
+    write_title(smdh + 8 + 11 * 0x200, last_language);
+    return fixture;
+}
+
+static void ThreeDsHomebrewTitles(const fs::path& base) {
+    const auto folder = base / "3ds-homebrew";
+    const std::vector<Root> roots{{System::n3ds, "usb", folder.string()}};
+    const auto fixture = HomebrewMetadata(u"Lunar\nGarden \U0001f319  ", u"別名");
+    Put(folder / "Archive.3DSX", fixture);
+    Put(folder / "Archive.png");
+    Put(folder / "Fallback Language.3dsx", HomebrewMetadata({}, u"月の庭"));
+    Put(folder / "Blank.3dsx", HomebrewMetadata(u" \t\r\n"));
+    Put(folder / "Invalid Text.3dsx", HomebrewMetadata(std::u16string(1, 0xd800)));
+    Put(folder / "Invalid English.3dsx", HomebrewMetadata(std::u16string(1, 0xdc00), u"星"));
+    std::u16string edge_name(64, u'L');
+    Put(folder / "Last Language.3dsx", HomebrewMetadata({}, {}, edge_name));
+    edge_name.back() = 0xd800;
+    Put(folder / "Trailing Surrogate.3dsx", HomebrewMetadata({}, {}, edge_name));
+    Put(folder / "Absent.3dsx", fixture.substr(0, 0x20));
+    Put(folder / "Truncated.3dsx", fixture.substr(0, fixture.size() - 1));
+    auto wrong_magic = fixture;
+    wrong_magic[0x3c] = 'X';
+    Put(folder / "Wrong Magic.3dsx", wrong_magic);
+    auto overlap = fixture;
+    overlap[0x20] = 0;
+    Put(folder / "Overlap.3dsx", overlap);
+    auto out_of_range = fixture;
+    out_of_range[0x23] = static_cast<char>(0xff);
+    Put(folder / "Outside.3dsx", out_of_range);
+    Put(folder / "Other Cart.3ds", fixture);
+    Put(folder / "Compressed.3dsx", "Z3DS");
+    Put(folder / "Compressed.z3dsx", fixture);
+    fs::create_symlink(folder / "Archive.3DSX", folder / "Linked.3dsx");
+
+    const auto before = Tree(folder);
+    ProbeCache cache;
+    const auto scan = Scan(roots, {}, &cache);
+    const std::map<std::string, std::string> expected{
+        {"Archive.3DSX", "Lunar Garden \xf0\x9f\x8c\x99"},
+        {"Fallback Language.3dsx", "月の庭"}, {"Blank.3dsx", "Blank"},
+        {"Invalid Text.3dsx", "Invalid Text"}, {"Invalid English.3dsx", "星"},
+        {"Last Language.3dsx", std::string(64, 'L')},
+        {"Trailing Surrogate.3dsx", "Trailing Surrogate"}, {"Absent.3dsx", "Absent"}, {"Truncated.3dsx", "Truncated"},
+        {"Wrong Magic.3dsx", "Wrong Magic"}, {"Overlap.3dsx", "Overlap"},
+        {"Outside.3dsx", "Outside"}, {"Other Cart.3ds", "Other Cart"},
+        {"Compressed.3dsx", "Compressed"}, {"Compressed.z3dsx", "Compressed"},
+    };
+    assert(scan.issues.empty() && scan.games.size() == expected.size());
+    for (const auto& game : scan.games) {
+        const auto filename = fs::path(game.path).filename().string();
+        assert(expected.at(filename) == game.name);
+        assert(game.key == Key({System::n3ds, "usb", filename}));
+        const auto resolved = Resolve(game.key, roots);
+        assert(resolved && resolved->name == game.name && resolved->path == game.path);
+    }
+    assert(!Resolve(Key({System::n3ds, "usb", "Linked.3dsx"}), roots));
+    assert(Tree(folder) == before);
+    const auto key = Key({System::n3ds, "usb", "Archive.3DSX"});
+    const auto original = Resolve(key, roots);
+    assert(original && original->format == "3DSX" && original->bytes == fixture.size());
+    assert(original->cover == fs::canonical(folder / "Archive.png").string());
+    Put(folder / "Archive.3DSX", HomebrewMetadata(u"Sunlit Garden"));
+    const auto updated = Scan(roots, {}, &cache);
+    assert(updated.issues.empty() && updated.games.size() == expected.size());
+    const auto renamed = std::find_if(updated.games.begin(), updated.games.end(), [&](const auto& game) {
+        return game.key == key;
+    });
+    assert(renamed != updated.games.end() && renamed->name == "Sunlit Garden");
+    assert(renamed->path == original->path && renamed->cover == original->cover);
+}
+
 static void AdditionalCatalogFormats(const fs::path& base) {
     const auto optical = base / "optical";
     const std::vector<Root> discs{{System::gamecube, "usb", optical.string()},
@@ -1038,7 +1129,8 @@ int main(int argc, char** argv) {
     SegaCdCatalog(base / "sega-cd");
     ClassicFirmware(base / "firmware");
     AdditionalCatalogFormats(base);
+    ThreeDsHomebrewTitles(base);
     ArchiveCatalogFormats(base);
     IncrementalProbes(base);
-    std::cout << "PASS: 33-system catalog, stable identities, planned roots and launch gating, mixed library, folder dumps, media removal, symlink replacement, limits, cancellation, strict configuration, disc classification, Wii U casing, Switch 2 NUP listing, classic ZIP and 7z routing, media pruning and incremental header probes\n";
+    std::cout << "PASS: 33-system catalog, stable identities, planned roots and launch gating, mixed library, folder dumps, media removal, symlink replacement, limits, cancellation, strict configuration, disc classification, 3DSX titles, Wii U casing, Switch 2 NUP listing, classic ZIP and 7z routing, media pruning and incremental header probes\n";
 }

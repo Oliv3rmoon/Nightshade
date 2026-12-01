@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "catalog.h"
 #include "frontend_media.h"
+#include "homebrew_3ds.h"
 #include "optical_disc.h"
 #include "probe_cache.h"
 
@@ -248,6 +249,9 @@ std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::pa
         std::error_code error;
         result.bytes = fs::file_size(path, error);
         if (error) return {};
+        if (root.system == System::n3ds && result.format == "3DSX") {
+            if (auto title = Read3dsxShortTitle(path); !title.empty()) result.name = std::move(title);
+        }
     }
     for (const char* extension : {".png", ".jpg", ".jpeg", ".tga"}) {
         auto cover = result.folder ? path / "cover" : path.parent_path() / path.stem();
