@@ -1,0 +1,666 @@
+diff --git a/Makefile b/Makefile
+index d493ca7182165a6ecb4772f54f7356e0304406b9..3aa6a6be4facf818d2f2905de62f7161f86f5d96 100644
+--- a/Makefile
++++ b/Makefile
+@@ -73,8 +73,10 @@ endif
+ 
+ # Unix
+ ifneq (,$(findstring unix,$(platform)))
++ifneq ($(NIGHTSHADE_SATURN),1)
+    # local VFS may mmap FREQUENT_ACCESS files (cdstream/CHD zero-copy)
+    FLAGS += -DHAVE_MMAP
++endif
+    TARGET := $(TARGET_NAME)_libretro.so
+    fpic := -fPIC
+    SHARED := -shared -Wl,--no-undefined -Wl,--version-script=link.T
+@@ -396,6 +398,24 @@ else
+    LTO = 0
+ endif
+ 
++ifeq ($(NIGHTSHADE_SATURN),1)
++ifneq ($(WANT_JIT),0)
++$(error Nightshade Saturn requires WANT_JIT=0)
++endif
++ifneq ($(HAVE_OPENGL),0)
++$(error Nightshade Saturn requires the software video renderer)
++endif
++ifneq ($(HAVE_CDROM),0)
++$(error Nightshade Saturn reads disc images only)
++endif
++# The monolithic 68K dispatch table takes disproportionately long to
++# optimize on x86_64 Clang. Use the upstream split interpreter tables.
++ifneq ($(M68K_SPLIT_SWITCH),1)
++$(error Nightshade Saturn requires M68K_SPLIT_SWITCH=1)
++endif
++FLAGS += -DNIGHTSHADE_SATURN -fno-common -ffunction-sections -fdata-sections
++endif
++
+ include Makefile.common
+ 
+ WARNINGS := -Wall \
+diff --git a/Makefile.common b/Makefile.common
+index 263895ef6d32caaaa1bec17e5826c4de9f9eb4d4..f24cdad14846df7c71bb1d4eeda05eb5b855e880 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -143,7 +143,15 @@ SOURCES_C += $(MEDNAFEN_DIR)/cdstream.c \
+ 		$(MEDNAFEN_DIR)/hash/md5.c \
+ 		$(MEDNAFEN_DIR)/hash/sha256.c
+ 
+-ifneq ($(STATIC_LINKING), 1)
++ifneq ($(STATIC_LINKING),1)
++SATURN_LOCAL_LIBRETRO_COMMON := 1
++endif
++ifeq ($(NIGHTSHADE_SATURN),1)
++# Nightshade namespaces its static core objects. Bundle the exact helpers
++# even when other separately isolated cores also include libretro-common.
++SATURN_LOCAL_LIBRETRO_COMMON := 1
++endif
++ifeq ($(SATURN_LOCAL_LIBRETRO_COMMON),1)
+ SOURCES_C += 	 $(LIBRETRO_COMM_DIR)/formats/mpeg1/rmpeg1_ps.c \
+ 		 $(LIBRETRO_COMM_DIR)/formats/mpeg1/rmpeg1_video.c \
+ 		 $(LIBRETRO_COMM_DIR)/formats/mp3/rmp3.c \
+@@ -185,7 +193,9 @@ endif
+ # Makefile (its link line uses $^, which drops duplicates) but fatal to
+ # ndk-build, which keeps LOCAL_OBJECTS in LOCAL_SRC_FILES order with no
+ # dedup and hands the same .o to the linker twice.
+-ifneq ($(STATIC_LINKING), 1)
++ifeq ($(NIGHTSHADE_SATURN),1)
++SOURCES_C += $(LIBRETRO_COMM_DIR)/file/file_path_io.c $(CORE_DIR)/nightshade_media.c
++else ifneq ($(STATIC_LINKING),1)
+ SOURCES_C +=	 $(LIBRETRO_COMM_DIR)/vfs/vfs_hybrid.c \
+ 		 $(LIBRETRO_COMM_DIR)/file/file_path_io.c
+ endif
+diff --git a/libretro.c b/libretro.c
+index cf9f33c079154b5db2f7fbd7b2cc689a1531dd19..efb575125911285f162c252f7a9a7e24fd477b60 100644
+--- a/libretro.c
++++ b/libretro.c
+@@ -1875,7 +1875,7 @@ void retro_set_environment(retro_environment_t cb)
+    libretro_set_core_options(environ_cb,
+            &option_categories_supported);
+ 
+-#ifndef STATIC_LINKING
++#if !defined(STATIC_LINKING) && !defined(NIGHTSHADE_SATURN)
+    /*
+       Hybrid VFS replaces the wholesale adoption (ported from
+       beetle-psx): plain paths - disc images, BIOS, saves - serve
+diff --git a/mednafen/hw_cpu/m68k/m68k.h b/mednafen/hw_cpu/m68k/m68k.h
+index b2d92a436e2149a3d991380fe72c7bec4b91c7b2..caa403ce802df07faf08ec7f50f7f49470928231 100644
+--- a/mednafen/hw_cpu/m68k/m68k.h
++++ b/mednafen/hw_cpu/m68k/m68k.h
+@@ -191,75 +191,6 @@ struct M68K
+ 
+  };
+ 
+-/* Free-function op declarations taking an explicit M68K* `z` first
+- * parameter.  Bodies are in m68k_private.h; the m68k_instr*.inc call
+- * sites use these via the macro-monomorphized HAM and op families. */
+-
+-void RecalcInt(M68K* z);
+-uint8_t Read_u8(M68K* z, uint32_t addr);
+-uint16_t Read_u16(M68K* z, uint32_t addr);
+-uint32_t Read_u32(M68K* z, uint32_t addr);
+-void Write_u8(M68K* z, uint32_t addr, const uint8_t val);
+-void Write_u16(M68K* z, uint32_t addr, const uint16_t val);
+-void Write_u32(M68K* z, uint32_t addr, const uint32_t val);
+-void Write_u32_longdec(M68K* z, uint32_t addr, const uint32_t val);
+-void Push_u16(M68K* z, const uint16_t value);
+-void Push_u32(M68K* z, const uint32_t value);
+-uint16_t Pull_u16(M68K* z);
+-uint32_t Pull_u32(M68K* z);
+-uint16_t ReadOp(M68K* z);
+-bool GetC(M68K* z);
+-bool GetV(M68K* z);
+-bool GetZ(M68K* z);
+-bool GetN(M68K* z);
+-bool GetX(M68K* z);
+-void SetCX(M68K* z, bool val);
+-void CalcZN_u8(M68K* z, const uint8_t  val);
+-void CalcZN_u8_clear(M68K* z, const uint8_t  val);
+-void CalcZN_u16(M68K* z, const uint16_t val);
+-void CalcZN_u16_clear(M68K* z, const uint16_t val);
+-void CalcZN_u32(M68K* z, const uint32_t val);
+-void CalcZN_u32_clear(M68K* z, const uint32_t val);
+-uint8_t GetCCR(M68K* z);
+-void SetCCR(M68K* z, uint8_t val);
+-uint16_t GetSR(M68K* z);
+-void SetSR(M68K* z, uint16_t val);
+-bool GetSVisor(M68K* z);
+-void NO_INLINE Exception(M68K* z, unsigned which, unsigned vecnum);
+-void ORI_CCR(M68K* z);
+-void ORI_SR(M68K* z);
+-void ANDI_CCR(M68K* z);
+-void ANDI_SR(M68K* z);
+-void EORI_CCR(M68K* z);
+-void EORI_SR(M68K* z);
+-void Divide_u(M68K* z, uint16_t divisor, const unsigned dr);
+-void Divide_s(M68K* z, uint16_t divisor, const unsigned dr);
+-uint8_t DecimalSubtractX(M68K* z, const uint8_t src_data, const uint8_t dst_data);
+-void MOVEP_w_mem_to_reg(M68K* z, const unsigned ar, const unsigned dr);
+-void MOVEP_l_mem_to_reg(M68K* z, const unsigned ar, const unsigned dr);
+-void MOVEP_w_reg_to_mem(M68K* z, const unsigned ar, const unsigned dr);
+-void MOVEP_l_reg_to_mem(M68K* z, const unsigned ar, const unsigned dr);
+-void SWAP(M68K* z, const unsigned dr);
+-void EXG(M68K* z, uint32_t* a, uint32_t* b);
+-bool TestCond(M68K* z, unsigned cc);
+-void Bxx(M68K* z, unsigned cc, uint32_t disp);
+-void DBcc(M68K* z, unsigned cc, const unsigned dr);
+-void MOVE_USP(M68K* z, bool direction, const unsigned ar);
+-void UNLK(M68K* z, const unsigned ar);
+-void LINK(M68K* z, const unsigned ar);
+-void RTE(M68K* z);
+-void RTR(M68K* z);
+-void RTS(M68K* z);
+-void TRAP(M68K* z, const unsigned vf);
+-void TRAPV(M68K* z);
+-void ILLEGAL(M68K* z, const uint16_t instr);
+-void LINEA(M68K* z);
+-void LINEF(M68K* z);
+-void NOP(M68K* z);
+-void RESET(M68K* z);
+-void STOP(M68K* z);
+-bool CheckPrivilege(M68K* z);
+-
+ /* M68K_* free-function API exposed to consumers of m68k.h.
+  *
+  * All declarations live inside an `extern "C" { ... }` block (gated
+diff --git a/mednafen/hw_cpu/m68k/m68k_private.h b/mednafen/hw_cpu/m68k/m68k_private.h
+index 7494f770bb9cdb1cf97f0d429330d2c586def675..c24a8a296d1cd261331ba9240dd984137c8d19b7 100644
+--- a/mednafen/hw_cpu/m68k/m68k_private.h
++++ b/mednafen/hw_cpu/m68k/m68k_private.h
+@@ -4,7 +4,11 @@
+ #include "../../mednafen.h"
+ #include "m68k.h"
+ 
+-INLINE void RecalcInt(M68K* z)
++/* The split instruction tables include this header in multiple C
++ * translation units. Local opcode helpers stay inline and TU-private. */
++void NO_INLINE Exception(M68K* z, unsigned which, unsigned vecnum);
++
++static INLINE void RecalcInt(M68K* z)
+ {
+  z->XPending &= ~XPENDING_MASK_INT;
+ 
+@@ -18,17 +22,17 @@ INLINE void RecalcInt(M68K* z)
+  *   - HAM<T, AM>::Read   (the addressing-mode helper)
+  *   - MOVEM_to_REGS body (T from its template param)
+  * Both retire when the HAM cascade lands. */
+-INLINE uint8_t Read_u8(M68K* z, uint32_t addr)
++static INLINE uint8_t Read_u8(M68K* z, uint32_t addr)
+ {
+  return z->BusRead8(addr);
+ }
+ 
+-INLINE uint16_t Read_u16(M68K* z, uint32_t addr)
++static INLINE uint16_t Read_u16(M68K* z, uint32_t addr)
+ {
+  return z->BusRead16(addr);
+ }
+ 
+-INLINE uint32_t Read_u32(M68K* z, uint32_t addr)
++static INLINE uint32_t Read_u32(M68K* z, uint32_t addr)
+ {
+  uint32_t ret;
+ 
+@@ -38,7 +42,7 @@ INLINE uint32_t Read_u32(M68K* z, uint32_t addr)
+  return ret;
+ }
+ 
+-INLINE uint16_t ReadOp(M68K* z)
++static INLINE uint16_t ReadOp(M68K* z)
+ {
+  uint16_t ret;
+ 
+@@ -48,61 +52,61 @@ INLINE uint16_t ReadOp(M68K* z)
+  return ret;
+ }
+ 
+-INLINE void Write_u8(M68K* z, uint32_t addr, const uint8_t val)
++static INLINE void Write_u8(M68K* z, uint32_t addr, const uint8_t val)
+ {
+  z->BusWrite8(addr, val);
+ }
+ 
+-INLINE void Write_u16(M68K* z, uint32_t addr, const uint16_t val)
++static INLINE void Write_u16(M68K* z, uint32_t addr, const uint16_t val)
+ {
+  z->BusWrite16(addr, val);
+ }
+ 
+-INLINE void Write_u32(M68K* z, uint32_t addr, const uint32_t val)
++static INLINE void Write_u32(M68K* z, uint32_t addr, const uint32_t val)
+ {
+  z->BusWrite16(addr,     val >> 16);
+  z->BusWrite16(addr + 2, val);
+ }
+ 
+-INLINE void Write_u32_longdec(M68K* z, uint32_t addr, const uint32_t val)
++static INLINE void Write_u32_longdec(M68K* z, uint32_t addr, const uint32_t val)
+ {
+  z->BusWrite16(addr + 2, val);
+  z->BusWrite16(addr,     val >> 16);
+ }
+ 
+-INLINE void Push_u16(M68K* z, const uint16_t value)
++static INLINE void Push_u16(M68K* z, const uint16_t value)
+ {
+  z->A[7] -= 2;
+  Write_u16(z, z->A[7], value);
+ }
+ 
+-INLINE void Push_u32(M68K* z, const uint32_t value)
++static INLINE void Push_u32(M68K* z, const uint32_t value)
+ {
+  z->A[7] -= 4;
+  Write_u32_longdec(z, z->A[7], value);
+ }
+ 
+-INLINE uint16_t Pull_u16(M68K* z)
++static INLINE uint16_t Pull_u16(M68K* z)
+ {
+  uint16_t ret = Read_u16(z, z->A[7]);
+  z->A[7] += 2;
+  return ret;
+ }
+ 
+-INLINE uint32_t Pull_u32(M68K* z)
++static INLINE uint32_t Pull_u32(M68K* z)
+ {
+  uint32_t ret = Read_u32(z, z->A[7]);
+  z->A[7] += 4;
+  return ret;
+ }
+ 
+-INLINE bool GetC(M68K* z) { return z->Flag_C; }
+-INLINE bool GetV(M68K* z) { return z->Flag_V; }
+-INLINE bool GetZ(M68K* z) { return z->Flag_Z; }
+-INLINE bool GetN(M68K* z) { return z->Flag_N; }
+-INLINE bool GetX(M68K* z) { return z->Flag_X; }
++static INLINE bool GetC(M68K* z) { return z->Flag_C; }
++static INLINE bool GetV(M68K* z) { return z->Flag_V; }
++static INLINE bool GetZ(M68K* z) { return z->Flag_Z; }
++static INLINE bool GetN(M68K* z) { return z->Flag_N; }
++static INLINE bool GetX(M68K* z) { return z->Flag_X; }
+ 
+-INLINE void SetCX(M68K* z, bool val)
++static INLINE void SetCX(M68K* z, bool val)
+ {
+  z->Flag_C = (val);
+  z->Flag_X = (val);
+@@ -119,39 +123,39 @@ INLINE void SetCX(M68K* z, bool val)
+ // methods are the live API now and stay class members of M68K.
+ //
+ 
+-INLINE void CalcZN_u8(M68K* z, const uint8_t val)
++static INLINE void CalcZN_u8(M68K* z, const uint8_t val)
+ {
+  z->Flag_Z = (val == 0);
+  z->Flag_N = ((int8_t)val < 0);
+ }
+ 
+-INLINE void CalcZN_u8_clear(M68K* z, const uint8_t val)
++static INLINE void CalcZN_u8_clear(M68K* z, const uint8_t val)
+ {
+  if(val != 0)
+   z->Flag_Z = false;
+  z->Flag_N = ((int8_t)val < 0);
+ }
+ 
+-INLINE void CalcZN_u16(M68K* z, const uint16_t val)
++static INLINE void CalcZN_u16(M68K* z, const uint16_t val)
+ {
+  z->Flag_Z = (val == 0);
+  z->Flag_N = ((int16_t)val < 0);
+ }
+ 
+-INLINE void CalcZN_u16_clear(M68K* z, const uint16_t val)
++static INLINE void CalcZN_u16_clear(M68K* z, const uint16_t val)
+ {
+  if(val != 0)
+   z->Flag_Z = false;
+  z->Flag_N = ((int16_t)val < 0);
+ }
+ 
+-INLINE void CalcZN_u32(M68K* z, const uint32_t val)
++static INLINE void CalcZN_u32(M68K* z, const uint32_t val)
+ {
+  z->Flag_Z = (val == 0);
+  z->Flag_N = ((int32_t)val < 0);
+ }
+ 
+-INLINE void CalcZN_u32_clear(M68K* z, const uint32_t val)
++static INLINE void CalcZN_u32_clear(M68K* z, const uint32_t val)
+ {
+  if(val != 0)
+   z->Flag_Z = false;
+@@ -172,12 +176,12 @@ INLINE void CalcZN_u32_clear(M68K* z, const uint32_t val)
+   else                     CalcZN_u8_clear((z), (val)); \
+  } while(0)
+ 
+-INLINE uint8_t GetCCR(M68K* z)
++static INLINE uint8_t GetCCR(M68K* z)
+ {
+  return (GetC(z) << 0) | (GetV(z) << 1) | (GetZ(z) << 2) | (GetN(z) << 3) | (GetX(z) << 4);
+ }
+ 
+-INLINE void SetCCR(M68K* z, uint8_t val)
++static INLINE void SetCCR(M68K* z, uint8_t val)
+ {
+  z->Flag_C   = ((val >> 0) & 1);
+  z->Flag_V   = ((val >> 1) & 1);
+@@ -186,12 +190,12 @@ INLINE void SetCCR(M68K* z, uint8_t val)
+  z->Flag_X   = ((val >> 4) & 1);
+ }
+ 
+-INLINE uint16_t GetSR(M68K* z)
++static INLINE uint16_t GetSR(M68K* z)
+ {
+  return GetCCR(z) | (z->SRHB << 8);
+ }
+ 
+-INLINE void SetSR(M68K* z, uint16_t val)
++static INLINE void SetSR(M68K* z, uint16_t val)
+ {
+  const uint8_t new_srhb = (val >> 8) & 0xA7;
+ 
+@@ -212,7 +216,7 @@ INLINE void SetSR(M68K* z, uint16_t val)
+  RecalcInt(z);
+ }
+ 
+-INLINE bool GetSVisor(M68K* z)
++static INLINE bool GetSVisor(M68K* z)
+ {
+  return (bool)(GetSR(z) & 0x2000);
+ }
+@@ -288,7 +292,7 @@ INLINE bool GetSVisor(M68K* z)
+ //
+ // ORI CCR
+ //
+-INLINE void ORI_CCR(M68K* z)
++static INLINE void ORI_CCR(M68K* z)
+ {
+  const uint8_t imm = ReadOp(z);
+ 
+@@ -304,7 +308,7 @@ INLINE void ORI_CCR(M68K* z)
+ //
+ // ORI SR
+ //
+-INLINE void ORI_SR(M68K* z)
++static INLINE void ORI_SR(M68K* z)
+ {
+  const uint16_t imm = ReadOp(z);
+ 
+@@ -320,7 +324,7 @@ INLINE void ORI_SR(M68K* z)
+ //
+ // ANDI CCR
+ //
+-INLINE void ANDI_CCR(M68K* z)
++static INLINE void ANDI_CCR(M68K* z)
+ {
+  const uint8_t imm = ReadOp(z);
+ 
+@@ -336,7 +340,7 @@ INLINE void ANDI_CCR(M68K* z)
+ //
+ // ANDI SR
+ //
+-INLINE void ANDI_SR(M68K* z)
++static INLINE void ANDI_SR(M68K* z)
+ {
+  const uint16_t imm = ReadOp(z);
+ 
+@@ -352,7 +356,7 @@ INLINE void ANDI_SR(M68K* z)
+ //
+ // EORI CCR
+ //
+-INLINE void EORI_CCR(M68K* z)
++static INLINE void EORI_CCR(M68K* z)
+ {
+  const uint8_t imm = ReadOp(z);
+ 
+@@ -368,7 +372,7 @@ INLINE void EORI_CCR(M68K* z)
+ //
+ // EORI SR
+ //
+-INLINE void EORI_SR(M68K* z)
++static INLINE void EORI_SR(M68K* z)
+ {
+  const uint16_t imm = ReadOp(z);
+ 
+@@ -389,7 +393,7 @@ INLINE void EORI_SR(M68K* z)
+ // MULS
+ //
+ 
+-INLINE void Divide_u(M68K* z, uint16_t divisor, const unsigned dr)
++static INLINE void Divide_u(M68K* z, uint16_t divisor, const unsigned dr)
+ {
+  uint32_t dividend = z->D[dr];
+  uint32_t tmp;
+@@ -434,7 +438,7 @@ INLINE void Divide_u(M68K* z, uint16_t divisor, const unsigned dr)
+   z->D[dr] = tmp;
+ }
+ 
+-INLINE void Divide_s(M68K* z, uint16_t divisor, const unsigned dr)
++static INLINE void Divide_s(M68K* z, uint16_t divisor, const unsigned dr)
+ {
+  uint32_t dividend = z->D[dr];
+  uint32_t tmp;
+@@ -515,7 +519,7 @@ INLINE void Divide_s(M68K* z, uint16_t divisor, const unsigned dr)
+ // ABCD
+ //
+ 
+-INLINE uint8_t DecimalSubtractX(M68K* z, const uint8_t src_data, const uint8_t dst_data)
++static INLINE uint8_t DecimalSubtractX(M68K* z, const uint8_t src_data, const uint8_t dst_data)
+ {
+  bool V = false;
+  uint32_t tmp;
+@@ -564,7 +568,7 @@ INLINE uint8_t DecimalSubtractX(M68K* z, const uint8_t src_data, const uint8_t d
+ 
+ /* MOVEP.W (Dn -> mem):  upper-half-of-Dn[15:8], Dn[7:0]
+  * written into (An+disp), (An+disp+2). */
+-INLINE void MOVEP_w_reg_to_mem(M68K* z, const unsigned ar, const unsigned dr)
++static INLINE void MOVEP_w_reg_to_mem(M68K* z, const unsigned ar, const unsigned dr)
+ {
+  const int16_t ext = ReadOp(z);
+  uint32_t ea = z->A[ar] + (int16_t)ext;
+@@ -578,7 +582,7 @@ INLINE void MOVEP_w_reg_to_mem(M68K* z, const unsigned ar, const unsigned dr)
+ 
+ /* MOVEP.W (mem -> Dn):  two bytes from (An+disp), (An+disp+2)
+  * packed back into Dn[15:0]. */
+-INLINE void MOVEP_w_mem_to_reg(M68K* z, const unsigned ar, const unsigned dr)
++static INLINE void MOVEP_w_mem_to_reg(M68K* z, const unsigned ar, const unsigned dr)
+ {
+  const int16_t ext = ReadOp(z);
+  uint32_t ea = z->A[ar] + (int16_t)ext;
+@@ -594,7 +598,7 @@ INLINE void MOVEP_w_mem_to_reg(M68K* z, const unsigned ar, const unsigned dr)
+ 
+ /* MOVEP.L (Dn -> mem):  four bytes from Dn[31:24..7:0] written
+  * into (An+disp), (An+disp+2), (An+disp+4), (An+disp+6). */
+-INLINE void MOVEP_l_reg_to_mem(M68K* z, const unsigned ar, const unsigned dr)
++static INLINE void MOVEP_l_reg_to_mem(M68K* z, const unsigned ar, const unsigned dr)
+ {
+  const int16_t ext = ReadOp(z);
+  uint32_t ea = z->A[ar] + (int16_t)ext;
+@@ -610,7 +614,7 @@ INLINE void MOVEP_l_reg_to_mem(M68K* z, const unsigned ar, const unsigned dr)
+ }
+ 
+ /* MOVEP.L (mem -> Dn):  four bytes packed back into Dn[31:0]. */
+-INLINE void MOVEP_l_mem_to_reg(M68K* z, const unsigned ar, const unsigned dr)
++static INLINE void MOVEP_l_mem_to_reg(M68K* z, const unsigned ar, const unsigned dr)
+ {
+  const int16_t ext = ReadOp(z);
+  uint32_t ea = z->A[ar] + (int16_t)ext;
+@@ -699,7 +703,7 @@ MDFN_FASTCALL uint8_t TAS_Callback(M68K* zptr, uint8_t data);
+ //
+ // SWAP
+ //
+-INLINE void SWAP(M68K* z, const unsigned dr)
++static INLINE void SWAP(M68K* z, const unsigned dr)
+ {
+  z->D[dr] = (z->D[dr] << 16) | (z->D[dr] >> 16);
+ 
+@@ -711,7 +715,7 @@ INLINE void SWAP(M68K* z, const unsigned dr)
+ //
+ // EXG (doesn't affect flags)
+ //
+-INLINE void EXG(M68K* z, uint32_t* a, uint32_t* b)
++static INLINE void EXG(M68K* z, uint32_t* a, uint32_t* b)
+ {
+  uint32_t tmp;
+  z->timestamp += 2;
+@@ -725,7 +729,7 @@ INLINE void EXG(M68K* z, uint32_t* a, uint32_t* b)
+ //
+ //
+ 
+-INLINE bool TestCond(M68K* z, unsigned cc)
++static INLINE bool TestCond(M68K* z, unsigned cc)
+ {
+  switch(cc)
+  {
+@@ -786,7 +790,7 @@ INLINE bool TestCond(M68K* z, unsigned cc)
+ //
+ //  (caller of this function should sign-extend the 8-bit displacement)
+ //
+-INLINE void Bxx(M68K* z, unsigned cc, uint32_t disp)
++static INLINE void Bxx(M68K* z, unsigned cc, uint32_t disp)
+ {
+  const uint32_t BPC = z->PC;
+ 
+@@ -816,7 +820,7 @@ INLINE void Bxx(M68K* z, unsigned cc, uint32_t disp)
+  }
+ }
+ 
+-INLINE void DBcc(M68K* z, unsigned cc, const unsigned dr)
++static INLINE void DBcc(M68K* z, unsigned cc, const unsigned dr)
+ {
+  const uint32_t BPC = z->PC;
+  uint32_t disp;
+@@ -866,7 +870,7 @@ INLINE void DBcc(M68K* z, unsigned cc, const unsigned dr)
+ //
+ // MOVE to/from USP
+ //
+-INLINE void MOVE_USP(M68K* z, bool direction, const unsigned ar)
++static INLINE void MOVE_USP(M68K* z, bool direction, const unsigned ar)
+ {
+  if(!direction)
+   z->SP_Inactive = z->A[ar];
+@@ -885,7 +889,7 @@ INLINE void MOVE_USP(M68K* z, bool direction, const unsigned ar)
+ //
+ // UNLK
+ //
+-INLINE void UNLK(M68K* z, const unsigned ar)
++static INLINE void UNLK(M68K* z, const unsigned ar)
+ {
+  z->A[7] = z->A[ar];
+  z->A[ar] = Pull_u32(z);
+@@ -894,7 +898,7 @@ INLINE void UNLK(M68K* z, const unsigned ar)
+ //
+ // LINK
+ //
+-INLINE void LINK(M68K* z, const unsigned ar)
++static INLINE void LINK(M68K* z, const unsigned ar)
+ {
+  const uint32_t disp = (int16_t)ReadOp(z);
+ 
+@@ -906,7 +910,7 @@ INLINE void LINK(M68K* z, const unsigned ar)
+ //
+ // RTE
+ //
+-INLINE void RTE(M68K* z)
++static INLINE void RTE(M68K* z)
+ {
+  uint16_t new_SR;
+ 
+@@ -919,7 +923,7 @@ INLINE void RTE(M68K* z)
+ //
+ // RTR
+ //
+-INLINE void RTR(M68K* z)
++static INLINE void RTR(M68K* z)
+ {
+  SetCCR(z, Pull_u16(z));
+  z->PC = Pull_u32(z);
+@@ -928,7 +932,7 @@ INLINE void RTR(M68K* z)
+ //
+ // RTS
+ //
+-INLINE void RTS(M68K* z)
++static INLINE void RTS(M68K* z)
+ {
+  z->PC = Pull_u32(z);
+ }
+@@ -936,7 +940,7 @@ INLINE void RTS(M68K* z)
+ //
+ // TRAP
+ //
+-INLINE void TRAP(M68K* z, const unsigned vf)
++static INLINE void TRAP(M68K* z, const unsigned vf)
+ {
+  Exception(z, EXCEPTION_TRAP, VECNUM_TRAP_BASE + vf);
+ }
+@@ -944,7 +948,7 @@ INLINE void TRAP(M68K* z, const unsigned vf)
+ //
+ // TRAPV
+ //
+-INLINE void TRAPV(M68K* z)
++static INLINE void TRAPV(M68K* z)
+ {
+  if(GetV(z))
+   Exception(z, EXCEPTION_TRAPV, VECNUM_TRAPV);
+@@ -953,19 +957,19 @@ INLINE void TRAPV(M68K* z)
+ //
+ // ILLEGAL
+ //
+-INLINE void ILLEGAL(M68K* z, const uint16_t instr)
++static INLINE void ILLEGAL(M68K* z, const uint16_t instr)
+ {
+  z->PC -= 2;
+  Exception(z, EXCEPTION_ILLEGAL, VECNUM_ILLEGAL);
+ }
+ 
+-INLINE void LINEA(M68K* z)
++static INLINE void LINEA(M68K* z)
+ {
+  z->PC -= 2;
+  Exception(z, EXCEPTION_ILLEGAL, VECNUM_LINEA);
+ }
+ 
+-INLINE void LINEF(M68K* z)
++static INLINE void LINEF(M68K* z)
+ {
+  z->PC -= 2;
+  Exception(z, EXCEPTION_ILLEGAL, VECNUM_LINEF);
+@@ -974,7 +978,7 @@ INLINE void LINEF(M68K* z)
+ //
+ // NOP
+ //
+-INLINE void NOP(M68K* z)
++static INLINE void NOP(M68K* z)
+ {
+ 
+ }
+@@ -982,7 +986,7 @@ INLINE void NOP(M68K* z)
+ //
+ // RESET
+ //
+-INLINE void RESET(M68K* z)
++static INLINE void RESET(M68K* z)
+ {
+  z->timestamp += 2;
+  //
+@@ -996,7 +1000,7 @@ INLINE void RESET(M68K* z)
+ //
+ // STOP
+ //
+-INLINE void STOP(M68K* z)
++static INLINE void STOP(M68K* z)
+ {
+  uint16_t new_SR = ReadOp(z);
+ 
+@@ -1004,7 +1008,7 @@ INLINE void STOP(M68K* z)
+  z->XPending |= XPENDING_MASK_STOPPED;
+ }
+ 
+-INLINE bool CheckPrivilege(M68K* z)
++static INLINE bool CheckPrivilege(M68K* z)
+ {
+  if(MDFN_UNLIKELY(!GetSVisor(z)))
+  {

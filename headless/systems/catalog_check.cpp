@@ -14,6 +14,7 @@
 #define NIGHTSHADE_CORE_GW 1
 #define NIGHTSHADE_CORE_BLASTEM 1
 #define NIGHTSHADE_CORE_GEOLITH 1
+#define NIGHTSHADE_CORE_MEDNAFEN_SATURN 1
 #define NIGHTSHADE_CORE_MEDNAFEN_VB 1
 #define NIGHTSHADE_CORE_POKEMINI 1
 #include "catalog.h"
@@ -96,7 +97,7 @@ static void PlannedSystems(const fs::path& base) {
                                     System::nes, System::fds, System::snes, System::vs, System::satellaview,
                                     System::virtualboy, System::pokemini, System::ps1, System::mastersystem,
                                     System::gamegear, System::pcengine, System::gamewatch, System::genesis, System::segacd,
-                                    System::neogeo};
+                                    System::neogeo, System::saturn};
     for (const auto& d : kSystems) {
         assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
         if (runnable.contains(d.system)) assert(d.status == Status::development);
@@ -709,7 +710,7 @@ static void DeferredCatalogSystems(const fs::path& base) {
     struct Fixture { System system; const char* id; const char* filename; };
     constexpr Fixture fixtures[]{
         {System::psp, "psp", "Example.ISO"},
-        {System::saturn, "saturn", "Example.CCD"}, {System::dreamcast, "dreamcast", "Example.GDI"},
+        {System::dreamcast, "dreamcast", "Example.GDI"},
     };
     std::vector<Root> roots;
     std::set<std::string> expected;
@@ -867,6 +868,32 @@ static void SegaCdCatalog(const fs::path& base) {
     assert(!NativeFirmwareProblem(System::segacd, data, "Disc.CUE").empty());
     Put(bios / kSegaCdBiosNames.back(), std::string(kSegaCdBiosSize, '\0'));
     assert(NativeSetupProblem(System::segacd, data).empty());
+}
+
+static void SaturnCatalog(const fs::path& base) {
+    constexpr auto system = System::saturn;
+    const auto directory = base / "systems/saturn";
+    const auto bios = directory / "bios";
+    const auto games = directory / "games";
+    const auto data = base.string();
+    for (const auto name : {"Game.CUE", "Game.CHD", "Other.CCD", "Other.MDS", "Track.BIN"}) Put(games / name);
+    const std::vector<Root> roots{{system, "default", games.string()}};
+    const auto scanned = Scan(roots);
+    assert(scanned.issues.empty() && scanned.games.size() == 4);
+    assert(!Resolve(Key({system, "default", "Track.BIN"}), roots));
+    assert(NativeSetupProblem(system, data, "Other.CCD") == kSaturnMediaProblem);
+    assert(NativeSetupProblem(system, data, "Other.MDS") == kSaturnMediaProblem);
+    const auto missing = NativeSetupProblem(system, data, "Game.CUE");
+    assert(missing.find(bios.string()) != std::string::npos);
+    for (const auto name : kSaturnBiosNames) assert(missing.find(name) != std::string::npos);
+    const auto bios_file = bios / kSaturnBiosNames[0];
+    Put(bios_file, std::string(kSaturnBiosSize - 1, '\0'));
+    assert(!NativeSetupProblem(system, data, "Game.CHD").empty());
+    Put(bios_file, std::string(kSaturnBiosSize, '\0'));
+    assert(NativeSetupProblem(system, data, "Game.CHD").empty());
+    fs::rename(bios_file, bios / "copy.bin");
+    fs::create_symlink(bios / "copy.bin", bios_file);
+    assert(!NativeSetupProblem(system, data, "Game.CHD").empty());
 }
 
 static void ArchiveCatalogFormats(const fs::path& base) {
@@ -1129,6 +1156,7 @@ int main(int argc, char** argv) {
     PlayStationCatalog(base / "playstation");
     PcEngineCatalog(base / "pcengine");
     SegaCdCatalog(base / "sega-cd");
+    SaturnCatalog(base / "saturn");
     ClassicFirmware(base / "firmware");
     AdditionalCatalogFormats(base);
     ThreeDsHomebrewTitles(base);

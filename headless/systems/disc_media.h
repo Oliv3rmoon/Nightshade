@@ -127,8 +127,10 @@ inline std::optional<std::array<std::uint8_t, 32>> InspectDiscMedia(const std::f
                                                                  System system, std::string& problem) {
     using namespace DiscMedia;
     const bool playstation = system == System::ps1;
-    const bool sega_cd = system == System::segacd;
-    const std::string_view disc_name = playstation ? "PlayStation" : sega_cd ? "Sega CD" : "PC Engine CD";
+    std::string_view disc_name = "PC Engine CD";
+    if (playstation) disc_name = "PlayStation";
+    else if (system == System::segacd) disc_name = "Sega CD";
+    else if (system == System::saturn) disc_name = "Sega Saturn";
     const auto extension = Lower(path.extension().string());
     self_update_sha256 hash;
     self_update_sha256_start(&hash);

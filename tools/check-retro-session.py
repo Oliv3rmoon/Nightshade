@@ -22,14 +22,14 @@ checks = {"fceumm": "retro_nes_check.cpp", "bsnes": "retro_snes_check.cpp", "mgb
           "melondsds": "retro_ds_check.cpp", "mesen": "retro_vs_check.cpp", "mesens": "retro_satellaview_check.cpp",
           "swanstation": "retro_ps1_check.cpp", "gearsystem": "retro_gearsystem_check.cpp",
           "mednafen_pce": "retro_pce_check.cpp", "gw": "retro_gw_check.cpp", "blastem": "retro_genesis_check.cpp",
-          "geolith": "retro_neogeo_check.cpp"}
+          "geolith": "retro_neogeo_check.cpp", "mednafen_saturn": "retro_saturn_check.cpp"}
 parser.add_argument("--core-id", choices=checks, default="mgba")
 parser.add_argument("--host-architecture", choices=["arm64", "x86_64"],
                     help="Compile the macOS session check for this core architecture")
 parser.add_argument("--seven-zip", type=Path,
                     help="7zz/7z executable for also testing original diagnostics in solid 7z archives")
 parser.add_argument("--chdman", type=Path,
-                    help="chdman executable for also testing the original PlayStation, PC Engine or Sega CD diagnostic on CHD")
+                    help="chdman executable for also testing original disc diagnostics on CHD")
 parser.add_argument("--ds-jit", choices=["enabled", "disabled"],
                     help="Require the DS core's JIT option and run in the selected mode")
 args = parser.parse_args()
@@ -37,13 +37,14 @@ if args.host_architecture and sys.platform != "darwin":
     parser.error("--host-architecture is only supported on macOS")
 if args.ds_jit and args.core_id != "melondsds":
     parser.error("--ds-jit requires --core-id melondsds")
-if args.seven_zip and (args.core_id in {"melondsds", "swanstation"} or not args.seven_zip.is_file()):
+if args.seven_zip and (args.core_id in {"melondsds", "swanstation", "mednafen_saturn"} or not args.seven_zip.is_file()):
     parser.error("--seven-zip needs an existing archiver executable and a supported cartridge core")
-if args.chdman and (args.core_id not in {"swanstation", "mednafen_pce", "blastem"} or not args.chdman.is_file()):
+if args.chdman and (args.core_id not in {"swanstation", "mednafen_pce", "blastem", "mednafen_saturn"} or not args.chdman.is_file()):
     parser.error("--chdman needs an existing executable and a supported CD core")
 if not args.core.is_file():
     parser.error("build the host core with tools/build-retro-core.py first")
-receipt_bound = args.core_id in {"mesen", "mesens", "swanstation", "gearsystem", "mednafen_pce", "gw", "blastem", "geolith"}
+receipt_bound = args.core_id in {"mesen", "mesens", "swanstation", "gearsystem", "mednafen_pce", "gw", "blastem",
+                                "geolith", "mednafen_saturn"}
 if receipt_bound:
     receipt_path = args.core.resolve().parent.parent / "build-receipt.json"
     if not receipt_path.is_file():
@@ -98,9 +99,10 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
     if args.chdman:
         disc_directory = Path(temp) / "chd-input"
         chd = disc_directory / "diagnostic.chd"
-        fixture = {"swanstation": "ps1", "mednafen_pce": "pce", "blastem": "segacd"}[args.core_id]
+        fixture = {"swanstation": "ps1", "mednafen_pce": "pce", "blastem": "segacd",
+                   "mednafen_saturn": "saturn"}[args.core_id]
         subprocess.run([binary, f"--write-{fixture}-fixtures", disc_directory], check=True)
-        cue = "dual-survey.cue" if args.core_id == "blastem" else "diagnostic.cue"
+        cue = {"blastem": "dual-survey.cue", "mednafen_saturn": "tidal-signal.cue"}.get(args.core_id, "diagnostic.cue")
         create = [args.chdman.resolve(), "createcd", "-i", disc_directory / cue, "-o", chd]
         if args.core_id == "blastem":
             create += ["-c", "cdlz,cdzl,cdfl"]

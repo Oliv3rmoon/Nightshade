@@ -347,6 +347,23 @@ other regions. Both files are 128 KiB. Nightshade stores each cartridge's
 memory card by game and player profile. Save states depend on the cartridge
 and the loaded firmware.
 
+### Sega Saturn development builds
+
+Build the pinned Beetle Saturn core with
+`tools/build-retro-core.py mednafen_saturn`. For the native build, pass
+`--platform ps5 --toolchain tools/retro-ps5.cmake` and set
+`NIGHTSHADE_ENABLE_MEDNAFEN_SATURN=ON` for the OpenGL build.
+`NIGHTSHADE_MEDNAFEN_SATURN_BUILD` selects a verified native build directory.
+The core uses software video and interpreter CPU and DSP execution.
+
+Put Sega Saturn CUE or CHD images in `systems/saturn/games` or a registered
+Saturn folder. Use BINARY CUE sheets with Mode 1 data and CD audio tracks, or
+CHD v5 images. Place your 512 KiB BIOS in `systems/saturn/bios` as
+`sega_101.bin` for Japan and NTSC Asia or `mpr-17933.bin` for other
+regions. If automatic region detection chooses the wrong region, choose the
+disc's region in Game Settings. Nightshade stores the internal backup RAM by
+game and profile. Save states depend on the disc content and loaded firmware.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

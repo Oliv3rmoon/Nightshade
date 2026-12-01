@@ -48,6 +48,14 @@ inline bool Check(const std::filesystem::path& path, off_t expected_size, bool b
     (void)::close(file);
     return valid;
 }
+
+template <std::size_t Count>
+bool CheckAny(const std::filesystem::path& directory, const std::array<std::string_view, Count>& names, off_t size) {
+    std::error_code error;
+    if (!std::filesystem::is_directory(std::filesystem::symlink_status(directory, error)) || error) return false;
+    for (const auto name : names) if (Check(directory / name, size, false)) return true;
+    return false;
+}
 } // namespace Firmware
 
 inline std::string BsxFirmwareProblemInDirectory(const std::filesystem::path& directory) {
@@ -61,6 +69,10 @@ inline constexpr std::size_t kPceSystemCardSize = 256 * 1024;
 inline constexpr std::size_t kSegaCdBiosSize = 128 * 1024;
 inline constexpr std::array<std::string_view, 3> kSegaCdBiosNames{
     "bios_CD_U.bin", "bios_CD_E.bin", "bios_CD_J.bin"};
+inline constexpr off_t kSaturnBiosSize = 512u << 10;
+inline constexpr std::array<std::string_view, 2> kSaturnBiosNames{"mpr-17933.bin", "sega_101.bin"};
+inline constexpr std::size_t kSaturnBackupRamSize = 32u << 10;
+inline constexpr std::string_view kSaturnMediaProblem = "Choose a Sega Saturn CUE or CHD file.";
 inline constexpr std::string_view kNeoGeoAesBios = "aes.zip";
 inline constexpr std::size_t kNeoGeoAesBiosLimit = 8u << 20;
 inline constexpr std::size_t kNeoGeoFirmwareSize = 256u << 10; // selected BIOS and zoom ROM
@@ -68,6 +80,12 @@ inline constexpr std::size_t kNeoGeoCardSize = 2048;
 
 inline constexpr bool IsCdImageExtension(std::string_view extension) {
     return extension == ".cue" || extension == ".chd";
+}
+
+inline std::string NativeMediaExtension(std::string_view path) {
+    auto extension = std::filesystem::path(path).extension().string();
+    for (auto& letter : extension) if (letter >= 'A' && letter <= 'Z') letter += 'a' - 'A';
+    return extension;
 }
 
 inline std::string PceCdFirmwareProblemInDirectory(const std::filesystem::path& directory) {
@@ -78,13 +96,15 @@ inline std::string PceCdFirmwareProblemInDirectory(const std::filesystem::path& 
 }
 
 inline std::string SegaCdFirmwareProblemInDirectory(const std::filesystem::path& directory) {
-    std::error_code error;
-    if (std::filesystem::is_directory(std::filesystem::symlink_status(directory, error)) && !error) {
-        for (const auto name : kSegaCdBiosNames)
-            if (Firmware::Check(directory / name, kSegaCdBiosSize, false)) return {};
-    }
+    if (Firmware::CheckAny(directory, kSegaCdBiosNames, kSegaCdBiosSize)) return {};
     return "Sega CD games need a readable 128 KiB BIOS for the disc's region in " + directory.string() +
         ". Use bios_CD_U.bin for North America, bios_CD_E.bin for Europe, or bios_CD_J.bin for Japan.";
+}
+
+inline std::string SaturnFirmwareProblemInDirectory(const std::filesystem::path& directory) {
+    if (Firmware::CheckAny(directory, kSaturnBiosNames, kSaturnBiosSize)) return {};
+    return "Sega Saturn games need a readable 512 KiB BIOS for the disc's region in " +
+        directory.string() + ". Use sega_101.bin for Japan or NTSC Asia and mpr-17933.bin for other regions.";
 }
 
 inline std::string NeoGeoFirmwareProblemInDirectory(const std::filesystem::path& directory) {
@@ -107,11 +127,10 @@ inline std::string NeoGeoFirmwareProblemInDirectory(const std::filesystem::path&
 }
 
 inline bool NativeFirmwareRequired(System system, std::string_view game_path = {}) {
-    if (system == System::fds || system == System::segacd || system == System::neogeo) return true;
+    if (system == System::fds || system == System::segacd || system == System::neogeo || system == System::saturn) return true;
     if (system != System::satellaview && system != System::pcengine) return false;
     if (game_path.empty()) return true;
-    auto extension = std::filesystem::path(game_path).extension().string();
-    for (auto& letter : extension) if (letter >= 'A' && letter <= 'Z') letter += 'a' - 'A';
+    const auto extension = NativeMediaExtension(game_path);
     // Satellaview archives are checked after selecting a member.
     return system == System::satellaview ? extension == ".bs" : IsCdImageExtension(extension);
 }
@@ -128,6 +147,7 @@ inline std::string NativeFirmwareProblem(System system, const std::string& data_
     if (system == System::satellaview) return BsxFirmwareProblemInDirectory(data / "systems/satellaview/bios");
     if (system == System::pcengine) return PceCdFirmwareProblemInDirectory(data / "systems/pcengine/bios");
     if (system == System::segacd) return SegaCdFirmwareProblemInDirectory(data / "systems/segacd/bios");
+    if (system == System::saturn) return SaturnFirmwareProblemInDirectory(data / "systems/saturn/bios");
     if (system == System::neogeo) return NeoGeoFirmwareProblemInDirectory(data / "systems/neogeo/bios");
     return {};
 }

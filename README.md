@@ -57,7 +57,7 @@ Nightshade 2 is where the project is going next: every system on the roadmap in 
   <img src="docs/images/nightshade-2-roadmap.jpg" width="100%" alt="Nightshade 2 concept roadmap covering more than 30 systems">
 </p>
 
-Switch runs on PS5 today. Development builds have PC-tested cores for Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo DS, Nintendo 64, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, PC Engine and Neo Geo AES. Switch 2 uses a separate experimental runtime. See the [roadmap](docs/ROADMAP.md) for current system status.
+Switch runs on PS5 today. Development builds have PC-tested cores for Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo DS, Nintendo 64, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Sega Saturn, PC Engine and Neo Geo AES. Switch 2 uses a separate experimental runtime. See the [roadmap](docs/ROADMAP.md) for current system status.
 
 ### Update: 11 November 2026
 
