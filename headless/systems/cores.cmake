@@ -261,3 +261,5 @@ foreach(core IN ITEMS mgba fceumm mesen mesens bsnes melondsds mupen64plus_next 
     target_compile_definitions(eden-headless PRIVATE NIGHTSHADE_CORE_${upper}=1
         NIGHTSHADE_CORE_${upper}_REVISION="${identity}")
 endforeach()
+
+include("${CMAKE_CURRENT_LIST_DIR}/azahar-native.cmake")

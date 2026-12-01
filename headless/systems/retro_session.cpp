@@ -10,6 +10,7 @@
 #include "directory_fd.h"
 #include "homebrew_psp.h"
 #include "homebrew_vita.h"
+#include "homebrew_wiiu.h"
 #include "rom_archive.h"
 #include "../update_check/self_update_sha256.h"
 #include <nlohmann/json.hpp>
@@ -114,8 +115,14 @@ bool ReadGameFile(const std::string& path, std::size_t limit, std::vector<std::u
     bytes.reserve(static_cast<std::size_t>(st.st_size));
     return ReadContents(file.get(), limit, bytes) && !bytes.empty();
 }
+// The Wii U diagnostic uses the TV display at 720p. The core advertises
+// additional space for larger graphic packs and dual-screen layouts.
+void LimitWiiuDiagnosticOutput(retro_system_av_info& av) {
+    av.geometry.max_width = std::min(av.geometry.max_width, 1920u);
+    av.geometry.max_height = std::min(av.geometry.max_height, 1080u);
+}
 bool RunsWithoutGameSaves(std::string_view core) {
-    return core == "ppsspp" || core == "azahar" || core == "vita3k";
+    return core == "ppsspp" || core == "azahar" || core == "vita3k" || core == "cemu";
 }
 std::string CreateHomebrewWorkDirectory(const std::string& profile, std::string_view prefix) {
     namespace fs = std::filesystem;
@@ -329,7 +336,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool psp = launch.core_id == "ppsspp";
     const bool homebrew3ds = launch.core_id == "azahar";
     const bool homebrew_vita = launch.core_id == "vita3k";
-    const bool transient_homebrew = homebrew3ds || homebrew_vita;
+    const bool homebrew_wiiu = launch.core_id == "cemu";
+    const bool staged_homebrew = homebrew_vita || homebrew_wiiu;
+    const bool transient_homebrew = homebrew3ds || staged_homebrew;
     const bool without_game_saves = RunsWithoutGameSaves(launch.core_id);
     if (without_game_saves && resume) return Fail("Frame resume is unavailable in this homebrew adapter.");
     if (homebrew3ds && (system != Systems::System::n3ds ||
@@ -338,6 +347,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     if (homebrew_vita && (system != Systems::System::psvita ||
                          LowerExtension(std::filesystem::path(launch.game_path)) != ".vpk"))
         return Fail("Choose a PlayStation Vita diagnostic VPK package.");
+    if (homebrew_wiiu && (system != Systems::System::wiiu ||
+                         LowerExtension(std::filesystem::path(launch.game_path)) != ".rpx"))
+        return Fail("Choose a Wii U diagnostic RPX program.");
     const bool probe_firmware = inspect_identity && (sega_cd || neogeo || saturn);
     if (without_game_saves && inspect_identity) return Fail("Save snapshots are unavailable in this homebrew adapter.");
     if (inspect_identity && (launch.save_profile_key.empty() || !identity ||
@@ -411,7 +423,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool gamewatch = launch.core_id == "gw";
     const bool gearsystem = launch.core_id == "gearsystem";
     const bool genesis = blastem && !sega_cd;
-    const bool read_regular_file = gamewatch || gearsystem || genesis || neogeo || dreamcast || psp || homebrew_vita;
+    const bool read_regular_file = gamewatch || gearsystem || genesis || neogeo || dreamcast || psp || staged_homebrew;
     bool streamed_disc = playstation;
     std::size_t psp_payload_offset = 0;
     if (!inspect_options) {
@@ -420,7 +432,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         if (launch.core_id == "melondsds") rom_limit = 512u << 20;
         if (genesis) rom_limit = kBlastEmMaxCartridge;
         if (dreamcast) rom_limit = 16u << 20;
-        if (homebrew_vita) rom_limit = 8u << 20;
+        if (staged_homebrew) rom_limit = 8u << 20;
         const auto extension = LowerExtension(game_path);
         const bool psp_pbp = psp && extension == ".pbp";
         if (psp) rom_limit = psp_pbp ? Systems::HomebrewPsp::kMaxPbpBytes : Systems::HomebrewPsp::kMaxElfBytes;
@@ -571,6 +583,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
             Fail("The game is unreadable, empty or larger than this core host supports (" + std::to_string(rom_limit >> 20) + " MiB).");
             return failed();
         }
+        if (homebrew_wiiu && !Systems::HomebrewWiiU::IsDiagnosticRpx(rom_)) {
+            Fail("The Wii U diagnostic program has an invalid RPX header.");
+            return failed();
+        }
         if (psp_pbp) {
             const auto payload = Systems::HomebrewPsp::PbpElfOffset(rom_);
             if (!payload) {
@@ -616,28 +632,32 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         }
     }
     if (load_game && transient_homebrew) {
-        homebrew_work_directory_ = CreateHomebrewWorkDirectory(launch.save_directory,
-                                                              homebrew_vita ? ".vita-work-" : ".3ds-work-");
+        const auto prefix = homebrew_vita ? ".vita-work-" : homebrew_wiiu ? ".wiiu-work-" : ".3ds-work-";
+        homebrew_work_directory_ = CreateHomebrewWorkDirectory(launch.save_directory, prefix);
         if (homebrew_work_directory_.empty()) {
             Fail("A private homebrew working directory could not be opened.");
             return failed();
         }
     }
-    std::string vita_package;
-    if (load_game && homebrew_vita) {
+    std::string staged_path;
+    if (load_game && staged_homebrew) {
         int problem = 0;
         const Systems::HomebrewVita::File folder(Systems::OpenDirectoryNoLinks(homebrew_work_directory_, problem));
-        constexpr auto package_name = "diagnostic.vpk";
-        vita_package = homebrew_work_directory_ + "/" + package_name;
-        if (folder.fd < 0 || !WriteAt(folder.fd, package_name, rom_) ||
-            !Systems::HomebrewVita::ReadArchiveTitle(vita_package, true)) {
-            Fail("The Vita diagnostic package could not be staged and verified.");
+        const auto name = homebrew_vita ? "diagnostic.vpk" : "diagnostic.rpx";
+        staged_path = homebrew_work_directory_ + "/" + name;
+        if (folder.fd < 0 || !WriteAt(folder.fd, name, rom_) ||
+            (homebrew_vita && !Systems::HomebrewVita::ReadArchiveTitle(staged_path, true))) {
+            Fail("The homebrew diagnostic could not be staged and verified.");
             return failed();
         }
         launch_.system_directory = homebrew_work_directory_ + "/system";
         launch_.save_directory = homebrew_work_directory_ + "/save";
+        if (homebrew_wiiu && (::mkdirat(folder.fd, "system", 0700) || ::mkdirat(folder.fd, "save", 0700))) {
+            Fail("The Wii U diagnostic storage could not be initialized.");
+            return failed();
+        }
     }
-    if (!homebrew_vita && !launch.settings_directory.empty()) {
+    if (!staged_homebrew && !launch.settings_directory.empty()) {
         options_file_ = launch.settings_directory + "/" + launch.core_id + "-" +
             Hex(Hash(launch.game_key.data(), launch.game_key.size())) + ".json";
         const auto& descriptor = Systems::Describe(system);
@@ -707,8 +727,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         Fail("The Nintendo 3DS core did not report its homebrew-only media support.");
         return failed();
     }
-    if (homebrew_vita && (!info.need_fullpath || !info.valid_extensions || !MatchesExtension(info.valid_extensions, "vpk"))) {
-        Fail("The Vita core did not report full-path VPK support.");
+    if (staged_homebrew && (!info.need_fullpath || !info.valid_extensions ||
+        !MatchesExtension(info.valid_extensions, homebrew_vita ? "vpk" : "rpx"))) {
+        Fail("The core did not report full-path support for the diagnostic format.");
         return failed();
     }
     const std::string core_identity = launch.core_id + ":" + launch.core_revision + ":" +
@@ -723,7 +744,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     // opt into in-memory content per extension.
     const bool use_memory = !streamed_disc && (pc_engine || genesis || !info.need_fullpath ||
                                               (archived_ && archived_->memory_override));
-    const auto& path = homebrew_vita ? vita_package : archived_ ? archived_->virtual_path : launch_.game_path;
+    const auto& path = staged_homebrew ? staged_path : archived_ ? archived_->virtual_path : launch_.game_path;
     const auto* core_path = homebrew3ds ? "homebrew.3dsx" : (dreamcast || psp) ? "homebrew.elf" : path.c_str();
     const auto bytes = std::span<const std::uint8_t>(rom_).subspan(psp_payload_offset);
     const retro_game_info game{core_path, use_memory ? bytes.data() : nullptr, use_memory ? bytes.size() : 0, nullptr};
@@ -800,9 +821,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         }
     }
     api_.get_system_av_info(&av_);
+    if (homebrew_wiiu) LimitWiiuDiagnosticOutput(av_);
     if (!ValidAV(av_)) { Fail("The emulator returned unsupported video or audio timing."); return failed(); }
-    if (homebrew_vita && !hardware_requested_) {
-        Fail("The Vita core did not request an OpenGL context.");
+    if (staged_homebrew && !hardware_requested_) {
+        Fail("The homebrew core did not request an OpenGL context.");
         return failed();
     }
     if (hardware_requested_) {
@@ -1427,6 +1449,7 @@ bool Session::Environment(unsigned command, void* data) {
     if (!self) return false;
     if (command == RETRO_ENVIRONMENT_SHUTDOWN) { self->shutdown_ = true; return true; }
     if (command == RETRO_ENVIRONMENT_GET_INPUT_BITMASKS) return true;
+    if (command == RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT) return self->launch_.core_id == "cemu";
     if (command == RETRO_ENVIRONMENT_SET_VARIABLE && !data) return true;
     if (!data) return false;
     switch (command) {
@@ -1490,7 +1513,7 @@ bool Session::Environment(unsigned command, void* data) {
         self->pixel_format_ = format; return true;
     }
     case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
-        if (self->launch_.core_id != "vita3k") return false;
+        if (self->launch_.core_id != "vita3k" && self->launch_.core_id != "cemu") return false;
         *static_cast<unsigned*>(data) = RETRO_HW_CONTEXT_OPENGL_CORE;
         return true;
     case RETRO_ENVIRONMENT_SET_HW_RENDER: {
@@ -1578,6 +1601,14 @@ bool Session::Environment(unsigned command, void* data) {
             else variable->value = nullptr; // Keep the diagnostic at the pinned core's defaults.
             return variable->value != nullptr;
         }
+        if (self->launch_.core_id == "cemu") {
+            const std::string_view key(variable->key);
+            if (key == "cemu_gpu_api") variable->value = "OpenGL";
+            else if (key == "cemu_cpu_mode") variable->value = "singlecore_interpreter";
+            else if (key == "cemu_internal_resolution") variable->value = "1280x720";
+            else variable->value = nullptr; // Keep the diagnostic at the pinned core's defaults.
+            return variable->value != nullptr;
+        }
         const auto found = self->options_.find(variable->key);
         variable->value = found == self->options_.end() ? nullptr : found->second.selected.c_str();
         return variable->value != nullptr;
@@ -1585,7 +1616,8 @@ bool Session::Environment(unsigned command, void* data) {
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
         *static_cast<bool*>(data) = self->variables_changed_; self->variables_changed_ = false; return true;
     case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: {
-        const auto& av = *static_cast<retro_system_av_info*>(data);
+        auto av = *static_cast<retro_system_av_info*>(data);
+        if (self->launch_.core_id == "cemu") LimitWiiuDiagnosticOutput(av);
         if (!self->ValidAV(av)) return false;
         // A live hardware target has a fixed allocation for this session.
         if (self->hardware_open_ && (av.geometry.max_width != self->av_.geometry.max_width ||

@@ -20,8 +20,8 @@ while their engines are being integrated.
 | Status | Systems |
 | --- | --- |
 | Runs on PS5 | Nintendo Switch |
-| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, PSP, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES |
-| Planned | Wii U, Nintendo 3DS, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PlayStation Vita |
+| In development | Nintendo Switch 2, Nintendo 3DS, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, PSP, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES |
+| Planned | Wii U, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PlayStation Vita |
 
 ### Library and launcher
 
@@ -65,7 +65,8 @@ while their engines are being integrated.
 - **Game & Watch** - the optional GW core opens `.mgw` simulator packages, including ZIP and 7z archives, with persistent values stored per game and player profile. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Switch 2** - Switch 2 games to be started from the same library through a second runtime, [EglantinePS5](https://github.com/heydemoura/EglantinePS5) by Heyde Moura, with Nightshade's own loading screen and performance overlay. Off by default and labelled in development. A game that fails returns to the library and is never restarted on its own, and no game is listed as running until a console has run it. *In progress.*
 - **GameCube, Wii, Wii U and 3DS** - each as its own program that Nightshade starts and returns from, one system at a time. *Planned.*
-- **Wii U homebrew catalog** - the library can identify original `.wuhb` bundles and read their built-in display names before the Wii U engine is available. *Built and host-tested.*
+- **Nintendo 3DS** - the optional Azahar software core opens ordinary `.3dsx` homebrew. The SDK bundle passed its link and import checks, and an original application ran through the macOS session. Physical PS5 gameplay is pending. *In progress.*
+- **Wii U homebrew** - the library identifies `.wuhb` bundles and reads their display names. An original RPX rendered and responded to controller input through Nightshade on Linux. Native PS5 playback remains planned.
 - **GameCube and Wii disc discovery** - the Library reads the disc header in supported containers, including GCZ with a compressed first block. Game keys stay tied to the registered folder and file. *Built and host-tested.*
 - **PlayStation 2** - PS2 games in the same library, run by a separate PS2 engine that Nightshade starts and returns from. Games are found and listed first; starting one waits for the engine. *Planned.*
 - **PlayStation** - the optional SwanStation core opens games from the PlayStation library with software rendering, save states and a memory card for each game and profile. Physical PS5 gameplay remains to be verified. *In progress.*

@@ -79,7 +79,7 @@ The complete list, by where each piece stands. "Built" means it is in the code a
   <img src="docs/images/nightshade-2-full-circle.jpg" width="100%" alt="Nightshade 2, checkpoint Full Circle: the scene's engines, one library. 33 systems on the roadmap. PlayStation 2, planned. GameCube and Wii, planned. Switch 2, in progress. PlayStation and PSP, planned. PlayStation 3, investigating. Switch runs on PS5 today">
 </p>
 
-The roadmap now lists 34 systems, including PlayStation 2, PlayStation 3, and PlayStation Vita. PS2, GameCube, Wii and Switch 2 are each planned to run through an engine that Nightshade starts from the same library and returns from. PlayStation has an optional development core, and PSP has an optional homebrew adapter. PlayStation 3 is still under investigation. PlayStation Vita homebrew can appear in the library, with playback planned. Switch is the only system on this card with verified Nightshade gameplay on PS5.
+The roadmap now lists 34 systems, including PlayStation 2, PlayStation 3, and PlayStation Vita. PS2, GameCube, Wii and Switch 2 are each planned to run through an engine that Nightshade starts from the same library and returns from. PlayStation has an optional development core. PSP and Nintendo 3DS have optional homebrew adapters. PlayStation 3 is still under investigation. PlayStation Vita homebrew can appear in the library, with playback planned. Switch is the only system on this card with verified Nightshade gameplay on PS5.
 
 ### Lights Out (13 November 2026)
 

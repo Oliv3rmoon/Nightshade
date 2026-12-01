@@ -6,7 +6,7 @@ Make build copy or verified CMake source copy. Build receipts record the patch l
 identity from the source revision, patch hashes and pinned dependency revisions. Native inclusion verifies the
 same chain; save states use that build identity.
 
-## Experimental Nintendo 3DS loader
+## Experimental Nintendo 3DS homebrew core
 
 `azahar-nightshade-homebrew.patch` applies to the pinned [Azahar fork
 revision](https://github.com/mihawk-99/PS5_Azahar/tree/4aef900a1a903d0aa6ea86fdb1e18236fb0d5907).
@@ -36,7 +36,27 @@ Xbyak and Oaknut. `-DNIGHTSHADE_AZAHAR_STATIC=ON` selects the SDK archive
 target for development qualification. The ordinary SDK's C++ flags also
 need `-frtti` for the pinned Boost.Serialization code. The SDK qualification
 uses the existing `tools/retro-ps5.cmake` toolchain and section collection at
-link time.
+link time. It selects LibreSSL's portable implementations for the libc
+features missing from the ordinary SDK.
+
+Build the optional SDK bundle in an environment with the ordinary SDK, CMake,
+Ninja, Python 3.9 or later, and LLVM 18. Set `PS5_PAYLOAD_SDK` and provide the
+application's `ps5-pie.ld`.
+
+```sh
+python3 tools/build-azahar-sdk.py build \
+    --closure /path/to/azahar-closure \
+    --build-dir /path/to/azahar-sdk-objects \
+    --output /path/to/azahar-sdk-bundle \
+    --pie-script /path/to/ps5-pie.ld
+```
+
+The bundle carries the corresponding source archive, isolated core object,
+ordinary SDK link probe and their receipt. Enable it in a development launcher
+with `-DNIGHTSHADE_ENABLE_AZAHAR=ON`
+and `-DNIGHTSHADE_AZAHAR_BUILD=/path/to/azahar-sdk-bundle`. CMake checks the
+source and SDK artifacts against the receipt, then rechecks the 25 libretro
+exports, SDK library dependencies and restricted imports.
 
 The loader and libretro entry points have been compiled on macOS arm64.
 `tools/check-azahar-3dsx-loader.cpp` links directly to the patched
@@ -48,23 +68,22 @@ units with C++20, `-DNIGHTSHADE_AZAHAR_HOMEBREW`, `-DHAVE_LIBRETRO`,
 `common/setting_keys.h` tree, Nightshade's `headless/systems`, and the
 libretro, Boost and fmt headers. Pass Lantern Grove as the executable's single
 argument. The same loader test also links as an ordinary x86-64 SDK PIE with
-the standard libc and kernel libraries. The complete core archive remains
-outside the release manifest pending the native link and import audit.
+the standard libc and kernel libraries. The complete software core links as
+an ordinary x86-64 SDK PIE with the same libraries.
 
 The complete macOS arm64 host build uses the staged Boost revision. The
 software configuration removes path-based application loads and omits the
 upstream HTTP, socket, remote loader and title download translation units.
-The macOS shared library exports only the libretro interface. Its audited
-socket, DNS, dynamic loading and executable-memory imports are absent.
+The software patch also guards the ArticBase compatibility code retained
+by the native linker. The macOS shared library and SDK object expose only
+the libretro interface and pass the socket, DNS, dynamic loading and
+executable-memory import audit.
 `tools/check-retro-session.py /path/to/azahar_libretro.dylib --core-id azahar`
 boots an original 3DSX program through Nightshade's Session twice and uses the
 native presenter's shared pixel conversion on the returned software frames.
 The experimental core reports its fixed two-screen geometry. Session supplies a fresh
 private directory for emulated files, removes it after the core closes, and
-retains existing profile files. The launcher still lists Nintendo 3DS as
-planned. Native import requires the complete SDK archive to link against the
-ordinary application libraries and pass the same import audit before creation
-of a verified software-only receipt.
+retains existing profile files. The launcher lists Nintendo 3DS as In development. Native inclusion requires the verified optional SDK bundle, and physical PS5 gameplay is pending.
 
 `fceumm-save-lifetime.patch` (Nightshade, 2026-11-07) clears iNES and UNIF cartridge
 descriptors after closing a game. The core's save-memory API otherwise tests stale

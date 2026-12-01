@@ -444,6 +444,25 @@ and its adjacent receipt and archives. The check also opens the PBP beside the
 ELF, or the file supplied with `--psp-pbp`. Include the pinned source archives
 and patches with distributed copies of the core.
 
+### Experimental Nintendo 3DS homebrew
+
+The optional Azahar adapter runs standalone `.3dsx` homebrew using DynCom and
+software video. The build includes a normal PS5 SDK link and import check. The
+original Lantern Grove application passed the macOS session check. Physical PS5
+playback is pending.
+
+```sh
+python3 tools/prepare-azahar-dev.py --cache PATH/azahar-cache --output PATH/azahar-sources
+python3 tools/build-azahar-sdk.py build --closure PATH/azahar-sources --build-dir PATH/azahar-build \
+  --output build/retro/azahar/ps5 --pie-script PATH/ps5-pie.ld
+NIGHTSHADE_ENABLE_AZAHAR=ON tools/build-headless-native.sh --graphics
+```
+
+Set `PS5_PAYLOAD_SDK` to the native SDK used for the launcher. The optional core
+uses its verified `source.tar`, build receipt, static object and SDK link probe.
+Include the matching source and build inputs with a distributed build that
+includes this adapter.
+
 ### PlayStation Vita homebrew host assessment
 
 The Linux x86_64 assessment runs the original Ripple Lights application through
@@ -468,6 +487,29 @@ copy, uses temporary emulator storage, and removes the working directory on exit
 ```sh
 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-session.py \
   /path/to/vita3k_libretro.so --core-id vita3k --vita-vpk build/vita-diagnostic/ripple-lights.vpk
+```
+
+### Wii U homebrew host assessment
+
+The Linux x86_64 test runs the original Prism Crossing application through the
+Nightshade libretro session. It checks the 1280×720 OpenGL frame, button input,
+and cleanup. The core uses a temporary copy of the RPX and temporary Wii U
+storage. Native PS5 playback remains planned.
+
+Build the diagnostic with [devkitPro and WUT](https://github.com/devkitPro/wut).
+
+```sh
+make -C tools/wiiu-diagnostic
+```
+
+Use Mesa EGL/OpenGL development libraries and the Linux x86_64
+[ParaLLEl GX2 build artifact](https://github.com/libretro/parallel-gx2/actions/runs/45073875531/artifacts/14777863551)
+from [core commit `58c6bf77`](https://github.com/libretro/parallel-gx2/tree/58c6bf7799fa175f3b919194bfcaf8eebbb5037f).
+The test checks the binary digest and selects the PowerPC interpreter.
+
+```sh
+EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-session.py \
+  /path/to/parallel_gx2_libretro.so --core-id cemu --wiiu-rpx build/wiiu-diagnostic/prism-crossing.rpx
 ```
 
 ## Host tools

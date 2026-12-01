@@ -79,10 +79,11 @@
   },
   "patch": {
     "path": "tools/retro-patches/azahar-nightshade-homebrew.patch",
-    "sha256": "20f50dd3332c28f8e269b213629b31563c1b4900091eeef4c18d27318fd750f9"
+    "sha256": "93ecbe5c0320d708a046e67d47b79745d7a86078b8843a95732e9001d2d8279b"
   },
   "headers": {
     "headless/systems/homebrew_3ds.h": "95752e5a5e0ba662ea232d0256ce594e090a39b083486222fdee6c8e69c31a25",
     "headless/systems/homebrew_3ds_exec.h": "368b3ef7b714f65d9845b43f5d0dfeb91f7b7512b38bbea253ecc500537d6b71"
-  }
+  },
+  "source_archive_sha256": "9e37a9daebcee109937de6ae3f4ebc33959270f29284427a1226ebd3b28cdf18"
 }
