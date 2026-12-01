@@ -26,6 +26,12 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using namespace ps5::pad;
 
+#if defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY) && NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY
+constexpr char kN64CpuOption[] = "mupen64plus-cpucore";
+constexpr char kN64CachedInterpreter[] = "cached_interpreter";
+constexpr char kN64PureInterpreter[] = "pure_interpreter";
+#endif
+
 #ifdef NIGHTSHADE_CORE_MUPEN64PLUS_NEXT
 extern "C" {
 #define CORE_DECL(name) decltype(retro_##name) mupen64plus_next_retro_##name
@@ -481,8 +487,28 @@ std::string RunPresentedSession(const Game& game, const Retro::Launch& launch,
     host.system = game.system;
     if (!host.Open(font_path, preferences)) return host.error;
     Retro::Session session(host);
-    if (settings_only && !session.InspectOptions(CoreApi(launch.core_id), launch)) return session.Error();
-    bool running = !settings_only && session.Open(CoreApi(launch.core_id), launch);
+    const auto api = CoreApi(launch.core_id);
+    bool inspect = settings_only;
+#if defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY) && NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY
+    const bool n64 = game.system == System::n64;
+    inspect = inspect || n64;
+#endif
+    if (inspect && !session.InspectOptions(api, launch)) return session.Error();
+#if defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY) && NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY
+    if (n64) {
+        // Check advertised settings before any cartridge or old option starts the core.
+        const auto options = session.Options();
+        const auto cpu = std::find_if(options.begin(), options.end(), [](const auto& option) {
+            return option.key == kN64CpuOption;
+        });
+        if (cpu == options.end() || cpu->values.empty() ||
+            !std::all_of(cpu->values.begin(), cpu->values.end(), [](const auto& value) {
+                return value.value == kN64CachedInterpreter || value.value == kN64PureInterpreter;
+            }))
+            return "The Nintendo 64 core did not report interpreter-only CPU settings.";
+    }
+#endif
+    bool running = !settings_only && session.Open(api, launch);
     if (settings_only && session.Options().empty()) return "This emulator does not expose game settings before launch.";
     if (!running && session.Options().empty()) return session.Error();
     std::string launch_problem = running || settings_only ? std::string{} : session.Error();
@@ -551,7 +577,7 @@ std::string RunPresentedSession(const Game& game, const Retro::Launch& launch,
                     options = session.Options(); option_selection = 0; options_open = true;
                     reset_confirmation = false; notice = session.OptionsWarning();
                 } else {
-                    running = session.Open(CoreApi(launch.core_id), launch);
+                    running = session.Open(api, launch);
                     launch_problem = running ? std::string{} : session.Error();
                     notice = launch_problem; options = session.Options();
                     if (running) { selection = 0; host.Pause(false); }
@@ -642,6 +668,10 @@ std::string RunNativeSession(const std::string& key, bool settings_only) {
     launch.system_directory = system_dir + "/bios";
     launch.save_directory = system_dir + "/profiles/" + profiles[static_cast<std::size_t>(index)].Key() + "/saves";
     launch.settings_directory = system_dir + "/profiles/" + profiles[static_cast<std::size_t>(index)].Key() + "/config";
+#if defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY) && NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY
+    if (game->system == System::n64)
+        launch.options[kN64CpuOption] = kN64CachedInterpreter;
+#endif
     if (launch.core_id == "mgba")
         launch.options["mgba_gb_model"] = game->system == System::gb ? "Game Boy" :
             game->system == System::gbc ? "Game Boy Color" : "Game Boy Advance";

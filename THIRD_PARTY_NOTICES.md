@@ -32,6 +32,12 @@ builds on the following projects, each under its own license.
 
 ## Emulator
 
+- **[Mupen64Plus-Next](https://github.com/libretro/mupen64plus-libretro-nx)**,
+  GPL-2.0-or-later. The optional Nintendo 64 adapter builds the revision pinned
+  in `tools/retro-cores.json` with Nightshade's patches. Preserve `LICENSE`,
+  `GLideN64/LICENSE`, the bundled notices under `GLideN64/licenses`, and the
+  notices included in the remaining source files. Corresponding Source for a build
+  containing this core includes the exact archive, pinned patches and build scripts.
 - **[melonDS DS](https://github.com/JesseTG/melonds-ds)** by Jesse Talavera-Greenberg
   and contributors, and **[melonDS](https://github.com/melonDS-emu/melonDS)** by the
   melonDS team, GPL-3.0-or-later. The experimental DS adapter pins the frontend

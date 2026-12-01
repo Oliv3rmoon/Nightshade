@@ -43,7 +43,7 @@ inline constexpr std::array<Descriptor, 23> kSystems{{
     {System::vs, "vs", "Nintendo VS. System", "VS. System", Engine::libretro, "|nes|", "fceumm"},
     {System::snes, "snes", "Super Nintendo", "SNES", Engine::libretro, "|sfc|smc|zip|7z|", "bsnes"},
     {System::satellaview, "satellaview", "Satellaview", "Satellaview", Engine::libretro, "|bs|sfc|smc|", "snes9x"},
-    {System::n64, "n64", "Nintendo 64", "Nintendo 64", Engine::libretro, "|n64|z64|v64|", "mupen64plus_next"},
+    {System::n64, "n64", "Nintendo 64", "Nintendo 64", Engine::libretro, "|n64|z64|v64|", "mupen64plus_next", true},
     {System::gb, "gb", "Game Boy", "Game Boy", Engine::libretro, "|gb|zip|7z|", "mgba"},
     {System::gbc, "gbc", "Game Boy Color", "Game Boy Color", Engine::libretro, "|gbc|gb|zip|7z|", "mgba"},
     {System::gba, "gba", "Game Boy Advance", "Game Boy Advance", Engine::libretro, "|gba|zip|7z|", "mgba"},

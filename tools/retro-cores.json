@@ -244,7 +244,7 @@
       },
       "ps5_make_options": {
         "ARCH": "x86_64",
-        "WITH_DYNAREC": "x86_64",
+        "NIGHTSHADE_PS5_INTERPRETER_ONLY": "1",
         "NIGHTSHADE_NO_COMMON": "1"
       },
       "patches": [
@@ -263,6 +263,10 @@
         {
           "path": "tools/retro-patches/mupen64plus-next-no-common.patch",
           "sha256": "8978fbaedbe96b9d08c127e61021d56784aa302a720a8e37b8b55cef18dad7b3"
+        },
+        {
+          "path": "tools/retro-patches/mupen64plus-next-ps5-interpreter.patch",
+          "sha256": "5e3b5522b2f716c13ed103e763bdfdccea5cbfff1021a2a69781eab4f4bcb31b"
         }
       ]
     }

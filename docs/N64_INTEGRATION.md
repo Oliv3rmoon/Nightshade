@@ -1,11 +1,32 @@
-# Nintendo 64 host integration
+# Nintendo 64 integration
 
-Development checkpoint, 2026-11-08. Linux host checks and an initial PS5 core
-cross-compile have passed; N64 is **not enabled in the PS5 package**. The core is pinned to
+The Nintendo 64 interpreter is experimental and off by default in native
+builds. The core is pinned to
 `libretro/mupen64plus-libretro-nx` commit
 `15bada85906593376e8fd697f1b0b3af3a20f512`, with the patches and source hashes in
 `tools/retro-cores.json`. Its existing copyright notices and licenses remain in
 the archived source.
+
+## Experimental native interpreter
+
+The opt-in `NIGHTSHADE_ENABLE_MUPEN64PLUS_NEXT` uses the OpenGL frontend and
+the interpreter-only object from `tools/build-retro-core.py --platform ps5`.
+`NIGHTSHADE_MUPEN64PLUS_NEXT_BUILD` can select an alternate directory with
+that object's matching receipt and source archive. The build checks the object
+and source hashes, the patch series, and the recorded interpreter setting. The
+native core's identity is `15bada85906593376e8fd697f1b0b3af3a20f512+a5cad31c360f8fd9`.
+
+The launcher marks Nintendo 64 as experimental. The native session starts with
+the cached interpreter and can honor a saved pure interpreter choice. Before it
+opens a cartridge it checks the core's available CPU options. A stale option
+outside that list falls back to the configured interpreter default. Games retain
+the typed library path, and saves and settings use the selected player profile.
+
+The 30 November 2026 build produced an x86-64 core object and resolved the
+native session adapter's libretro symbols against it. The native receipt checks
+accepted the exact object and rejected altered hashes and interpreter settings.
+The Linux cached interpreter ran the synthetic cartridge with video, audio,
+controller input, state and battery reload, and repeated session teardown.
 
 ## Implemented
 
@@ -49,9 +70,6 @@ python3 tools/build-retro-core.py mupen64plus_next --platform host --jobs 4
 SYSTEMS_SANITIZE=1 python3 tools/check-retro-hardware.py
 SYSTEMS_SANITIZE=1 python3 tools/check-n64-host.py \
   build/retro/mupen64plus_next/host/build/mupen64plus_next_libretro.so \
-  --output build/n64-host-evidence
-python3 tools/check-n64-host.py \
-  build/retro/mupen64plus_next/host/build/mupen64plus_next_libretro.so \
   --cpu cached_interpreter --output build/n64-cached-host-evidence
 ```
 
@@ -61,15 +79,14 @@ code and an original tiny loader: no commercial ROM, Nintendo IPL, firmware or
 SDK objects. Assertions verify CPU markers, three actual framebuffer color
 bands, nonzero audio, controller input, exact state restoration, battery reload,
 failed GPU creation, close before any frame, repeated launch and preserved
-frontend GL state. A cached interpreter pass is separate from the dynamic
-recompiler pass. These are diagnostic checks, not commercial game compatibility
-or performance benchmarks.
+frontend GL state. The cached interpreter is the CPU mode used by the native
+opt-in. These are diagnostic checks for the synthetic cartridge. Commercial game
+compatibility and performance need separate verification.
 
 `SYSTEMS_SANITIZE=1` instruments the host session and fixture with ASan/UBSan;
 the pinned upstream shared core remains its ordinary release build. LeakSanitizer
 checks the whole process, including core allocation cleanup, before and after
-unloading the shared library. The final dynamic-recompiler check reports no leak
-suppression and no remaining leaks.
+unloading the shared library.
 
 After building the launcher preview, exercise the production frontend with Mesa
 and simulated PS5 input/audio devices:
@@ -109,7 +126,7 @@ cache on every build, so changing a toolchain or one of its included files canno
 silently retain old compiler flags. The regression check passed on macOS and
 Linux. Make objects already build in fresh disposable source copies.
 
-The compiled patch identity is
+The 11 November patch identity was
 `15bada85906593376e8fd697f1b0b3af3a20f512+da4840da627bfae8`.
 It changed on 2026-11-11, when `mupen64plus-next-no-common.patch` joined the
 series: the PS5 build now compiles the core with `-fno-common`, because the
@@ -119,23 +136,14 @@ storage. `tools/build-retro-core.py` now refuses a core with any common symbol
 before it is combined, after `ld -r` and after isolation
 (`tools/check-retro-common-symbols.py`). Host builds keep upstream's flags, but
 their identity changes with the patch series too.
-The earlier Linux runtime evidence uses a prior patch identity; neither the
-header selections nor this change retroactively qualifies the new native
-object, and no PS5 N64 object has run on a console.
-
-The x86-64 recompiler still requests writable/executable access to its embedded
-cache without checking `mprotect`'s return. Its RIP-relative addressing also
-requires the code cache to remain within reach of core data and entry points.
-Adapting this to Nightshade's owned JIT memory, checking allocation/publication
-failures and testing the resulting x86-64 execution remain required. Reusing an
-arbitrarily placed alias from another core would not establish those invariants.
+The native interpreter opt-in uses the newer patch identity above. No PS5 N64
+object has run on a console at this checkpoint.
 
 ## Remaining before console availability
 
-- Adapt and qualify the actual x86-64 PS5 core's JIT allocation, coroutine code,
-  EGL context sharing and GPU synchronization; then wire native inclusion and
-  package/source receipt validation. The architecture-specific Make options are
-  preparation for that build, not proof of it.
+- Qualify the native interpreter on PS5, including EGL context sharing, GPU
+  synchronization and repeated launch and teardown. Include the exact
+  corresponding source and receipts with any build distributed for testing.
 - Integrate per-system controller mapping, additional players and feedback.
   The host diagnostic currently checks one emulated controller.
 - Audit/isolate upstream Transfer Pak, 64DD, shader-cache and configuration file
