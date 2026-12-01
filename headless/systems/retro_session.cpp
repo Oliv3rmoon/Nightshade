@@ -368,7 +368,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         return Fail(std::string(Systems::kHomebrew3dsMediaProblem));
     if (homebrew_vita && (system != Systems::System::psvita ||
                          LowerExtension(std::filesystem::path(launch.game_path)) != ".vpk"))
-        return Fail("Choose a PlayStation Vita diagnostic VPK package.");
+        return Fail(std::string(Systems::kVitaMediaProblem));
     const auto wiiu_extension = homebrew_wiiu ? LowerExtension(launch.game_path) : std::string{};
     const bool wiiu_bundle = wiiu_extension == ".wuhb";
     if (homebrew_wiiu && (system != Systems::System::wiiu || (!wiiu_bundle && wiiu_extension != ".rpx")))

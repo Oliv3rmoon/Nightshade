@@ -83,8 +83,7 @@ integration. Native PS5 playback still needs a console test.
 The CPU factory, interpreter adapter, original allocator, and backing memory
 sources also compiled as PS5 x86-64 objects. Use C++23 and enable RTTI for
 Vita3K logging. The Vita3K source patch selects the PS5 SDK's declared x86
-signal-context field in the backing memory code. The complete native Vita3K
-core still needs linking and runtime validation.
+signal-context field in the backing memory code.
 
 ## Build the opt-in Vita3K host core
 
@@ -155,3 +154,52 @@ if the C++ compiler needs a custom linker search path. The checker passed
 with the isolated object, the original VPK, and Vita3K's
 interpreter active through startup, input, video, and cleanup. This verifies the
 static libretro entry points on the Linux test build.
+
+## Build the experimental PS5 adapter
+
+Use Linux x86-64, Clang and LLVM 18, Ninja, Make, and the Rust
+`x86_64-unknown-freebsd` target. Set `PS5_PAYLOAD_SDK` to the SDK root,
+`PS5_APPLICATION_PIE` to its application linker script, and `NATIVE_C_DEPS`
+to Nightshade's PS5-target curl, OpenSSL, zlib, libpsl, and zstd prefix.
+Provide the pinned Vita3K and interpreter checkouts as above. The Vita3K
+checkout should be disposable and have its pinned recursive submodules.
+Use the `FFmpeg-n7.1.2` GitHub source archive as `FFMPEG_ARCHIVE`. The
+build checks its digest and builds the codec version used by Vita3K.
+
+```sh
+probe="$PWD/tools/vita-interpreter-probe"
+work="$(mktemp -d)"
+python3 -B "$probe/sdk/build_cpu.py" "$INTERPRETER_SRC" "$work/bridge" \
+  --target x86_64-unknown-freebsd
+git -C "$VITA3K_SRC" apply --unidiff-zero "$probe/vita3k/vita3k-runtime.patch"
+git -C "$VITA3K_SRC/external/cubeb" apply "$probe/vita3k/cubeb-ps5.patch"
+bash "$probe/sdk/build-native-ffmpeg.sh" "$FFMPEG_ARCHIVE" "$work/ffmpeg"
+bash "$probe/sdk/build-native-core.sh" "$VITA3K_SRC" "$work/core" \
+  "$work/bridge" "$work/ffmpeg" "$NATIVE_C_DEPS"
+
+archives=(--archive "$work/bridge/libnightshade_vita_sdk_probe.a")
+for lib in avformat avcodec swscale avutil avfilter swresample; do
+  archives+=(--archive "$work/ffmpeg/lib/lib$lib.a")
+done
+for lib in curl ssl crypto z psl zstd; do
+  archives+=(--archive "$NATIVE_C_DEPS/lib/lib$lib.a")
+done
+python3 -B "$probe/sdk/isolate_core.py" "$work/core" "$work/isolated" \
+  --target lib/vita3k_libretro.a --linker ld.lld-18 --nm llvm-nm-18 \
+  --objcopy llvm-objcopy-18 --ps5-openssl-common "${archives[@]}"
+core="$work/isolated/vita3k-native.o"
+python3 -B "$probe/sdk/check-vita-pie.py" --core "$core" \
+  --sdk "$PS5_PAYLOAD_SDK" --gl .deps/ps5-opengl-sdk-1.0.2/sdk \
+  --pie "$PS5_APPLICATION_PIE" --unwind tools/unwind.ld \
+  --libretro-header third_party/libretro/libretro.h --out "$work/link-audit"
+python3 -B "$probe/sdk/native_receipt.py" record "$work/bundle" \
+  --vita-source "$VITA3K_SRC" --interpreter-source "$INTERPRETER_SRC" \
+  --build-dir "$work/core" --native-object "$core" --link-audit "$work/link-audit"
+NIGHTSHADE_ENABLE_VITA3K=ON NIGHTSHADE_VITA3K_BUILD="$work/bundle" \
+  bash tools/build-headless-native.sh --graphics
+```
+
+The adapter is limited to original Vita homebrew VPKs and uses Nightshade's
+scoped storage and OpenGL session. The SDK link probe verified all 25 libretro
+entry points and resolved all runtime imports. Checking launch, controller
+response, video, and return to the library requires a PS5 console.

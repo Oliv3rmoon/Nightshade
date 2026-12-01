@@ -22,6 +22,11 @@ namespace Nightshade::Systems {
      !NIGHTSHADE_CORE_AZAHAR_SOFTWARE_ONLY || !defined(NIGHTSHADE_CORE_AZAHAR_REVISION))
 #error The native Nintendo 3DS core requires a software-only SDK build receipt and revision.
 #endif
+#if defined(NIGHTSHADE_CORE_VITA3K) && \
+    (!defined(PS5_NATIVE) || !defined(EDEN_PS5_OPENGL) || \
+     !defined(NIGHTSHADE_CORE_VITA3K_REVISION))
+#error The native PS Vita core requires a verified interpreter build and the PS5 OpenGL frontend.
+#endif
 
 inline bool NativeCoreIncluded(System system) {
 #ifdef NIGHTSHADE_CORE_POKEMINI
@@ -81,6 +86,9 @@ inline bool NativeCoreIncluded(System system) {
 #ifdef NIGHTSHADE_CORE_AZAHAR
     if (system == System::n3ds) return true;
 #endif
+#ifdef NIGHTSHADE_CORE_VITA3K
+    if (system == System::psvita) return true;
+#endif
     (void)system;
     return false;
 }
@@ -93,6 +101,8 @@ inline std::string_view NativeMediaProblem(System system, std::string_view game_
         return kPspMediaProblem;
     if (system == System::n3ds && !game_path.empty() && NativeMediaExtension(game_path) != ".3dsx")
         return kHomebrew3dsMediaProblem;
+    if (system == System::psvita && !game_path.empty() && NativeMediaExtension(game_path) != ".vpk")
+        return kVitaMediaProblem;
     return {};
 }
 inline std::string NativeSetupProblem(System system, const std::string& data_directory,

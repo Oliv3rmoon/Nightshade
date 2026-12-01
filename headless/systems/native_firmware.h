@@ -80,6 +80,7 @@ inline bool IsPspHomebrewExtension(std::string_view extension) {
     return extension == ".elf" || extension == ".pbp";
 }
 inline constexpr std::string_view kHomebrew3dsMediaProblem = "Choose a self-contained Nintendo 3DS homebrew file (.3dsx).";
+inline constexpr std::string_view kVitaMediaProblem = "Choose a PlayStation Vita diagnostic VPK package.";
 inline constexpr std::string_view kNeoGeoAesBios = "aes.zip";
 inline constexpr std::size_t kNeoGeoAesBiosLimit = 8u << 20;
 inline constexpr std::size_t kNeoGeoFirmwareSize = 256u << 10; // selected BIOS and zoom ROM

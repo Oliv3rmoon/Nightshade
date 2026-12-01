@@ -263,3 +263,4 @@ foreach(core IN ITEMS mgba fceumm mesen mesens bsnes melondsds mupen64plus_next 
 endforeach()
 
 include("${CMAKE_CURRENT_LIST_DIR}/azahar-native.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/vita3k-native.cmake")
