@@ -12,6 +12,7 @@
 #define NIGHTSHADE_CORE_GEARSYSTEM 1
 #define NIGHTSHADE_CORE_MEDNAFEN_PCE 1
 #define NIGHTSHADE_CORE_GW 1
+#define NIGHTSHADE_CORE_BLASTEM 1
 #define NIGHTSHADE_CORE_MEDNAFEN_VB 1
 #define NIGHTSHADE_CORE_POKEMINI 1
 #include "catalog.h"
@@ -92,7 +93,7 @@ static void PlannedSystems(const fs::path& base) {
     const std::set<System> runnable{System::n64, System::nds, System::gb, System::gbc, System::gba, System::sgb,
                                     System::nes, System::fds, System::snes, System::vs, System::satellaview,
                                     System::virtualboy, System::pokemini, System::ps1, System::mastersystem,
-                                    System::gamegear, System::pcengine, System::gamewatch};
+                                    System::gamegear, System::pcengine, System::gamewatch, System::genesis, System::segacd};
     for (const auto& d : kSystems) {
         assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
         if (runnable.contains(d.system)) assert(d.status == Status::development);
@@ -519,7 +520,6 @@ static void DeferredCatalogSystems(const fs::path& base) {
     struct Fixture { System system; const char* id; const char* filename; };
     constexpr Fixture fixtures[]{
         {System::psp, "psp", "Example.ISO"},
-        {System::genesis, "genesis", "Example.MD"}, {System::segacd, "segacd", "Example.CHD"},
         {System::saturn, "saturn", "Example.CCD"}, {System::dreamcast, "dreamcast", "Example.GDI"},
         {System::neogeo, "neogeo", "Example.ZIP"},
     };
@@ -649,10 +649,41 @@ static void PcEngineCatalog(const fs::path& base) {
     assert(!NativeFirmwareProblem(system, data, "Disc.CHD").empty());
 }
 
+static void SegaCdCatalog(const fs::path& base) {
+    const auto directory = base / "systems/segacd";
+    const auto games = directory / "games";
+    const auto bios = directory / "bios";
+    const auto data = base.string();
+    assert(Describe(System::genesis).core == Describe(System::segacd).core);
+    Put(games / "Disc.CUE");
+    Put(games / "Second.CHD");
+    Put(games / "Track.BIN");
+    const std::vector<Root> roots{{System::segacd, "default", games.string()}};
+    const auto scanned = Scan(roots);
+    assert(scanned.issues.empty() && scanned.games.size() == 2);
+    assert(!Resolve(Key({System::segacd, "default", "Track.BIN"}), roots));
+    assert(!AcceptsArchiveMember(System::segacd, "Disc.CUE"));
+    assert(NativeSetupProblem(System::genesis, data).empty());
+    const auto problem = NativeSetupProblem(System::segacd, data);
+    assert(problem.find(bios.string()) != std::string::npos);
+    for (auto name : kSegaCdBiosNames) assert(problem.find(name) != std::string::npos);
+
+    const auto firmware = bios / kSegaCdBiosNames.front();
+    Put(firmware, std::string(kSegaCdBiosSize - 1, '\0'));
+    assert(!NativeFirmwareProblem(System::segacd, data, "Disc.CUE").empty());
+    Put(firmware, std::string(kSegaCdBiosSize, '\0'));
+    assert(NativeFirmwareProblem(System::segacd, data, "Disc.CUE").empty());
+    fs::rename(firmware, bios / "copy.bin");
+    fs::create_symlink(bios / "copy.bin", firmware);
+    assert(!NativeFirmwareProblem(System::segacd, data, "Disc.CUE").empty());
+    Put(bios / kSegaCdBiosNames.back(), std::string(kSegaCdBiosSize, '\0'));
+    assert(NativeSetupProblem(System::segacd, data).empty());
+}
+
 static void ArchiveCatalogFormats(const fs::path& base) {
     const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::vs, System::snes,
                                     System::satellaview, System::mastersystem, System::gamegear, System::pcengine,
-                                    System::gamewatch, System::neogeo};
+                                    System::gamewatch, System::genesis, System::neogeo};
     for (const auto& descriptor : kSystems) {
         assert(Accepts(descriptor.system, "Collection.ZiP") == supported.contains(descriptor.system));
         assert(Accepts(descriptor.system, "Collection.7Z") == supported.contains(descriptor.system));
@@ -677,6 +708,7 @@ static void ArchiveCatalogFormats(const fs::path& base) {
     assert(!AcceptsArchiveMember(System::satellaview, "Game.st") && !AcceptsArchiveMember(System::satellaview, "../Game.bs"));
     assert(AcceptsArchiveMember(System::mastersystem, "Sega/Game.SMS") && !AcceptsArchiveMember(System::mastersystem, "Game.gg"));
     assert(AcceptsArchiveMember(System::gamegear, "Sega/Game.GG") && !AcceptsArchiveMember(System::gamegear, "Game.sms"));
+    assert(AcceptsArchiveMember(System::genesis, "Sega/Game.MD") && !AcceptsArchiveMember(System::genesis, "Game.cue"));
     assert(AcceptsArchiveMember(System::gamewatch, "Electronic/Original.MGW"));
     assert(!AcceptsArchiveMember(System::gamewatch, "bare.lua") && !AcceptsArchiveMember(System::gamewatch, "../Game.mgw"));
     for (const char* invalid : {"../Outside.gb", "/Outside.gb", "Nested\\Game.gb", "Folder.gb/", "x/.hidden.gb",
@@ -907,6 +939,7 @@ int main(int argc, char** argv) {
     DeferredCatalogSystems(base / "deferred");
     PlayStationCatalog(base / "playstation");
     PcEngineCatalog(base / "pcengine");
+    SegaCdCatalog(base / "sega-cd");
     ClassicFirmware(base / "firmware");
     AdditionalCatalogFormats(base);
     ArchiveCatalogFormats(base);

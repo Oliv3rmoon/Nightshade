@@ -127,7 +127,8 @@ inline std::optional<std::array<std::uint8_t, 32>> InspectDiscMedia(const std::f
                                                                  System system, std::string& problem) {
     using namespace DiscMedia;
     const bool playstation = system == System::ps1;
-    const std::string_view disc_name = playstation ? "PlayStation" : "PC Engine CD";
+    const bool sega_cd = system == System::segacd;
+    const std::string_view disc_name = playstation ? "PlayStation" : sega_cd ? "Sega CD" : "PC Engine CD";
     const auto extension = Lower(path.extension().string());
     self_update_sha256 hash;
     self_update_sha256_start(&hash);
@@ -145,7 +146,7 @@ inline std::optional<std::array<std::uint8_t, 32>> InspectDiscMedia(const std::f
             return {};
         }
     } else {
-        problem = playstation ? "Choose a PlayStation CUE, CHD or PBP file." : "Choose a PC Engine CD CUE or CHD file.";
+        problem = "Choose a " + std::string(disc_name) + (playstation ? " CUE, CHD or PBP file." : " CUE or CHD file.");
         return {};
     }
     std::array<std::uint8_t, 32> digest;

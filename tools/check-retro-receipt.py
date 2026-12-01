@@ -58,6 +58,17 @@ with tempfile.TemporaryDirectory(prefix='nightshade-receipt-') as temp:
             changed=copy.deepcopy(receipt); del changed['patches'][index]['dependency']
             cases.append(('dependency-patch-destination-missing',changed,False))
             break
+    if core == 'blastem':
+        interpreter = 'NIGHTSHADE_BLASTEM=1'
+        original = receipt['configure']
+        for label, configure in (
+            ('missing-interpreter', [arg for arg in original if arg != interpreter]),
+            ('disabled-interpreter', [arg if arg != interpreter else 'NIGHTSHADE_BLASTEM=0' for arg in original]),
+            ('duplicate-interpreter', [*original, interpreter]),
+        ):
+            changed = copy.deepcopy(receipt)
+            changed['configure'] = configure
+            cases.append((label, changed, False))
     if receipt.get('dependencies'):
         name=next(iter(receipt['dependencies']))
         for field in ('revision','repository','source_archive_sha256'):

@@ -83,6 +83,12 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   uses the separately pinned [Lua 5.3.6](https://www.lua.org/versions.html#5.3)
   sources under the MIT license in `lua.h`. Keep both pins' matching source and
   build inputs. Nightshade includes its own diagnostic game in the test sources.
+- **[BlastEm](https://github.com/libretro/blastem)** by Mike Pavone and
+  contributors, GPL-3.0-or-later. The optional Genesis / Mega Drive and Sega CD
+  adapter uses the revision and patches in `tools/retro-cores.json`. Preserve
+  `COPYING` and the bundled libchdr, LZMA and zlib notices. Distribute the
+  matching source archive, patches, and build inputs with builds that include
+  the core.
 - **[Mesen-S](https://github.com/libretro/Mesen-S)** by M. Bibaud (Sour) and
   contributors, GPL-3.0-or-later. The optional Satellaview adapter uses the
   pinned revision and Nightshade patches in `tools/retro-cores.json`. Keep its
