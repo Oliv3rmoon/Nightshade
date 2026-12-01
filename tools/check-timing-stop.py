@@ -34,6 +34,7 @@ struct CoreTiming {
     CoordinatedEvent pause_event, event;
     std::jthread timer_thread;
     bool has_started = false;
+    void SetPauseRequest(bool value) { paused = value; }
     void Reset();
 };
 METHOD
