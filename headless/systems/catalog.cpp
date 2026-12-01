@@ -19,7 +19,8 @@
 namespace Nightshade::Systems {
 namespace {
 namespace fs = std::filesystem;
-constexpr std::string_view kCacheVersion = "nightshade-probes-1\n";
+// Discard earlier header decisions when adding a newly distinguishable optical format.
+constexpr std::string_view kCacheVersion = "nightshade-probes-2\n";
 constexpr std::size_t kMaxCacheBytes = 16u << 20;
 
 std::optional<std::string> ReadCache(const std::string& path) {
