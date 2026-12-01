@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "retro_session.h"
 #include "retro_inspect_check.h"
+#include "retro_archive_check.h"
 #include "diagnostic_nes.h"
 #include <cassert>
 #include <cstring>
@@ -46,7 +47,13 @@ static std::vector<std::uint8_t> Read(const std::string& path) {
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 }
 int main(int argc, char** argv) {
-    assert(argc == 3);
+    if (argc == 3 && std::string_view(argv[1]) == "--write-archive-fixtures") {
+        const fs::path directory = argv[2];
+        fs::create_directories(directory);
+        Write((directory / "diagnostic.nes").string(), Test::DiagnosticNES());
+        return 0;
+    }
+    assert(argc == 3 || argc == 4);
     void* library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!library) { std::cerr << dlerror() << '\n'; return 1; }
     Api api;
@@ -155,6 +162,11 @@ int main(int argc, char** argv) {
         assert(std::memcmp(api.get_memory_data(RETRO_MEMORY_SAVE_RAM), saved_disk.data(), saved_disk.size()) == 0);
         assert(session.Run() && session.Close());
         std::cout << "PASS: FDS original diagnostic BIOS, disk insertion/ejection/side change, state restoration, disk-save reload and unchanged source image\n";
+    }
+    {
+        TestHost zip_host;
+        Test::CheckZip(api, zip_host, launch, "diagnostic.nes", Test::DiagnosticNES());
+        if (argc == 4) Test::Check7z(api, zip_host, launch, fs::path(argv[3]) / "diagnostic.nes.7z");
     }
     dlclose(library);
     std::cout << "PASS: FCEUmm NES CPU/video/audio/input, state restore, battery reload, failed-save preservation, profile isolation and repeat launch\n";

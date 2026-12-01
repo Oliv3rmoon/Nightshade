@@ -38,15 +38,15 @@ inline constexpr std::array<Descriptor, 23> kSystems{{
     {System::nds, "ds", "Nintendo DS", "DS", Engine::libretro, "|nds|srl|", "melondsds"},
     {System::gamecube, "gamecube", "Nintendo GameCube", "GameCube", Engine::dolphin, "|iso|gcm|rvz|ciso|gcz|wia|", "dolphin"},
     {System::wii, "wii", "Nintendo Wii", "Wii", Engine::dolphin, "|iso|rvz|ciso|gcz|wia|wbfs|wad|", "dolphin"},
-    {System::nes, "nes", "Nintendo Entertainment System", "NES", Engine::libretro, "|nes|unf|unif|", "fceumm"},
+    {System::nes, "nes", "Nintendo Entertainment System", "NES", Engine::libretro, "|nes|unf|unif|zip|7z|", "fceumm"},
     {System::fds, "fds", "Famicom Disk System", "Famicom Disk", Engine::libretro, "|fds|", "fceumm"},
     {System::vs, "vs", "Nintendo VS. System", "VS. System", Engine::libretro, "|nes|", "fceumm"},
-    {System::snes, "snes", "Super Nintendo", "SNES", Engine::libretro, "|sfc|smc|", "bsnes"},
+    {System::snes, "snes", "Super Nintendo", "SNES", Engine::libretro, "|sfc|smc|zip|7z|", "bsnes"},
     {System::satellaview, "satellaview", "Satellaview", "Satellaview", Engine::libretro, "|bs|sfc|smc|", "snes9x"},
     {System::n64, "n64", "Nintendo 64", "Nintendo 64", Engine::libretro, "|n64|z64|v64|", "mupen64plus_next"},
-    {System::gb, "gb", "Game Boy", "Game Boy", Engine::libretro, "|gb|", "mgba"},
-    {System::gbc, "gbc", "Game Boy Color", "Game Boy Color", Engine::libretro, "|gbc|gb|", "mgba"},
-    {System::gba, "gba", "Game Boy Advance", "Game Boy Advance", Engine::libretro, "|gba|", "mgba"},
+    {System::gb, "gb", "Game Boy", "Game Boy", Engine::libretro, "|gb|zip|7z|", "mgba"},
+    {System::gbc, "gbc", "Game Boy Color", "Game Boy Color", Engine::libretro, "|gbc|gb|zip|7z|", "mgba"},
+    {System::gba, "gba", "Game Boy Advance", "Game Boy Advance", Engine::libretro, "|gba|zip|7z|", "mgba"},
     {System::sgb, "sgb", "Super Game Boy", "Super Game Boy", Engine::libretro, "|gb|gbc|", "mesen-s"},
     {System::virtualboy, "virtualboy", "Virtual Boy", "Virtual Boy", Engine::libretro, "|vb|vboy|", "mednafen_vb"},
     {System::pokemini, "pokemini", "Pokemon mini", "Pokemon mini", Engine::libretro, "|min|", "pokemini"},
@@ -70,6 +70,9 @@ inline constexpr const Descriptor& Describe(System system) {
     return kSystems.front();
 }
 bool Accepts(System system, std::string_view filename);
+// An archive member name, relative to the archive root. This matches the ROM types
+// the selected core can receive in memory and filters out auxiliary entries.
+bool AcceptsArchiveMember(System system, std::string_view filename);
 
 struct Root {
     System system = System::switch1;

@@ -153,6 +153,8 @@ python3 -B "$root/tools/check-mixer.py"
 python3 -B "$root/tools/check-image-size.py"
 # A core built with common symbols is refused before and after it is combined and isolated.
 python3 -B "$root/tools/check-retro-common-symbols.py"
+python3 -B "$root/tools/check-rom-zip.py"
+python3 -B "$root/tools/check-rom-7z.py"
 "$scratch/build/bin/eden-profiles-check"
 "$scratch/build/bin/eden-save-sync-check"
 "$scratch/build/bin/eden-mods-check"

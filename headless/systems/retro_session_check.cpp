@@ -4,6 +4,7 @@
 // no commercial game or firmware is used.
 #include "retro_session.h"
 #include "retro_inspect_check.h"
+#include "retro_archive_check.h"
 #include "diagnostic_rom.h"
 #include <cassert>
 #include <cstring>
@@ -51,7 +52,15 @@ static std::vector<std::uint8_t> Read(const std::string& path) {
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 }
 int main(int argc, char** argv) {
-    assert(argc == 3);
+    if (argc == 3 && std::string_view(argv[1]) == "--write-archive-fixtures") {
+        const fs::path directory = argv[2];
+        fs::create_directories(directory);
+        Write((directory / "diagnostic.gb"), Test::DiagnosticGB());
+        Write((directory / "diagnostic.cgb"), Test::DiagnosticGB(true));
+        Write((directory / "diagnostic.gba"), Test::DiagnosticGBA());
+        return 0;
+    }
+    assert(argc == 3 || argc == 4);
     void* library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!library) { std::cerr << dlerror() << '\n'; return 1; }
     Api api;
@@ -194,6 +203,22 @@ int main(int argc, char** argv) {
         assert(std::memcmp(api.get_memory_data(RETRO_MEMORY_SAVE_RAM), stored.data(), stored.size()) == 0);
         assert(session.Close());
         std::cout << "PASS: " << system << " real video/audio/controller/state/battery reload\n";
+    }
+    {
+        TestHost zip_host;
+        Test::CheckZip(api, zip_host, launch, "diagnostic.gb", Test::DiagnosticGB());
+        if (argc == 4) Test::Check7z(api, zip_host, launch, fs::path(argv[3]) / "diagnostic.gb.7z");
+        auto color = launch;
+        color.game_key = "nightshade-system:gbc:test:diagnostic.cgb";
+        color.options = {{"mgba_gb_model", "Game Boy Color"}, {"mgba_use_bios", "OFF"}};
+        Test::CheckZip(api, zip_host, color, "diagnostic.cgb", Test::DiagnosticGB(true));
+        if (argc == 4) Test::Check7z(api, zip_host, color, fs::path(argv[3]) / "diagnostic.cgb.7z");
+        auto advance = launch;
+        advance.game_key = "nightshade-system:gba:test:diagnostic.gba";
+        advance.options = {{"mgba_use_bios", "OFF"}};
+        zip_host.width = 240; zip_host.height = 160;
+        Test::CheckZip(api, zip_host, advance, "diagnostic.gba", Test::DiagnosticGBA());
+        if (argc == 4) Test::Check7z(api, zip_host, advance, fs::path(argv[3]) / "diagnostic.gba.7z");
     }
     dlclose(library);
     std::cout << "PASS: actual mGBA GB/GBC/GBA diagnostics, video/audio/input, battery saves, states, checksum rejection, revision mismatch, repeat launch, exclusive session, profile isolation\n";

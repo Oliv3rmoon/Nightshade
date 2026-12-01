@@ -137,6 +137,12 @@ private:
     retro_hw_render_callback hardware_{};
     bool hardware_requested_ = false, hardware_open_ = false;
     retro_pixel_format pixel_format_ = RETRO_PIXEL_FORMAT_0RGB1555;
+    struct ArchivedContent {
+        std::string member, virtual_path, directory, stem, extension;
+        retro_game_info_ext info{};
+        bool memory_override = false;
+    };
+    std::optional<ArchivedContent> archived_;
     std::vector<std::uint8_t> rom_;
     std::array<std::uint8_t, 32> game_digest_{}, core_digest_{};
     std::map<std::string, CoreOption> options_;

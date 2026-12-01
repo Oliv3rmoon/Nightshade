@@ -7,6 +7,8 @@ import os
 import subprocess
 import tempfile
 
+from retro_host_archive import archive_objects
+
 root = Path(__file__).resolve().parents[1]
 include = next((p for p in [os.environ.get("JSON_INCLUDE", ""), "/usr/include", "/opt/homebrew/include"]
                 if p and (Path(p)/"nlohmann/json.hpp").is_file()), None)
@@ -22,5 +24,6 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-hardware-") as temp:
         command += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
     command += [str(root/p) for p in ["headless/systems/retro_hardware_check.cpp", "headless/systems/retro_session.cpp",
                 "headless/systems/catalog.cpp", "headless/update_check/self_update_sha256.c"]]
+    command += [str(root / "headless/systems/rom_zip.cpp"), str(root / "headless/systems/rom_7z.cpp"), "-x", "none", *archive_objects(root, temp)]
     subprocess.run([*command, "-o", str(binary)], check=True)
     subprocess.run([str(binary), str(Path(temp)/"fixtures")], check=True, timeout=30)

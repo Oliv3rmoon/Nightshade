@@ -5,10 +5,13 @@
 #include "optical_disc.h"
 
 #include <algorithm>
-#include <cctype>
+#include <cerrno>
 #include <filesystem>
+#include <fcntl.h>
 #include <set>
+#include <sys/stat.h>
 #include <system_error>
+#include <unistd.h>
 
 namespace Nightshade::Systems {
 namespace {
@@ -16,6 +19,17 @@ namespace fs = std::filesystem;
 std::string Lower(std::string value) {
     for (char& c : value) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
     return value;
+}
+std::string Extension(std::string_view filename) {
+    const auto slash = filename.rfind('/');
+    if (slash != filename.npos) filename.remove_prefix(slash + 1);
+    const auto dot = filename.rfind('.');
+    if (dot == filename.npos || dot == 0 || dot + 1 == filename.size()) return {};
+    return Lower(std::string(filename.substr(dot + 1)));
+}
+bool HasExtension(const Descriptor& system, std::string_view extension) {
+    if (extension.empty() || extension.find('|') != extension.npos) return false;
+    return system.extensions.find("|" + std::string(extension) + "|") != std::string_view::npos;
 }
 bool Regular(const fs::path& path) {
     std::error_code error;
@@ -28,6 +42,63 @@ bool Directory(const fs::path& path) {
 bool Present(const fs::path& path) { // any entry, including a link, without following it
     std::error_code error;
     return fs::exists(fs::symlink_status(path, error)) && !error;
+}
+// First local ZIP header adapted from PlayTendoh (premohq and contributors),
+// port/retro/library.cpp at 2c4c55126ffdc24f27f01ee66bb07d3b8adc91e8
+// and nightly 404d32e20a9d418aecf64cfe1038e067ba2bb421, GPL-3.0-or-later.
+// A definitive GB/GBC hint needs one matching local and directory record.
+// Other ZIP layouts remain visible for the launcher's full reader.
+std::string SingleZipName(const fs::path& path) {
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return {};
+    struct Close { int fd; ~Close() { ::close(fd); } } close{fd};
+    struct stat info{};
+    unsigned char local[30]{}, central[46]{}, end[22]{};
+    if (::fstat(fd, &info) || !S_ISREG(info.st_mode) ||
+        info.st_size < static_cast<off_t>(sizeof local + sizeof central + sizeof end)) return {};
+    const auto read_exact = [&](void* data, std::size_t count, off_t offset) {
+        auto* bytes = static_cast<char*>(data);
+        for (std::size_t done = 0; done < count;) {
+            const auto size = ::pread(fd, bytes + done, count - done, offset + static_cast<off_t>(done));
+            if (size < 0 && errno == EINTR) continue;
+            if (size <= 0) return false;
+            done += static_cast<std::size_t>(size);
+        }
+        return true;
+    };
+    const auto value = [](const unsigned char* bytes, unsigned size) {
+        std::uint32_t result = 0;
+        for (unsigned i = 0; i < size; ++i) result |= std::uint32_t{bytes[i]} << (8 * i);
+        return result;
+    };
+    const auto end_at = info.st_size - static_cast<off_t>(sizeof end);
+    if (!read_exact(end, sizeof end, end_at) || value(end, 4) != 0x06054b50 ||
+        value(end + 4, 4) != 0 || value(end + 8, 4) != 0x00010001 || value(end + 20, 2)) return {};
+    const auto directory_at = value(end + 16, 4);
+    const auto directory_size = value(end + 12, 4);
+    if (directory_size < sizeof central ||
+        std::uint64_t(directory_at) + directory_size != static_cast<std::uint64_t>(end_at) ||
+        !read_exact(local, sizeof local, 0) || value(local, 4) != 0x04034b50 ||
+        !read_exact(central, sizeof central, directory_at) || value(central, 4) != 0x02014b50) return {};
+    const auto name_size = value(local + 26, 2);
+    const auto compressed = value(local + 18, 4);
+    const auto attributes = value(central + 38, 4);
+    const auto unix_type = (attributes >> 16) & 0170000u;
+    const auto flags = value(local + 6, 2);
+    const auto method = value(local + 8, 2);
+    if (!name_size || name_size > 4096 || !compressed || !value(local + 22, 4) ||
+        (flags & ~0x0806u) || (method != 0 && method != 8) ||
+        value(central + 8, 4) != value(local + 6, 4) || value(central + 16, 4) != value(local + 14, 4) ||
+        value(central + 20, 4) != compressed || value(central + 24, 4) != value(local + 22, 4) ||
+        value(central + 28, 2) != name_size || value(central + 34, 2) || value(central + 42, 4) ||
+        (attributes & 0x18u) || (unix_type && unix_type != 0100000u) ||
+        sizeof central + name_size + value(central + 30, 2) + value(central + 32, 2) != directory_size ||
+        sizeof local + name_size + value(local + 28, 2) + std::uint64_t(compressed) != directory_at) return {};
+    std::string name(name_size, '\0'), directory_name(name_size, '\0');
+    const auto name_at = static_cast<off_t>(directory_at) + static_cast<off_t>(sizeof central);
+    if (!read_exact(name.data(), name.size(), sizeof local) ||
+        !read_exact(directory_name.data(), directory_name.size(), name_at) || name != directory_name) return {};
+    return name;
 }
 // Adapted from PlayTendoh's PS5TitlePart in the Cemu title-list patch.
 fs::path TitlePart(const fs::path& folder, std::string_view name) {
@@ -74,6 +145,13 @@ std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::pa
     result.system = root.system;
     result.folder = GameFolder(root.system, path);
     if (!result.folder && (!Accepts(root.system, relative.filename().string()) || !Regular(path))) return {};
+    // 7z and ZIPs without a definitive member hint stay
+    // visible in its configured system and the launch reader validates the contents.
+    if ((root.system == System::gb || root.system == System::gbc) && Extension(relative.filename().string()) == "zip") {
+        const auto first = SingleZipName(path);
+        const auto other = root.system == System::gb ? System::gbc : System::gb;
+        if (AcceptsArchiveMember(other, first)) return {};
+    }
     if (root.system == System::gamecube || root.system == System::wii) {
         const auto disc = ProbeOpticalDisc(path);
         if ((disc == OpticalDisc::wii && root.system == System::gamecube) ||
@@ -100,10 +178,20 @@ std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::pa
 } // namespace
 
 bool Accepts(System system, std::string_view filename) {
-    if (std::none_of(kSystems.begin(), kSystems.end(), [&](const auto& d) { return d.system == system; })) return false;
-    const auto dot = filename.rfind('.');
-    if (dot == filename.npos || dot == 0 || dot + 1 == filename.size()) return false;
-    return Describe(system).extensions.find("|" + Lower(std::string(filename.substr(dot + 1))) + "|") != std::string_view::npos;
+    const auto& descriptor = Describe(system);
+    return descriptor.system == system && HasExtension(descriptor, Extension(filename));
+}
+
+bool AcceptsArchiveMember(System system, std::string_view filename) {
+    const auto& descriptor = Describe(system);
+    if (descriptor.system != system || !HasExtension(descriptor, "zip") || !ValidRelativePath(filename) ||
+        filename.starts_with('.') || filename.find("/.") != filename.npos ||
+        filename.starts_with("__MACOSX/") || filename.find("/__MACOSX/") != filename.npos) return false;
+    const auto extension = Extension(filename);
+    // Keep GBC's loose GB compatibility. For an archive, a GB cartridge goes
+    // to GB, and the observed Color-specific extensions go to GBC.
+    if (system == System::gbc) return extension == "gbc" || extension == "cgb";
+    return extension != "zip" && extension != "7z" && HasExtension(descriptor, extension);
 }
 
 std::optional<Game> Resolve(std::string_view key, const std::vector<Root>& roots) {
