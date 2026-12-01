@@ -347,9 +347,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     if (homebrew_vita && (system != Systems::System::psvita ||
                          LowerExtension(std::filesystem::path(launch.game_path)) != ".vpk"))
         return Fail("Choose a PlayStation Vita diagnostic VPK package.");
-    if (homebrew_wiiu && (system != Systems::System::wiiu ||
-                         LowerExtension(std::filesystem::path(launch.game_path)) != ".rpx"))
-        return Fail("Choose a Wii U diagnostic RPX program.");
+    const auto wiiu_extension = homebrew_wiiu ? LowerExtension(launch.game_path) : std::string{};
+    const bool wiiu_bundle = wiiu_extension == ".wuhb";
+    if (homebrew_wiiu && (system != Systems::System::wiiu || (!wiiu_bundle && wiiu_extension != ".rpx")))
+        return Fail("Choose a Wii U diagnostic RPX program or WUHB bundle.");
     const bool probe_firmware = inspect_identity && (sega_cd || neogeo || saturn);
     if (without_game_saves && inspect_identity) return Fail("Save snapshots are unavailable in this homebrew adapter.");
     if (inspect_identity && (launch.save_profile_key.empty() || !identity ||
@@ -583,7 +584,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
             Fail("The game is unreadable, empty or larger than this core host supports (" + std::to_string(rom_limit >> 20) + " MiB).");
             return failed();
         }
-        if (homebrew_wiiu && !Systems::HomebrewWiiU::IsDiagnosticRpx(rom_)) {
+        if (homebrew_wiiu && !wiiu_bundle && !Systems::HomebrewWiiU::IsDiagnosticRpx(rom_)) {
             Fail("The Wii U diagnostic program has an invalid RPX header.");
             return failed();
         }
@@ -643,10 +644,11 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     if (load_game && staged_homebrew) {
         int problem = 0;
         const Systems::HomebrewVita::File folder(Systems::OpenDirectoryNoLinks(homebrew_work_directory_, problem));
-        const auto name = homebrew_vita ? "diagnostic.vpk" : "diagnostic.rpx";
+        const auto name = homebrew_vita ? "diagnostic.vpk" : wiiu_bundle ? "diagnostic.wuhb" : "diagnostic.rpx";
         staged_path = homebrew_work_directory_ + "/" + name;
         if (folder.fd < 0 || !WriteAt(folder.fd, name, rom_) ||
-            (homebrew_vita && !Systems::HomebrewVita::ReadArchiveTitle(staged_path, true))) {
+            (homebrew_vita && !Systems::HomebrewVita::ReadArchiveTitle(staged_path, true)) ||
+            (wiiu_bundle && !Systems::HomebrewWiiU::ReadTitle(staged_path, true))) {
             Fail("The homebrew diagnostic could not be staged and verified.");
             return failed();
         }
