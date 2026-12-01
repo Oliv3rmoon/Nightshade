@@ -2315,7 +2315,7 @@ int main(int argc, char **argv)
             stage.shoot(name);
         };
         // Cover selection is available even when the catalogued engine cannot run.
-        stage.press({Key::up, Key::cross});
+        stage.press({Key::up, Key::up, Key::cross});
         expect(stage.launcher->cover_art_open(), "missing engine blocked cover selection");
         stage.press({Key::cross}); finish_cover();
         stage.press({Key::down, Key::cross}); stage.wait(.6f);
@@ -2384,7 +2384,7 @@ int main(int argc, char **argv)
             stage.frame(); std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
         expect(stage.launcher->library_shown() == 1, "search did not isolate the Switch metadata fixture");
-        stage.press({Key::options, Key::up, Key::cross});
+        stage.press({Key::options, Key::up, Key::up, Key::cross});
         expect(stage.launcher->cover_art_open(), "missing Switch title ID blocked cover art");
         stage.wait(.5f); stage.render(); stage.wait(.2f);
         stage.shoot("C05-cover-without-title-metadata");
@@ -2407,7 +2407,8 @@ int main(int argc, char **argv)
         expect(wait_for([&] { return stage.launcher->library_shown() > 0; }), "library did not load before folder discovery");
         const auto open_system_picker = [&] {
             for (int i = 0; i < 20; ++i) stage.press({Key::up});
-            stage.press({Key::right, Key::right, Key::right, Key::cross});
+            for (int i = 0; i < 6; ++i) stage.press({Key::left});
+            stage.press({Key::right, Key::right, Key::right, Key::right, Key::cross});
         };
         open_system_picker();
         stage.press({Key::down, Key::down, Key::right, Key::right, Key::triangle});
