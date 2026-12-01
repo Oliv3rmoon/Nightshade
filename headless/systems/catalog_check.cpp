@@ -9,8 +9,10 @@
 #include "catalog.h"
 #include "config.h"
 #include "native_session.h"
+#include "probe_cache.h"
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -18,6 +20,7 @@
 #include <set>
 #include <sstream>
 #include <sys/stat.h>
+#include <thread>
 
 namespace fs = std::filesystem;
 using namespace Nightshade::Systems;
@@ -330,6 +333,172 @@ static std::string StoredZip(std::initializer_list<std::string_view> members) {
     return files + directory + end;
 }
 
+static void IncrementalProbes(const fs::path& base) {
+    const auto fixture = base / "probe-cache";
+    const auto discs = fixture / "discs";
+    const auto cartridges = fixture / "cartridges";
+    const auto disc = discs / "Disc.iso";
+    const auto zip = cartridges / "Collection/Cart.zip";
+    std::string wii(32, '\0'), gamecube(32, '\0');
+    wii.replace(0x18, 4, "\x5d\x1c\x9e\xa3", 4);
+    gamecube.replace(0x1c, 4, "\xc2\x33\x9f\x3d", 4);
+    const auto mono = StoredZip({"Alpha.gb"});
+    const auto color = StoredZip({"Beta.gbc"});
+    assert(mono.size() == color.size());
+    Put(disc, wii);
+    Put(zip, mono);
+    for (const auto& file : {disc, zip})
+        fs::last_write_time(file, fs::last_write_time(file) - std::chrono::hours(1));
+
+    const std::vector<Root> roots{{System::wii, "usb", discs.string()},
+                                  {System::gamecube, "usb", discs.string()},
+                                  {System::gb, "usb", cartridges.string()},
+                                  {System::gbc, "usb", cartridges.string()}};
+    const auto wii_key = Key({System::wii, "usb", "Disc.iso"});
+    const auto cube_key = Key({System::gamecube, "usb", "Disc.iso"});
+    const auto mono_key = Key({System::gb, "usb", "Collection/Cart.zip"});
+    const auto color_key = Key({System::gbc, "usb", "Collection/Cart.zip"});
+    const auto keys = [](const ScanResult& scan) {
+        std::set<std::string> result;
+        for (const auto& game : scan.games) result.insert(game.key);
+        assert(result.size() == scan.games.size());
+        return result;
+    };
+    const std::set<std::string> original{wii_key, mono_key};
+    assert(keys(Scan(roots)) == original);
+    const auto has_issue = [](const ScanResult& scan, Problem problem) {
+        return std::any_of(scan.issues.begin(), scan.issues.end(), [problem](const Issue& issue) {
+            return issue.problem == problem;
+        });
+    };
+
+    ProbeCache cache;
+    const auto full = [&] {
+        const auto scan = Scan(roots, {}, &cache);
+        assert(scan.issues.empty() && keys(scan) == original);
+        return cache.stats();
+    };
+    auto stats = full();
+    assert(stats.hits == 0 && stats.reads == 4);
+    stats = full();
+    assert(stats.hits == 4 && stats.reads == 0);
+
+    // A partial or cancelled pass can use earlier hints. It cannot replace
+    // the last complete set with an incomplete list of visited files.
+    ScanOptions profile;
+    profile.max_depth = 0;
+    const auto shallow = Scan(roots, profile, &cache);
+    assert(has_issue(shallow, Problem::limit) && keys(shallow) == std::set<std::string>{wii_key});
+    profile = {};
+    profile.max_entries = 1;
+    const auto bounded = Scan(roots, profile, &cache);
+    assert(has_issue(bounded, Problem::limit) && keys(bounded) == std::set<std::string>{wii_key});
+    std::atomic<bool> stop{true};
+    profile = {};
+    profile.stop = &stop;
+    const auto cancelled = Scan(roots, profile, &cache);
+    assert(has_issue(cancelled, Problem::cancelled) && cancelled.games.empty());
+    assert(cache.stats().hits == 0 && cache.stats().reads == 0);
+    stats = full();
+    assert(stats.hits == 4 && stats.reads == 0);
+
+    const auto saved = fixture / "header-probes";
+    assert(cache.save(saved.string()));
+    ProbeCache reloaded;
+    assert(reloaded.load(saved.string()));
+    assert(keys(Scan(roots, {}, &reloaded)) == original);
+    assert(reloaded.stats().hits == 4 && reloaded.stats().reads == 0);
+    const auto contents = [](const fs::path& path) {
+        std::ostringstream text;
+        text << std::ifstream(path, std::ios::binary).rdbuf();
+        return text.str();
+    };
+    const auto original_cache = contents(saved);
+    assert(!original_cache.empty());
+    const auto alias = fixture / "linked-probes";
+    fs::create_symlink(saved, alias);
+    ProbeCache from_alias;
+    assert(!from_alias.load(alias.string()));
+    assert(cache.save(alias.string()));
+    assert(fs::is_regular_file(fs::symlink_status(alias)) && contents(saved) == original_cache);
+    assert(from_alias.load(alias.string()));
+    assert(keys(Scan(roots, {}, &from_alias)) == original);
+    assert(from_alias.stats().hits == 4 && from_alias.stats().reads == 0);
+    auto truncated = original_cache;
+    truncated.pop_back();
+    Put(saved, truncated);
+    assert(!reloaded.load(saved.string()));
+    Put(saved, "invalid cache document");
+    assert(!reloaded.load(saved.string()));
+    (void)reloaded.load((fixture / "absent-cache").string());
+    assert(keys(Scan(roots, {}, &reloaded)) == original);
+    assert(reloaded.stats().hits == 4 && reloaded.stats().reads == 0);
+    ProbeCache empty;
+    assert(!empty.load(saved.string()));
+    assert(keys(Scan(roots, {}, &empty)) == original);
+    assert(empty.stats().hits == 0 && empty.stats().reads == 4);
+
+    const auto rewrite = [](const fs::path& path, const std::string& bytes) {
+        const auto modified = fs::last_write_time(path);
+        struct stat before{}, after{};
+        assert(::stat(path.c_str(), &before) == 0 && static_cast<std::uintmax_t>(before.st_size) == bytes.size());
+        // Leave room for hosts that update change time on a clock tick while
+        // holding the path, inode, size and modification time.
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        Put(path, bytes);
+        fs::last_write_time(path, modified);
+        assert(::stat(path.c_str(), &after) == 0 && before.st_dev == after.st_dev &&
+               before.st_ino == after.st_ino && before.st_size == after.st_size &&
+               fs::last_write_time(path) == modified);
+    };
+
+    rewrite(disc, gamecube);
+    // Launch revalidates the file independently before even refreshing the cache.
+    assert(!Resolve(wii_key, roots) && Resolve(cube_key, roots));
+    profile = {};
+    profile.max_entries = 1;
+    const auto partial_rewrite = Scan(roots, profile, &reloaded);
+    assert(has_issue(partial_rewrite, Problem::limit) && partial_rewrite.games.empty());
+    assert(reloaded.stats().reads == 1);
+    assert((keys(Scan(roots, {}, &reloaded)) == std::set<std::string>{cube_key, mono_key}));
+    // The new Wii hint read during the limited scan was never published.
+    assert(reloaded.stats().hits == 2 && reloaded.stats().reads == 2);
+
+    rewrite(zip, color);
+    assert(!Resolve(mono_key, roots) && Resolve(color_key, roots));
+    assert((keys(Scan(roots, {}, &reloaded)) == std::set<std::string>{cube_key, color_key}));
+    assert(reloaded.stats().hits == 2 && reloaded.stats().reads == 2);
+
+    // Reusing the header does not skip ordinary mutable listing fields,
+    // nor keep entries around after their files leave the drive.
+    const auto cover = discs / "Disc.jpg";
+    Put(cover);
+    const auto with_cover = Scan(roots, {}, &reloaded);
+    const auto covered = std::find_if(with_cover.games.begin(), with_cover.games.end(), [&](const Game& game) {
+        return game.key == cube_key;
+    });
+    assert(covered != with_cover.games.end() && covered->cover == fs::canonical(cover).string());
+    assert(reloaded.stats().hits == 4 && reloaded.stats().reads == 0);
+    assert(fs::remove(zip));
+    assert(keys(Scan(roots, {}, &reloaded)) == std::set<std::string>{cube_key});
+    assert(reloaded.stats().hits == 2 && reloaded.stats().reads == 0 && !Resolve(color_key, roots));
+
+    // A moved root keeps its game key. A different canonical path gets a
+    // fresh header probe even if a drive move preserved the file inode.
+    auto moved = roots;
+    const auto destination = fixture / "moved-discs";
+    fs::rename(discs, destination);
+    moved[0].path = moved[1].path = destination.string();
+    assert(keys(Scan(moved, {}, &reloaded)) == std::set<std::string>{cube_key});
+    assert(reloaded.stats().hits == 0 && reloaded.stats().reads == 2 && !Resolve(cube_key, roots));
+    const auto resolved = Resolve(cube_key, moved);
+    assert(resolved && resolved->path == fs::canonical(destination / "Disc.iso").string());
+    moved[1].id = "relabelled";
+    const auto relabelled = Key({System::gamecube, "relabelled", "Disc.iso"});
+    assert(keys(Scan(moved, {}, &reloaded)) == std::set<std::string>{relabelled});
+    assert(reloaded.stats().hits == 2 && reloaded.stats().reads == 0);
+}
+
 static void ArchiveCatalogFormats(const fs::path& base) {
     const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::snes};
     for (const auto& descriptor : kSystems) {
@@ -519,5 +688,6 @@ int main(int argc, char** argv) {
     PlannedSystems(base);
     AdditionalCatalogFormats(base);
     ArchiveCatalogFormats(base);
-    std::cout << "PASS: 23-system catalog, mixed library, folder dumps, stable identities, media removal, symlink replacement, limits, cancellation, strict configuration, planned PS2/PS3 listing, disc classification, Wii U casing, Switch 2 NUP listing, classic ZIP and 7z routing, media pruning and launch refusal\n";
+    IncrementalProbes(base);
+    std::cout << "PASS: 23-system catalog, mixed library, folder dumps, stable identities, media removal, symlink replacement, limits, cancellation, strict configuration, planned PS2/PS3 listing, disc classification, Wii U casing, Switch 2 NUP listing, classic ZIP and 7z routing, media pruning, incremental header probes and launch refusal\n";
 }

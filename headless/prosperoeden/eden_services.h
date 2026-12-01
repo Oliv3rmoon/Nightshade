@@ -7,7 +7,9 @@
 #include "mods.h"
 #include "pe/ui/services.hpp"
 #include "remote/remote.h"
+#include "systems/file_stamp.h"
 #include "systems/library_roots.h"
+#include "systems/probe_cache.h"
 
 #include <atomic>
 #include <chrono>
@@ -35,6 +37,7 @@ public:
     std::string version() override;
 
     std::vector<pe::ui::Game> games() override;
+    std::chrono::seconds library_refresh_interval() override { return std::chrono::seconds{20}; }
     std::string game_path(const std::string& file) override;
     bool game_exists(const std::string& file) override;
     std::string game_launch_problem(const std::string& file) override;
@@ -181,10 +184,24 @@ private:
     std::string launch_error_;
     std::string setup_; // what is missing from keys and firmware; empty when ready
     std::mutex bridge_; // Eden's metadata reader keeps state between calls: one caller at a time
+    Nightshade::Systems::ProbeCache library_probes_; // under bridge_
+    bool library_probes_loaded_ = false;
+    std::mutex discovery_probes_lock_;
+    Nightshade::Systems::ProbeCache discovery_probes_;
+    bool discovery_probes_loaded_ = false;
     // Each game's own folder in roms/ by its title ID, as the Library last found it (issue 168).
     Eden::Mods::Places ModPlaces(std::uint64_t title_id);
     std::mutex game_folders_lock_;
     std::map<std::uint64_t, std::string> game_folders_;
+    // Previous scan's self-contained Switch metadata, used only with bridge_ held.
+    struct SwitchMetadata {
+        Nightshade::Systems::FileStamp stamp;
+        std::string title;
+        std::uint64_t title_id = 0;
+        bool wrote_cover = false;
+    };
+    std::map<std::string, SwitchMetadata> switch_metadata_;
+    std::map<std::string, std::optional<Nightshade::Systems::FileStamp>> switch_metadata_keys_;
     // The download sources' games as titles (Remote::Titles), read again when their lists changed:
     // the menu asks for its downloads four times a second.
     std::vector<Eden::Remote::Title> Titles();

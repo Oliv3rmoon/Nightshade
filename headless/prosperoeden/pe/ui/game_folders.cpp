@@ -150,7 +150,7 @@ void Launcher::press_game_folders(Key key) {
     std::string error;
     const bool saved = services_.change_game_folder(folder_system_, path, add, error);
     // A rename can take effect ahead of a reported storage sync failure.
-    library_roots_changed_ = true;
+    library_refresh_pending_ = true;
     if (add) {
         bool added = saved;
         if (!saved) {

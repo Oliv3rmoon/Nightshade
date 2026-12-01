@@ -42,7 +42,8 @@ class Launcher
 {
   public:
     // first_start: the app just opened (false after returning from a game).
-    Launcher(Services &services, Textures &textures, const Fonts &fonts, bool first_start);
+    Launcher(Services &services, Textures &textures, const Fonts &fonts, bool first_start,
+             std::future<std::vector<Game>> previous_scan = {});
     ~Launcher();
     Launcher(const Launcher &) = delete;
     Launcher &operator=(const Launcher &) = delete;
@@ -51,6 +52,8 @@ class Launcher
     // is only named in About.
     void accept_update_offer(const UpdateOffer& offer) { update_=offer; update_version_=offer.version; update_test_build_=offer.test_build; notes_laid_out_=false; update_waiting_=offer.installable && prefs_.update_notices; }
     bool take_launcher_picker() { return std::exchange(launcher_picker_, false); }
+    // An active runtime pack and the built-in launcher share one scan when switching.
+    std::future<std::vector<Game>> take_library_scan() { return std::move(scan_); }
     void press(Key key);
     void update(float dt);
     void draw(gfx::DrawList &list);
@@ -84,6 +87,7 @@ class Launcher
     bool system_settings_requested() const { return system_settings_requested_; }
     bool managing_game_folders() const { return modal_ == Modal::game_folders; }
     bool game_folders_scanning() const { return folder_scan_.valid(); }
+    bool library_scanning() const { return scan_.valid(); }
     std::size_t suggested_game_folders() const { return folder_mode_ == FolderMode::results ? folder_results_.folders.size() : 0; }
     bool cover_art_open() const { return modal_ == Modal::cover_art; }
     bool cover_art_busy() const { return cover_browse_task_.valid() || cover_change_task_.valid(); }
@@ -267,8 +271,10 @@ class Launcher
 
     // ---- library and game settings (library.cpp) ----
     // The game list is read beside the menu: reading every game takes a moment.
-    void start_scan();
+    void start_scan(bool automatic = false);
     void finish_scan();
+    bool automatic_scan_allowed() const;
+    void poll_library_refresh(float dt);
     void apply_games(std::vector<Game> games);
     void name_home_games();
     // The home screen's content, with its game's mods counted.
@@ -694,6 +700,9 @@ class Launcher
     // library
     std::vector<Game> games_;
     std::future<std::vector<Game>> scan_; // the list being read
+    bool library_refresh_pending_ = false;
+    bool scan_automatic_ = false;
+    float library_scan_age_ = 0.0f;
     bool games_loaded_ = false;
     ListView library_;
     bool selected_docked_ = true;
@@ -784,7 +793,6 @@ class Launcher
     std::uint64_t sources_generation_ = 0; // the sources' games as the Library's list has them
     bool lists_asked_ = false;             // the player asked for the game lists: the menu says when they are in
     float sources_wait_ = 0.0f;
-    bool rescan_ = false;                  // the list is read again once the current reading is in
     Game download_game_;                   // the game the download dialog shows (and then starts)
     std::string download_file_;            // its file once there (as its source names it)
     bool download_open_ = false;
@@ -869,7 +877,7 @@ class Launcher
     Nightshade::Systems::DiscoveryResult folder_results_;
     std::atomic<bool> folder_stop_{false};
     std::future<Nightshade::Systems::DiscoveryResult> folder_scan_;
-    bool folder_remove_armed_ = false, library_roots_changed_ = false;
+    bool folder_remove_armed_ = false;
     int system_game_ = -1;
     int system_game_action_ = 0;
     int library_header_ = -1;          // the focus on the search (0) or a filter (1-3); -1 on the grid

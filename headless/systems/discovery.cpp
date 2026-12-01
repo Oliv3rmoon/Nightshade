@@ -55,7 +55,7 @@ bool RootScansFolder(std::string_view path, std::string_view root) {
 }
 
 DiscoveryResult SuggestGameFolders(System system, const std::string& selected,
-                                   const std::vector<Root>& known, const ScanOptions& options) {
+                                   const std::vector<Root>& known, const ScanOptions& options, ProbeCache* cache) {
     namespace fs = std::filesystem;
     const auto fail = [](const char* message) -> DiscoveryResult { return {{}, message, false}; };
     const auto cancelled = [&] { return options.stop && options.stop->load(); };
@@ -102,7 +102,7 @@ DiscoveryResult SuggestGameFolders(System system, const std::string& selected,
     if (std::find(registered.begin(), registered.end(), canonical) != registered.end())
         return cancelled() ? fail(cancellation) : DiscoveryResult{};
 
-    const auto scanned = Scan({{system, "discovery", canonical}}, options);
+    const auto scanned = Scan({{system, "discovery", canonical}}, options, cache);
     if (cancelled()) return fail(cancellation);
     DiscoveryResult result;
     for (const auto& issue : scanned.issues) {

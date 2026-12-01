@@ -28,6 +28,7 @@ bool RootScansFolder(std::string_view path, std::string_view root);
 // error or cancellation returns no suggestions. An incomplete scan can
 // return useful suggestions and sets limited.
 DiscoveryResult SuggestGameFolders(System system, const std::string& selected,
-                                   const std::vector<Root>& known, const ScanOptions& options = {});
+                                   const std::vector<Root>& known, const ScanOptions& options = {},
+                                   ProbeCache* cache = nullptr);
 
 } // namespace Nightshade::Systems

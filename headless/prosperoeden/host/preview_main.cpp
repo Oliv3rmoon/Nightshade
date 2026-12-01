@@ -2248,6 +2248,24 @@ int main(int argc, char **argv)
         stage.press({Key::circle, Key::circle});
         expect(wait_for([&] { return stage.launcher->library_shown() == 0; }), "forgotten folder still appears in the library");
         expect(services.launch_commits == commits && !stage.launcher->done(), "folder management started a game");
+
+        // A filesystem change arriving outside the launcher is picked up by its next timed scan.
+        expect(wait_for([&] { return !stage.launcher->library_scanning(); }), "explicit folder rescan did not finish");
+        open_system_picker();
+        services.library_refresh_period = std::chrono::seconds{1};
+        const auto scan_count = services.library_scan_count.load();
+        std::string folder_error;
+        expect(services.change_game_folder(nes, nes_folder, true, folder_error),
+               "could not simulate an external game folder change");
+        stage.wait(2.0f);
+        expect(services.library_scan_count == scan_count, "timed scan ran while the one-system picker was open");
+        stage.press({Key::circle});
+        expect(wait_for([&] { return stage.launcher->library_shown() == 3; }),
+               "timed scan did not discover the folder without losing the active NES filter");
+        services.library_refresh_period = {};
+        stage.wait(.4f);
+        stage.shoot("F06-timed-library-refresh");
+        expect(services.launch_commits == commits && !stage.launcher->done(), "timed library refresh started a game");
     }
     else
         pictures(stage);

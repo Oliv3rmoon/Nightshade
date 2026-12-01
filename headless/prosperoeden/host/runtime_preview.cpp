@@ -89,6 +89,8 @@ int main(int argc,char**argv) {
             else if(command=="capture"){capture(arg);}
             else if(command=="loading"){loading(arg.empty()?0.5f:std::stof(arg));}
             else if(command=="status"){std::cout<<"STATE active="<<launcher.active_id()<<" done="<<launcher.done()<<" game="<<launcher.selected_game()<<" error="<<launcher.error()<<std::endl;}
+            else if(command=="library-refresh"){services.library_refresh_period=std::chrono::seconds{std::stoi(arg)};}
+            else if(command=="library-scans"){std::cout<<"SCANS "<<services.library_scan_count.load()<<std::endl;}
             else if(command=="picker"){launcher.open_picker();tick(2);}
             else if(command=="appearance"){std::cout<<"APPEARANCE "<<services.preferences().theme<<" "<<services.preferences().accent<<" "<<pe::ui::accent_index()<<std::endl;}
             else if(command=="crash"){services.crash_report=arg;launcher.select("builtin");tick(120);}

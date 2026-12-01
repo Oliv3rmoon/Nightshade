@@ -196,6 +196,8 @@ struct RuntimeLauncher::Impl {
     // Mixer clip references remain valid until the frontend has stopped its audio thread.
     std::vector<std::unique_ptr<Pack>> retired;
     std::vector<Json> installed; RuntimeCatalog catalog; std::future<std::vector<Game>> scan;
+    bool catalog_refresh_pending = false;
+    float catalog_age = 0.0f;
     std::future<Eden::Multiplayer::RoomDirectory> directory; Eden::Multiplayer::RoomDirectory room_directory;
     std::atomic<bool> stop{false}; std::future<std::optional<std::string>> keyboard;
     Json keyboard_status = { {"ready",false} }, launch = {{"stage","idle"}}, offer;
@@ -220,7 +222,26 @@ struct RuntimeLauncher::Impl {
         if (auto* found = catalog.find(file)) return *found;
         throw std::runtime_error("Game is no longer in the library");
     }
-    void refresh() { if (!scan.valid()) scan = std::async(std::launch::async, [&] { return services.games(); }); }
+    void refresh() { catalog_refresh_pending = true; }
+    void poll_catalog(float dt) {
+        if (!pack) return;
+        const bool ready = !picker && !updates_page && !commit_started && !exit_update && selected.empty() &&
+                           launch.value("stage", "idle") == "idle" && services.filesystem_access() == 0;
+        if (scan.valid()) {
+            if (!ready || scan.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                return;
+            try { catalog.replace(scan.get()); }
+            catch (const std::exception& error) { last_error = error.what(); }
+            catalog_age = 0.0f;
+        }
+        catalog_age += dt;
+        const auto interval = services.library_refresh_interval();
+        const bool due = interval > std::chrono::seconds::zero() && catalog_age >= interval.count();
+        if (ready && (catalog_refresh_pending || due)) {
+            scan = std::async(std::launch::async, [service = &services] { return service->games(); });
+            catalog_refresh_pending = false;
+        }
+    }
     void discover() {
         installed.clear(); discovery_error.clear(); const auto root = data_root + "/launchers";
         std::string details;
@@ -373,8 +394,19 @@ struct RuntimeLauncher::Impl {
             }
             if (save && !write_json(data_root + "/config/launcher.json",{{"schema",1},{"selected",id}})) throw std::runtime_error("Could not save launcher selection");
             if (pack) { call(*pack,"shutdown"); write_json(data_root+"/config/launcher-state/"+pack->id+".json",pack->state); release_textures(); pack->audio_fence=mixer?mixer->stop_all_fenced():0; retired.push_back(std::move(pack)); }
+            if (builtin) scan = builtin->take_library_scan();
             builtin.reset(); pack = std::move(candidate); active = id; picker = false; next_id.clear();
-            if (pack) { pack->live = true; if(catalog.empty()) refresh(); } else { catalog.release_cached_views(); use_theme(services.preferences().theme); builtin = std::make_unique<Launcher>(services,covers,fonts,first_start); if(offer.is_object() && offer.contains("version")) builtin->accept_update_offer(offer.get<UpdateOffer>()); }
+            if (pack) {
+                pack->live = true;
+                source_generation = services.sources().generation;
+                refresh();
+            } else {
+                catalog.release_cached_views();
+                catalog_refresh_pending = false;
+                use_theme(services.preferences().theme);
+                builtin = std::make_unique<Launcher>(services, covers, fonts, first_start, std::move(scan));
+                if (offer.is_object() && offer.contains("version")) builtin->accept_update_offer(offer.get<UpdateOffer>());
+            }
             if(save) { last_error.clear(); auto_checked=false; }
             std::fprintf(stderr,"PE_LAUNCHER_SELECTED id=%s\n",id.c_str()); return true;
         } catch (const std::exception& error) { last_error = error.what(); std::fprintf(stderr,"PE_LAUNCHER_REJECTED id=%s reason=%s\n",id.c_str(),last_error.c_str()); return false; }
@@ -697,7 +729,7 @@ struct RuntimeLauncher::Impl {
     void update(float dt) {
         time+=dt; poll+=dt; catalog_poll+=dt; update_packs(dt);
         if(pack && catalog_poll>=2.0f) { catalog_poll=0; const auto sources=services.sources(); if(sources.generation!=source_generation) { source_generation=sources.generation; refresh(); } }
-        if(scan.valid() && scan.wait_for(std::chrono::seconds(0))==std::future_status::ready) { try { catalog.replace(scan.get()); } catch(const std::exception& e) {last_error=e.what();} }
+        poll_catalog(dt);
         if(directory.valid() && directory.wait_for(std::chrono::seconds(0))==std::future_status::ready) { try {room_directory=directory.get();}catch(const std::exception& e){room_directory.error=e.what();} }
         if(keyboard.valid() && keyboard.wait_for(std::chrono::seconds(0))==std::future_status::ready) { try {const auto text=keyboard.get(); keyboard_status={{"ready",true},{"cancelled",!text},{"text",text.value_or("")}};}catch(const std::exception& e){keyboard_status={{"ready",true},{"error",e.what()}};} }
         const bool poll_services=poll>=0.25f;
