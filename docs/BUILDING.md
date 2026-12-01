@@ -438,6 +438,32 @@ CORE --core-id ppsspp --psp-elf PATH/signal-garden.elf` with the built library
 and its adjacent receipt and archives. Carry the same pinned archives and
 patches with any copy of the assessment binary.
 
+### PlayStation Vita homebrew host assessment
+
+The Linux x86_64 assessment runs the original Ripple Lights application through
+the Nightshade libretro session. It checks the 960×544 OpenGL frame, Cross input,
+cleanup, and preservation of the frontend's graphics state. Ripple Lights needs
+no Vita firmware. PS5 playback remains planned.
+
+Build the diagnostic with [VitaSDK](https://docs.vitasdk.org/) and CMake.
+
+```sh
+cmake -S tools/vita-diagnostic -B build/vita-diagnostic \
+  -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DCMAKE_BUILD_TYPE=Release
+cmake --build build/vita-diagnostic
+```
+
+On Linux, use Mesa EGL/OpenGL development libraries and the assessed x86_64
+[Vita3K libretro build](https://buildbot.libretro.com/nightly/linux/x86_64/latest/)
+from November 30, 2026, built from [core commit `5ca83a84`](https://github.com/WizzardSK/vita3k-libretro/tree/5ca83a84d636d7f35ea5091763d18e11af914d4d).
+The check verifies the binary digest. It opens the diagnostic from a temporary
+copy, uses temporary emulator storage, and removes the working directory on exit.
+
+```sh
+EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-session.py \
+  /path/to/vita3k_libretro.so --core-id vita3k --vita-vpk build/vita-diagnostic/ripple-lights.vpk
+```
+
 ## Host tools
 
 `make toolchain` checks them: `clang-18`, `lld-18` and the LLVM 18 tools, `cmake`, `ninja`,

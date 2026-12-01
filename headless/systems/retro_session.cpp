@@ -8,6 +8,7 @@
 #include "disc_media.h"
 #include "catalog.h"
 #include "directory_fd.h"
+#include "homebrew_vita.h"
 #include "rom_archive.h"
 #include "../update_check/self_update_sha256.h"
 #include <nlohmann/json.hpp>
@@ -112,7 +113,10 @@ bool ReadGameFile(const std::string& path, std::size_t limit, std::vector<std::u
     bytes.reserve(static_cast<std::size_t>(st.st_size));
     return ReadContents(file.get(), limit, bytes) && !bytes.empty();
 }
-std::string CreateHomebrewWorkDirectory(const std::string& profile) {
+bool RunsWithoutGameSaves(std::string_view core) {
+    return core == "ppsspp" || core == "azahar" || core == "vita3k";
+}
+std::string CreateHomebrewWorkDirectory(const std::string& profile, std::string_view prefix) {
     namespace fs = std::filesystem;
     int failure = 0;
     struct Directory {
@@ -126,7 +130,7 @@ std::string CreateHomebrewWorkDirectory(const std::string& profile) {
     if (error) return {};
     const auto unique = std::chrono::steady_clock::now().time_since_epoch().count();
     for (unsigned attempt = 0; attempt < 32; ++attempt) {
-        const auto name = ".3ds-work-" + std::to_string(unique) + "-" + std::to_string(attempt);
+        const auto name = std::string(prefix) + std::to_string(unique) + "-" + std::to_string(attempt);
         const auto path = (base / name).string();
         if (::mkdirat(parent.fd, name.c_str(), 0700) == 0) return path;
         if (errno != EEXIST) return {};
@@ -323,12 +327,18 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool dreamcast = launch.core_id == "flycast";
     const bool psp = launch.core_id == "ppsspp";
     const bool homebrew3ds = launch.core_id == "azahar";
-    if ((psp || homebrew3ds) && resume) return Fail("Frame resume is unavailable in this homebrew adapter.");
+    const bool homebrew_vita = launch.core_id == "vita3k";
+    const bool transient_homebrew = homebrew3ds || homebrew_vita;
+    const bool without_game_saves = RunsWithoutGameSaves(launch.core_id);
+    if (without_game_saves && resume) return Fail("Frame resume is unavailable in this homebrew adapter.");
     if (homebrew3ds && (system != Systems::System::n3ds ||
                        LowerExtension(std::filesystem::path(launch.game_path)) != ".3dsx"))
         return Fail(std::string(Systems::kHomebrew3dsMediaProblem));
+    if (homebrew_vita && (system != Systems::System::psvita ||
+                         LowerExtension(std::filesystem::path(launch.game_path)) != ".vpk"))
+        return Fail("Choose a PlayStation Vita diagnostic VPK package.");
     const bool probe_firmware = inspect_identity && (sega_cd || neogeo || saturn);
-    if ((psp || homebrew3ds) && inspect_identity) return Fail("Save snapshots are unavailable in this homebrew adapter.");
+    if (without_game_saves && inspect_identity) return Fail("Save snapshots are unavailable in this homebrew adapter.");
     if (inspect_identity && (launch.save_profile_key.empty() || !identity ||
         Systems::Describe(system).engine != Systems::Engine::libretro ||
         Systems::Describe(system).core != launch.core_id ||
@@ -341,13 +351,13 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         if (launch.core_id == "mesens" && !api.save_files) return Fail("The Satellaview core is missing its protected save interface.");
         if (launch.core_id == "pokemini" && !api.exit_save_ram) return Fail("The Pokemon Mini core is missing its save interface.");
         if (psp && (api.save_files || api.exit_save_ram)) return Fail("The PSP homebrew core must run without a game save interface.");
-        if (homebrew3ds && (api.save_files || api.exit_save_ram))
-            return Fail("The Nintendo 3DS homebrew core reported unsupported save interfaces.");
+        if (transient_homebrew && (api.save_files || api.exit_save_ram))
+            return Fail("This homebrew core reported unsupported save interfaces.");
         if (probe_firmware && api.save_files)
             return Fail("This emulator does not provide a read-only firmware identity check.");
     }
     if (!Systems::ValidRootId(launch.core_id) || launch.core_revision.empty() || launch.game_key.empty() || launch.save_directory.empty() ||
-        (!homebrew3ds && launch.system_directory.empty()))
+        (!transient_homebrew && launch.system_directory.empty()))
         return Fail("The emulator's game, save or BIOS configuration is incomplete.");
     Session* empty = nullptr;
     if (!active_.compare_exchange_strong(empty, this)) return Fail("Another emulator session is still running.");
@@ -384,7 +394,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     }
 #endif
     save_base_ = SaveBaseFor(launch.save_directory, launch.game_key);
-    if (load_game && !psp && !homebrew3ds) {
+    if (load_game && !without_game_saves) {
         const auto scope = BatterySnapshot::ScopeDigest(launch.game_key, launch.save_profile_key);
         const auto restored = BatterySnapshot::RecoverRestore(save_base_, scope);
         if (restored != BatterySnapshot::RestoreResult::no_journal &&
@@ -400,7 +410,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool gamewatch = launch.core_id == "gw";
     const bool gearsystem = launch.core_id == "gearsystem";
     const bool genesis = blastem && !sega_cd;
-    const bool only_memory = gamewatch || gearsystem || genesis || neogeo || dreamcast || psp;
+    const bool read_regular_file = gamewatch || gearsystem || genesis || neogeo || dreamcast || psp || homebrew_vita;
     bool streamed_disc = playstation;
     if (!inspect_options) {
         const std::filesystem::path game_path(launch.game_path);
@@ -408,7 +418,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         if (launch.core_id == "melondsds") rom_limit = 512u << 20;
         if (genesis) rom_limit = kBlastEmMaxCartridge;
         if (dreamcast) rom_limit = 16u << 20;
-        if (psp) rom_limit = 8u << 20;
+        if (psp || homebrew_vita) rom_limit = 8u << 20;
         const auto extension = LowerExtension(game_path);
         if (dreamcast && (system != Systems::System::dreamcast || extension != ".elf")) {
             Fail(std::string(Systems::kDreamcastMediaProblem));
@@ -418,7 +428,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
             Fail(std::string(Systems::kPspMediaProblem));
             return failed();
         }
-        if ((only_memory || pc_engine || sega_cd || saturn) && (Systems::Describe(system).core != launch.core_id ||
+        if ((read_regular_file || pc_engine || sega_cd || saturn) && (Systems::Describe(system).core != launch.core_id ||
                                            !Systems::Accepts(system, game_path.filename().string()))) {
             if (gamewatch) Fail("Choose an MGW simulator from the Game & Watch library.");
             else if (gearsystem) Fail("Choose a Master System or Game Gear cartridge from its matching library.");
@@ -552,7 +562,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
                 Fail("There is not enough memory to open this game archive.");
                 return failed();
             }
-        } else if (!((inspect_identity || only_memory || pc_engine) ? ReadGameFile(launch.game_path, rom_limit, rom_) :
+        } else if (!((inspect_identity || read_regular_file || pc_engine) ? ReadGameFile(launch.game_path, rom_limit, rom_) :
                                                 Read(launch.game_path, rom_limit, rom_)) || rom_.empty()) {
             Fail("The game is unreadable, empty or larger than this core host supports (" + std::to_string(rom_limit >> 20) + " MiB).");
             return failed();
@@ -587,20 +597,35 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         }
 #endif
         if (inspect_identity && !probe_firmware) return Close();
-        if (load_game && !psp && !homebrew3ds) {
+        if (load_game && !without_game_saves) {
             std::error_code ec;
             std::filesystem::create_directories(launch.save_directory, ec);
             if (ec) { Fail("The game's save folder is not writable."); return failed(); }
         }
     }
-    if (load_game && homebrew3ds) {
-        homebrew3ds_work_directory_ = CreateHomebrewWorkDirectory(launch.save_directory);
-        if (homebrew3ds_work_directory_.empty()) {
-            Fail("The private Nintendo 3DS homebrew working directory could not be opened.");
+    if (load_game && transient_homebrew) {
+        homebrew_work_directory_ = CreateHomebrewWorkDirectory(launch.save_directory,
+                                                              homebrew_vita ? ".vita-work-" : ".3ds-work-");
+        if (homebrew_work_directory_.empty()) {
+            Fail("A private homebrew working directory could not be opened.");
             return failed();
         }
     }
-    if (!launch.settings_directory.empty()) {
+    std::string vita_package;
+    if (load_game && homebrew_vita) {
+        int problem = 0;
+        const Systems::HomebrewVita::File folder(Systems::OpenDirectoryNoLinks(homebrew_work_directory_, problem));
+        constexpr auto package_name = "diagnostic.vpk";
+        vita_package = homebrew_work_directory_ + "/" + package_name;
+        if (folder.fd < 0 || !WriteAt(folder.fd, package_name, rom_) ||
+            !Systems::HomebrewVita::ReadArchiveTitle(vita_package, true)) {
+            Fail("The Vita diagnostic package could not be staged and verified.");
+            return failed();
+        }
+        launch_.system_directory = homebrew_work_directory_ + "/system";
+        launch_.save_directory = homebrew_work_directory_ + "/save";
+    }
+    if (!homebrew_vita && !launch.settings_directory.empty()) {
         options_file_ = launch.settings_directory + "/" + launch.core_id + "-" +
             Hex(Hash(launch.game_key.data(), launch.game_key.size())) + ".json";
         const auto& descriptor = Systems::Describe(system);
@@ -620,7 +645,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         Close();
         return registered || Fail("The DS setup controls could not be read.");
     }
-    if (inspect_options && homebrew3ds) return Close();
+    if (inspect_options && transient_homebrew) return Close();
     BatterySnapshot::Members before{};
     save_files_.Reset();
     save_files_directory_ = save_base_ + ".virtual";
@@ -670,6 +695,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         Fail("The Nintendo 3DS core did not report its homebrew-only media support.");
         return failed();
     }
+    if (homebrew_vita && (!info.need_fullpath || !info.valid_extensions || !MatchesExtension(info.valid_extensions, "vpk"))) {
+        Fail("The Vita core did not report full-path VPK support.");
+        return failed();
+    }
     const std::string core_identity = launch.core_id + ":" + launch.core_revision + ":" +
                                       (info.library_version ? info.library_version : "unknown");
     core_digest_ = Hash(core_identity.data(), core_identity.size());
@@ -682,12 +711,12 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     // opt into in-memory content per extension.
     const bool use_memory = !streamed_disc && (pc_engine || genesis || !info.need_fullpath ||
                                               (archived_ && archived_->memory_override));
-    const auto& path = archived_ ? archived_->virtual_path : launch_.game_path;
+    const auto& path = homebrew_vita ? vita_package : archived_ ? archived_->virtual_path : launch_.game_path;
     const auto* core_path = homebrew3ds ? "homebrew.3dsx" : (dreamcast || psp) ? "homebrew.elf" : path.c_str();
     const retro_game_info game{core_path,
                                use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
     if (!api_.load_game(&game)) {
-        Fail((gamewatch || blastem || neogeo || saturn || dreamcast || psp || homebrew3ds) && !core_error_.empty() ?
+        Fail((gamewatch || blastem || neogeo || saturn || dreamcast || without_game_saves) && !core_error_.empty() ?
             core_error_ : "The emulator could not load this game.");
         return failed();
     }
@@ -697,9 +726,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         Fail("The PSP homebrew core must run without persistent game saves or save states.");
         return failed();
     }
-    if (homebrew3ds && (api_.serialize_size() || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) ||
-                       api_.get_memory_size(RETRO_MEMORY_RTC))) {
-        Fail("The Nintendo 3DS homebrew core reported unsupported saves or save states.");
+    if (transient_homebrew && (api_.serialize_size() || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) ||
+                              api_.get_memory_size(RETRO_MEMORY_RTC))) {
+        Fail("This homebrew core reported unsupported saves or save states.");
         return failed();
     }
     if (sega_cd) {
@@ -760,6 +789,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     }
     api_.get_system_av_info(&av_);
     if (!ValidAV(av_)) { Fail("The emulator returned unsupported video or audio timing."); return failed(); }
+    if (homebrew_vita && !hardware_requested_) {
+        Fail("The Vita core did not request an OpenGL context.");
+        return failed();
+    }
     if (hardware_requested_) {
         if (!host_.OpenHardware(hardware_, av_.geometry)) {
             host_.CloseHardware();
@@ -772,7 +805,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     }
     for (unsigned player = 0; player < joypad_ports_; ++player)
         api_.set_controller_port_device(player, RETRO_DEVICE_JOYPAD);
-    if (psp || homebrew3ds) return true;
+    if (without_game_saves) return true;
     if (!LoadRam(before)) return failed();
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
     if (achievements_) {
@@ -841,13 +874,13 @@ bool Session::Close() {
     report_content_.reset();
     exit_battery_.reset();
     undo_load_state_.reset();
-    if (!homebrew3ds_work_directory_.empty()) {
+    if (!homebrew_work_directory_.empty()) {
         std::error_code error;
-        std::filesystem::remove_all(homebrew3ds_work_directory_, error);
-        homebrew3ds_work_directory_.clear();
+        std::filesystem::remove_all(homebrew_work_directory_, error);
+        homebrew_work_directory_.clear();
         if (error) {
             active_ = nullptr;
-            return Fail("The private Nintendo 3DS working directory could not be removed.");
+            return Fail("The private homebrew working directory could not be removed.");
         }
     }
     active_ = nullptr;
@@ -901,7 +934,7 @@ SaveReadiness Session::SaveStatus() const {
     return save_readiness_;
 }
 bool Session::WriteRam(bool exiting) {
-    if (loaded_ && (launch_.core_id == "ppsspp" || launch_.core_id == "azahar")) {
+    if (loaded_ && RunsWithoutGameSaves(launch_.core_id)) {
         error_.clear();
         return true;
     }
@@ -1002,7 +1035,7 @@ bool Session::Unserialize(const void* data, std::size_t size) {
     return result;
 }
 bool Session::AllowsSaveStates() const {
-    if (launch_.core_id == "ppsspp" || launch_.core_id == "azahar") return false;
+    if (RunsWithoutGameSaves(launch_.core_id)) return false;
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
     if (achievements_) return achievements_->Allows(Achievements::Action::save_state);
 #endif
@@ -1400,8 +1433,8 @@ bool Session::Environment(unsigned command, void* data) {
         return true;
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
         if (self->launch_.core_id == "azahar") {
-            const bool ready = !self->homebrew3ds_work_directory_.empty();
-            *static_cast<const char**>(data) = ready ? self->homebrew3ds_work_directory_.c_str() : nullptr;
+            const bool ready = !self->homebrew_work_directory_.empty();
+            *static_cast<const char**>(data) = ready ? self->homebrew_work_directory_.c_str() : nullptr;
             return ready;
         }
         if (self->inspecting_identity_ || self->launch_.core_id == "flycast" || self->launch_.core_id == "ppsspp") {
@@ -1444,6 +1477,10 @@ bool Session::Environment(unsigned command, void* data) {
         if (format != RETRO_PIXEL_FORMAT_0RGB1555 && format != RETRO_PIXEL_FORMAT_RGB565 && format != RETRO_PIXEL_FORMAT_XRGB8888) return false;
         self->pixel_format_ = format; return true;
     }
+    case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
+        if (self->launch_.core_id != "vita3k") return false;
+        *static_cast<unsigned*>(data) = RETRO_HW_CONTEXT_OPENGL_CORE;
+        return true;
     case RETRO_ENVIRONMENT_SET_HW_RENDER: {
         if (self->launch_.core_id == "ppsspp") return false;
         auto& request = *static_cast<retro_hw_render_callback*>(data);
@@ -1521,6 +1558,14 @@ bool Session::Environment(unsigned command, void* data) {
     case RETRO_ENVIRONMENT_GET_VARIABLE: {
         auto* variable = static_cast<retro_variable*>(data);
         if (!variable->key) return false;
+        if (self->launch_.core_id == "vita3k") {
+            const std::string_view key(variable->key);
+            if (key == "vita3k_backend_renderer") variable->value = "opengl";
+            else if (key == "vita3k_cpu_opt" || key == "vita3k_http_enable" ||
+                     key == "vita3k_psn_signed_in") variable->value = "disabled";
+            else variable->value = nullptr; // Keep the diagnostic at the pinned core's defaults.
+            return variable->value != nullptr;
+        }
         const auto found = self->options_.find(variable->key);
         variable->value = found == self->options_.end() ? nullptr : found->second.selected.c_str();
         return variable->value != nullptr;

@@ -167,7 +167,7 @@ private:
     std::size_t budget_ = 1u << 20;
 };
 
-inline std::optional<std::string> ReadArchiveTitle(const std::filesystem::path& path) {
+inline std::optional<std::string> ReadArchiveTitle(const std::filesystem::path& path, bool diagnostic = false) {
     int error = 0;
     const File folder(OpenDirectoryNoLinks(path.parent_path().native(), error));
     if (folder.fd < 0) return {};
@@ -179,7 +179,7 @@ inline std::optional<std::string> ReadArchiveTitle(const std::filesystem::path& 
     auto& zip = reader.zip;
     if (!mz_zip_reader_init(&zip, size, MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY)) return {};
     const auto count = mz_zip_reader_get_num_files(&zip);
-    if (count < 2 || count > 4096) return {};
+    if (count < 2 || count > 4096 || (diagnostic && count != 2)) return {};
     std::optional<mz_zip_archive_file_stat> sfo;
     bool eboot = false;
     for (mz_uint i = 0; i < count; ++i) {
@@ -196,7 +196,8 @@ inline std::optional<std::string> ReadArchiveTitle(const std::filesystem::path& 
         if (!mz_zip_reader_file_stat(&zip, i, &entry) || !reader.ValidEntry(entry, member) ||
             !mz_zip_validate_file(&zip, i, MZ_ZIP_FLAG_VALIDATE_HEADERS_ONLY)) return {};
         if (member == "eboot.bin") {
-            if (eboot) return {};
+            if (eboot || (diagnostic && (entry.m_uncomp_size > (8u << 20) ||
+                                          !mz_zip_validate_file(&zip, i, 0)))) return {};
             eboot = true;
         } else {
             if (sfo || entry.m_uncomp_size > kMaxSfoBytes || entry.m_comp_size > kMaxSfoBytes) return {};
