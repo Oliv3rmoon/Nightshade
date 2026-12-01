@@ -171,6 +171,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     integer_scaling_ = false;
     update_option_display_ = nullptr; updating_option_display_ = false;
     save_allowed_ = false;
+    save_readiness_ = SaveReadiness::current;
     loaded_battery_bytes_ = 0; has_run_ = false; battery_saved_for_exit_ = false;
     pixel_format_ = RETRO_PIXEL_FORMAT_0RGB1555;
     av_ = {};
@@ -408,6 +409,7 @@ bool Session::Run() {
     has_run_ = true;
     if (shutdown_ && launch_.core_id == "gw")
         return Fail(core_error_.empty() ? "The Game & Watch simulator stopped." : core_error_);
+    if (save_readiness_ != SaveReadiness::failed) save_readiness_ = SaveReadiness::pending;
     return !shutdown_;
 }
 bool Session::Close() {
@@ -464,13 +466,20 @@ bool Session::SaveRam() {
     return WriteRam(false);
 }
 bool Session::SaveRamForExit() {
-    if (!api_.exit_save_ram) return SaveRam();
     if (battery_saved_for_exit_) return true;
     battery_saved_for_exit_ = WriteRam(true);
     return battery_saved_for_exit_;
 }
+SaveReadiness Session::SaveStatus() const {
+    if (!loaded_ || !save_allowed_) return SaveReadiness::unavailable;
+    // A protected file collection may contain different saves for different games.
+    if (save_files_.Files().empty() && !save_files_.Failed() && !api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) &&
+        !api_.get_memory_size(RETRO_MEMORY_RTC)) return SaveReadiness::unavailable;
+    return save_readiness_;
+}
 bool Session::WriteRam(bool exiting) {
     if (!loaded_ || !save_allowed_) return false;
+    save_readiness_ = SaveReadiness::failed;
     if (api_.save_files && !SaveFileCollection()) return false;
     for (const auto& [kind, extension] : {std::pair{RETRO_MEMORY_SAVE_RAM, ".srm"}, {RETRO_MEMORY_RTC, ".rtc"}}) {
         auto size = api_.get_memory_size(kind);
@@ -480,18 +489,19 @@ bool Session::WriteRam(bool exiting) {
         if (kind == RETRO_MEMORY_SAVE_RAM && !has_run_ && loaded_battery_bytes_ && loaded_battery_bytes_ < size)
             size = loaded_battery_bytes_;
         const auto* data = static_cast<const std::uint8_t*>(api_.get_memory_data(kind));
-        const auto failure = "Could not save the game. The previous save was preserved; check free space and the save folder.";
+        const auto failure = "Could not finish saving the game. Check free space and the save folder, then retry.";
         if (size > kMaxState || !data) return Fail(failure);
         std::vector<std::uint8_t> final_ram;
         if (exiting && has_run_ && kind == RETRO_MEMORY_SAVE_RAM && api_.exit_save_ram) {
             try { final_ram.resize(size); }
             catch (const std::bad_alloc&) { return Fail(failure); }
             if (!api_.exit_save_ram(final_ram.data(), final_ram.size()))
-                return Fail("The emulator could not collect the final save. The previous save was preserved.");
+                return Fail("The emulator could not collect the final save. Try saving again.");
             data = final_ram.data();
         }
         if (!Write(save_base_ + extension, {data, size})) return Fail(failure);
     }
+    save_readiness_ = SaveReadiness::current;
     error_.clear();
     return true;
 }
@@ -513,7 +523,7 @@ bool Session::LoadFiles() {
 }
 bool Session::SaveFileCollection() {
     api_.save_files();
-    if (save_files_.Failed()) return Fail("The emulator could not collect the game save. The previous save was preserved.");
+    if (save_files_.Failed()) return Fail("The emulator could not collect the game save. Try saving again.");
     if (save_files_.Files().empty()) return true;
     auto payload = save_files_.Encode();
     std::vector<std::uint8_t> bytes(72);
@@ -523,7 +533,7 @@ bool Session::SaveFileCollection() {
     std::copy(checksum.begin(), checksum.end(), bytes.begin()+40);
     bytes.insert(bytes.end(), payload.begin(), payload.end());
     if (!Write(save_base_ + ".savefs", bytes))
-        return Fail("Could not save the game. The previous save was preserved; check free space and the save folder.");
+        return Fail("Could not finish saving the game. Check free space and the save folder, then retry.");
     return true;
 }
 bool Session::Serialize(void* data, std::size_t size) {
@@ -599,6 +609,7 @@ bool Session::RestoreState(std::span<const std::uint8_t> state, std::vector<std:
         return Fail("The emulator rejected this save state.");
     }
     battery_saved_for_exit_ = false;
+    if (save_readiness_ != SaveReadiness::failed) save_readiness_ = SaveReadiness::pending;
     error_.clear();
     return true;
 }

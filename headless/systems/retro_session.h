@@ -98,6 +98,7 @@ struct CoreOption {
     std::vector<CoreOptionValue> values;
     bool visible = true;
 };
+enum class SaveReadiness { unavailable, current, pending, failed };
 class Session {
 public:
     explicit Session(Host& host) : host_(host) {}
@@ -112,6 +113,7 @@ public:
     bool Close(); // reports a save failure, even though the core is always unloaded
     bool SaveRam();
     bool SaveRamForExit(); // A failed save leaves the live session available for retry.
+    SaveReadiness SaveStatus() const;
     bool SaveState(unsigned slot);
     bool LoadState(unsigned slot);
     bool CanUndoLoadState() const { return loaded_ && !shutdown_ && undo_load_state_.has_value(); }
@@ -179,6 +181,7 @@ private:
     std::string save_base_, error_, core_error_;
     std::string save_files_directory_;
     SaveFiles save_files_;
+    SaveReadiness save_readiness_ = SaveReadiness::current;
     unsigned joypad_ports_ = 1;
     std::size_t loaded_battery_bytes_ = 0;
     bool has_run_ = false;

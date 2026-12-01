@@ -16,8 +16,8 @@ bool current=false, fail_load=false, invalid_frame=false, duplicate_frame=false,
 unsigned resets=0,destroys=0,deinits=0,unloads=0;
 std::uint32_t game_state=1;
 std::optional<std::uint32_t> rejected_state;
-bool reject_every_state = false, expose_save_ram = false;
-std::uint8_t save_ram = 0;
+bool reject_every_state = false, expose_save_ram = false, expose_rtc = false;
+std::uint8_t save_ram = 0, rtc = 0;
 void Proc() {}
 void Reset() {
     assert(current && request.get_current_framebuffer()==37 && request.get_proc_address("glTest")==Proc);
@@ -57,8 +57,14 @@ Api Core() {
         if (reject_every_state) save_ram = 0;
         return false;
     };
-    a.get_memory_data=[](unsigned id)->void*{return expose_save_ram && id==RETRO_MEMORY_SAVE_RAM ? &save_ram : nullptr;};
-    a.get_memory_size=[](unsigned id){return std::size_t{expose_save_ram && id==RETRO_MEMORY_SAVE_RAM ? 1u : 0u};};
+    a.get_memory_data=[](unsigned id)->void* {
+        if (expose_save_ram && id == RETRO_MEMORY_SAVE_RAM) return &save_ram;
+        if (expose_rtc && id == RETRO_MEMORY_RTC) return &rtc;
+        return nullptr;
+    };
+    a.get_memory_size=[](unsigned id) {
+        return std::size_t{(expose_save_ram && id == RETRO_MEMORY_SAVE_RAM) || (expose_rtc && id == RETRO_MEMORY_RTC) ? 1u : 0u};
+    };
     return a;
 }
 struct TestHost : Host {
@@ -84,9 +90,11 @@ int main(int argc,char** argv) {
     Launch launch{(base/"test.rom").string(),"test-game","testcore","v1",(base/"bios").string(),(base/"saves").string(),{}};
     auto api=Core(); TestHost host; Session session(host);
     assert(session.InspectOptions(api,launch) && host.opens==0 && resets==0);
+    assert(session.SaveStatus() == SaveReadiness::unavailable);
     assert(session.Open(api,launch) && resets==1 && !current);
     assert(!session.CanUndoLoadState() && !session.UndoLoadState());
     assert(session.Run() && host.frames==1 && !current);
+    assert(session.SaveStatus() == SaveReadiness::unavailable);
     duplicate_frame=true; assert(session.Run() && host.frames==1); duplicate_frame=false;
     assert(session.SaveState(0) && !current); const auto saved=game_state;
     assert(session.Run() && game_state>saved);
@@ -135,6 +143,33 @@ int main(int argc,char** argv) {
     assert(save_ram == 0 && !session.SaveState(0) && !session.SaveRamForExit() && session.Close());
     std::ifstream previous_save(session.SaveBase() + ".srm", std::ios::binary);
     assert(previous_save.get() == 0x7a && previous_save.get() == EOF);
+
+    reject_every_state = false;
+    expose_rtc = true;
+    assert(session.Open(api,launch) && session.SaveStatus() == SaveReadiness::current);
+    assert(session.Run() && session.SaveStatus() == SaveReadiness::pending);
+    assert(session.SaveRam() && session.SaveStatus() == SaveReadiness::current);
+    assert(session.LoadState(0) && session.SaveStatus() == SaveReadiness::pending);
+    assert(session.SaveRam() && session.UndoLoadState() && session.SaveStatus() == SaveReadiness::pending);
+    save_ram = 0xa5;
+    rtc = 0x42;
+    const auto saved_ram = session.SaveBase() + ".srm";
+    const auto saved_rtc = session.SaveBase() + ".rtc";
+    const auto guard = saved_rtc + ".pending";
+    { std::ofstream pending(guard); pending << "staged"; }
+    assert(!session.SaveRamForExit() && session.SaveStatus() == SaveReadiness::failed);
+    assert(std::ifstream(saved_ram, std::ios::binary).get() == 0xa5); // the first file committed
+    assert(std::ifstream(saved_rtc, std::ios::binary).get() == 0);
+    assert(session.Error().find("preserved") == std::string::npos);
+    assert(session.Run() && session.SaveStatus() == SaveReadiness::failed);
+    std::filesystem::remove(guard);
+    assert(session.SaveRamForExit() && session.SaveStatus() == SaveReadiness::current);
+    assert(std::ifstream(saved_rtc, std::ios::binary).get() == 0x42);
+    { std::ofstream pending(guard); pending << "new unrelated staging file"; }
+    assert(session.Close() && session.SaveStatus() == SaveReadiness::unavailable); // exit committed once
+    assert(std::filesystem::is_regular_file(guard));
+
     std::cout<<"PASS: hardware negotiation, lifecycle, duplicate/invalid frames, fixed allocation, state context, failure cleanup and reopen\n";
     std::cout<<"PASS: single undo to exact pre-load state, replacement, recovered load/undo failures, session-local cleanup and durable save protection\n";
+    std::cout<<"PASS: game save readiness, restore/undo, partial writes, sticky failure, retry and single exit commit\n";
 }
