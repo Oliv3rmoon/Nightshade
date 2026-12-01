@@ -74,7 +74,17 @@ if revision != core["revision"]:
 out.mkdir(parents=True, exist_ok=True)
 archive = out / "source.tar"
 expected_archive = out / "source.expected.tar"
-subprocess.run(["git", "-C", str(source), "archive", "--format=tar", "-o", str(expected_archive), core["revision"]], check=True)
+source_archive = ["git", "--literal-pathspecs", "-C", str(source), "archive", "--format=tar",
+                  "-o", str(expected_archive), revision]
+excluded_paths = set(core.get("excluded_source_paths", []))
+if excluded_paths:
+    tree = subprocess.check_output(["git", "-C", str(source), "ls-tree", "--name-only", "-z", revision])
+    entries = [os.fsdecode(entry) for entry in tree.split(b"\0") if entry]
+    included = [entry for entry in entries if entry not in excluded_paths]
+    if not excluded_paths.issubset(entries) or not included:
+        raise SystemExit("The core archive exclusion must select existing top-level paths and retain its build source")
+    source_archive += ["--", *included]
+subprocess.run(source_archive, check=True)
 if archive.exists():
     if hashlib.sha256(archive.read_bytes()).digest() != hashlib.sha256(expected_archive.read_bytes()).digest():
         raise SystemExit("Existing source archive does not match the pinned revision; it was left unchanged")
@@ -128,6 +138,7 @@ environment = dict(os.environ, GIT_CEILING_DIRECTORIES=str(out.resolve()))
 dependency_receipts = {}
 dependency_options = []
 dependency_modules = []
+dependency_sources = {}
 for name, pin in sorted(dependencies.items()):
     if not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
         raise SystemExit("Invalid pinned dependency name: " + name)
@@ -137,6 +148,7 @@ for name, pin in sorted(dependencies.items()):
                                   "source_archive_sha256": file_digest(archive_path)}
     source_path = patched_snapshot(source_path, [p for p in patches if p.get("dependency") == name],
                                    out / "dependencies" / name, root)
+    dependency_sources[name] = source_path
     variable = name.upper().replace("-", "_")
     dependency_options += ["-DFETCHCONTENT_SOURCE_DIR_" + name.upper() + "=" + str(source_path),
                            "-DFETCHCONTENT_SOURCE_DIR_" + variable + "=" + str(source_path),
@@ -215,6 +227,13 @@ else:
     with tempfile.TemporaryDirectory(prefix="work-", dir=out) as temporary:
         working = Path(temporary) / "source"
         shutil.copytree(snapshot, working)
+        # Make recipes can write objects beside sources, including those from
+        # pinned dependencies. Stage copies alongside the disposable core tree.
+        for name, source_path in dependency_sources.items():
+            relative = Path(".nightshade-dependencies") / name
+            shutil.copytree(source_path, working / relative)
+            variable = "NIGHTSHADE_DEPENDENCY_" + name.upper().replace("-", "_")
+            configure.append(variable + "=" + relative.as_posix())
         for patch in patches:
             if patch.get("dependency") is not None:
                 continue

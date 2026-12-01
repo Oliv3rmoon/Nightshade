@@ -11,6 +11,7 @@
 #define NIGHTSHADE_CORE_SWANSTATION 1
 #define NIGHTSHADE_CORE_GEARSYSTEM 1
 #define NIGHTSHADE_CORE_MEDNAFEN_PCE 1
+#define NIGHTSHADE_CORE_GW 1
 #define NIGHTSHADE_CORE_MEDNAFEN_VB 1
 #define NIGHTSHADE_CORE_POKEMINI 1
 #include "catalog.h"
@@ -91,7 +92,7 @@ static void PlannedSystems(const fs::path& base) {
     const std::set<System> runnable{System::n64, System::nds, System::gb, System::gbc, System::gba, System::sgb,
                                     System::nes, System::fds, System::snes, System::vs, System::satellaview,
                                     System::virtualboy, System::pokemini, System::ps1, System::mastersystem,
-                                    System::gamegear, System::pcengine};
+                                    System::gamegear, System::pcengine, System::gamewatch};
     for (const auto& d : kSystems) {
         assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
         if (runnable.contains(d.system)) assert(d.status == Status::development);
@@ -651,7 +652,7 @@ static void PcEngineCatalog(const fs::path& base) {
 static void ArchiveCatalogFormats(const fs::path& base) {
     const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::vs, System::snes,
                                     System::satellaview, System::mastersystem, System::gamegear, System::pcengine,
-                                    System::neogeo};
+                                    System::gamewatch, System::neogeo};
     for (const auto& descriptor : kSystems) {
         assert(Accepts(descriptor.system, "Collection.ZiP") == supported.contains(descriptor.system));
         assert(Accepts(descriptor.system, "Collection.7Z") == supported.contains(descriptor.system));
@@ -676,6 +677,8 @@ static void ArchiveCatalogFormats(const fs::path& base) {
     assert(!AcceptsArchiveMember(System::satellaview, "Game.st") && !AcceptsArchiveMember(System::satellaview, "../Game.bs"));
     assert(AcceptsArchiveMember(System::mastersystem, "Sega/Game.SMS") && !AcceptsArchiveMember(System::mastersystem, "Game.gg"));
     assert(AcceptsArchiveMember(System::gamegear, "Sega/Game.GG") && !AcceptsArchiveMember(System::gamegear, "Game.sms"));
+    assert(AcceptsArchiveMember(System::gamewatch, "Electronic/Original.MGW"));
+    assert(!AcceptsArchiveMember(System::gamewatch, "bare.lua") && !AcceptsArchiveMember(System::gamewatch, "../Game.mgw"));
     for (const char* invalid : {"../Outside.gb", "/Outside.gb", "Nested\\Game.gb", "Folder.gb/", "x/.hidden.gb",
                                "__MACOSX/._Game.gb", "x/__MACOSX/Game.gb"})
         assert(!AcceptsArchiveMember(System::gb, invalid));
@@ -776,6 +779,19 @@ static void ArchiveCatalogFormats(const fs::path& base) {
     }
     assert(!Resolve(Key({System::mastersystem, "usb", "Handheld.ZIP"}), sega_roots));
     assert(!Resolve(Key({System::gamegear, "usb", "Master.zip"}), sega_roots));
+
+    const auto watch = folder / "electronic";
+    Put(watch / "Original.MGW");
+    Put(watch / "Original.zip", StoredZip({"Collection/original.MGW"}));
+    Put(watch / "Loose.lua");
+    const std::vector<Root> watch_roots{{System::gamewatch, "usb", watch.string()}};
+    const auto watch_result = Scan(watch_roots);
+    assert(watch_result.issues.empty() && watch_result.games.size() == 2);
+    for (const auto name : {"Original.MGW", "Original.zip"}) {
+        const auto game = Resolve(Key({System::gamewatch, "usb", name}), watch_roots);
+        assert(game && game->path == fs::canonical(watch / name).string());
+    }
+    assert(NativeSetupProblem(System::gamewatch, base.string()).empty());
 }
 
 int main(int argc, char** argv) {

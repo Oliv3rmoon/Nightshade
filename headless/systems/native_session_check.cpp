@@ -9,6 +9,7 @@
 #include "diagnostic_snes.h"
 #include "diagnostic_ds.h"
 #include "diagnostic_gearsystem.h"
+#include "diagnostic_gw.h"
 #include "diagnostic_n64.h"
 #include "diagnostic_pce.h"
 #include "diagnostic_pokemini.h"
@@ -45,6 +46,7 @@ std::uint8_t pokemini_saved_frame = 0;
 unsigned initial_disk_status = 0;
 std::vector<std::uint32_t> scripted_buttons;
 bool scripted_primary_pad = false;
+std::map<unsigned, std::pair<unsigned, unsigned>> scripted_touches;
 std::map<unsigned, std::function<void()>> scripted_actions;
 std::map<unsigned, std::string> scripted_captures;
 struct MockGuestPad {
@@ -136,6 +138,19 @@ void Capture(const std::string& name) {
         }
         assert(matching > 100);
     }
+    if (name.starts_with("GW") && name != "GW04-pause") {
+        const unsigned center = name == "GW02-pointer" ? 343 : name == "GW03-controller" ? 936 : 640;
+        const bool locked = name == "GW03-controller" || name == "GW05-reopened";
+        unsigned matching = 0;
+        for (unsigned y = 358; y < 388; y += 2) {
+            for (unsigned x = center - 16; x < center + 16; x += 2) {
+                const auto* rgb = pixels.data() + (y * 1280 + x) * 4;
+                matching += locked ? rgb[1] > 175 && rgb[2] > 120 && rgb[0] < 90 :
+                                     rgb[0] > 180 && rgb[1] < 150 && rgb[2] < 100;
+            }
+        }
+        assert(matching > 100);
+    }
     stbi_flip_vertically_on_write(1);
     assert(stbi_write_png((output_path + "/" + name + ".png").c_str(), 1280, 720, 4, pixels.data(), 1280*4));
 }
@@ -185,6 +200,11 @@ std::int32_t scePadReadState(std::int32_t handle, ps5::pad::Data* pad) {
     if (!scripted_buttons.empty()) {
         assert(poll_count <= scripted_buttons.size());
         pad->buttons = scripted_buttons[poll_count - 1];
+        if (const auto touch = scripted_touches.find(poll_count); touch != scripted_touches.end()) {
+            pad->touch.count = 1;
+            pad->touch.points[0].x = touch->second.first;
+            pad->touch.points[0].y = touch->second.second;
+        }
         if (scripted_actions.contains(poll_count)) scripted_actions.at(poll_count)();
         return 0;
     }
@@ -557,6 +577,9 @@ int main(int argc, char** argv) {
 #elif defined(NIGHTSHADE_CORE_MEDNAFEN_PCE)
     const std::string system = "pcengine", core = "mednafen_pce";
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::pcengine));
+#elif defined(NIGHTSHADE_CORE_GW)
+    const std::string system = "gamewatch", core = "gw";
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::gamewatch));
 #else
     const std::string system = argv[3], core = "mgba";
     sgb_mode = system == "sgb";
@@ -572,6 +595,10 @@ int main(int argc, char** argv) {
     const auto rom_path = output_path + "/" + filename;
     if (optical) Nightshade::Retro::Test::WritePceDiagnosticDisc(output_path);
     else Nightshade::Retro::Test::PceFixture::Write(rom_path, Nightshade::Retro::Test::DiagnosticPce(false));
+#elif defined(NIGHTSHADE_CORE_GW)
+    const std::string filename(Nightshade::Retro::Test::kGwFixtureName);
+    const auto rom_path = output_path + "/" + filename;
+    Nightshade::Retro::Test::WriteGwFixture(rom_path);
 #else
 #ifdef NIGHTSHADE_CORE_GEARSYSTEM
     const std::string filename = handheld ? "diagnostic.gg" : "diagnostic.sms";
@@ -583,9 +610,9 @@ int main(int argc, char** argv) {
 #endif
     Nightshade::Systems::Game game;
     game.system = Nightshade::Systems::Find(system)->system;
-    game.name = "Nightshade diagnostic cartridge";
+    game.name = core == "gw" ? "Orbital Survey" : "Nightshade diagnostic cartridge";
     const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode || system == "ps1" ||
-        core == "gearsystem" || core == "mednafen_pce" ? filename : "diagnostic." + system;
+        core == "gearsystem" || core == "mednafen_pce" || core == "gw" ? filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
     if (core == "mgba") Nightshade::Systems::ApplyMgbaDefaults(game.system, launch);
@@ -595,6 +622,10 @@ int main(int argc, char** argv) {
         assert(Nightshade::Systems::NativeSetupProblem(game.system, output_path).empty());
     }
     if (core == "mednafen_pce") launch.options.clear();
+    if (core == "gw") {
+        launch.options.clear();
+        launch.settings_directory = output_path + "/gw-settings";
+    }
     if (vb_mode) launch.options.clear(); // exercise the production right-stick default
     if (vs_mode) {
         launch.options.clear();
@@ -872,6 +903,59 @@ int main(int argc, char** argv) {
         assert(found_save && found_state);
         std::cout << "PASS: PC Engine " << (optical ? "CD sector read and CD-DA" : "HuCard PSG")
                   << ", production presenter video, I/II/Run, audio, pause, state restore, and BRAM write\n";
+        return 0;
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_GW
+    {
+        using namespace ps5::pad;
+        using namespace Nightshade::Retro::Test;
+        namespace fs = std::filesystem;
+        auto guest_pad = neutral_data();
+        guest_pad.connected = 1;
+        guest_devices.emplace(2, MockGuestPad{2, true, guest_pad});
+        signed_in = {{1, 2, -1, -1}};
+        scripted_primary_pad = true;
+        scripted_buttons.resize(35);
+        const auto button = [&](unsigned frame, std::uint32_t value) { scripted_buttons.at(frame - 1) = value; };
+        scripted_touches[7] = {512, 450};
+        scripted_actions[11] = [&] { guest_devices.at(2).sample.buttons = kButtonRight; };
+        scripted_actions[16] = [&] { guest_devices.at(2).sample.buttons = 0; };
+        for (unsigned frame = 17; frame <= 20; ++frame) button(frame, kButtonCross);
+        button(25, kButtonTouchPad | kButtonL1);
+        button(27, kButtonDown);
+        button(29, kButtonCross);
+        scripted_captures = {{4, "GW01-gameplay"}, {9, "GW02-pointer"}, {21, "GW03-controller"}, {26, "GW04-pause"}};
+        run();
+        assert(poll_count == 29 && remembered == 1 && audio_energy > 10000);
+        bool saved = false;
+        for (const auto& entry : fs::directory_iterator(launch.save_directory)) {
+            const auto extension = entry.path().extension();
+            assert(extension != ".state0");
+            if (extension != ".srm") continue;
+            std::ifstream file(entry.path(), std::ios::binary);
+            const std::string bytes{std::istreambuf_iterator<char>(file), {}};
+            assert(!saved && bytes.find(kGwSaveKey) != std::string::npos);
+            saved = true;
+        }
+        assert(saved);
+        guest_devices.clear();
+        signed_in = {};
+        scripted_touches.clear();
+        scripted_actions.clear();
+        scripted_buttons.assign(15, 0);
+        button(8, kButtonTouchPad | kButtonL1);
+        button(10, kButtonDown);
+        button(12, kButtonCross);
+        scripted_captures = {{6, "GW05-reopened"}};
+        run();
+        assert(poll_count == 12 && remembered == 2);
+        launch.save_directory = output_path + "/second-profile/saves";
+        launch.settings_directory = output_path + "/second-profile/settings";
+        scripted_captures = {{6, "GW06-isolated"}};
+        run();
+        assert(poll_count == 12 && remembered == 3);
+        std::cout << "PASS: Orbital Survey production presenter video, touch pointer, two players, audio, save menu and profile reload\n";
         return 0;
     }
 #endif

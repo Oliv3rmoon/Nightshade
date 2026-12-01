@@ -20,8 +20,8 @@ while their engines are being integrated.
 | Status | Systems |
 | --- | --- |
 | Runs on PS5 | Nintendo Switch |
-| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, PlayStation, Master System, Game Gear, PC Engine / TurboGrafx-16 |
-| Planned | Wii U, Nintendo 3DS, GameCube, Wii, Game & Watch, iQue Player, PlayStation 2, PlayStation 3, PSP, Genesis / Mega Drive, Sega CD / Mega-CD, Saturn, Dreamcast, Neo Geo |
+| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Master System, Game Gear, PC Engine / TurboGrafx-16 |
+| Planned | Wii U, Nintendo 3DS, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PSP, Genesis / Mega Drive, Sega CD / Mega-CD, Saturn, Dreamcast, Neo Geo |
 
 ### Library and launcher
 
@@ -60,6 +60,7 @@ while their engines are being integrated.
 - **Nintendo 64** - the launcher can opt into the interpreter for native OpenGL development builds. It uses the existing per-game settings and profile saves. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Virtual Boy** - the launcher can opt into the software-rendered core for `.vb` and `.vboy` cartridges in native OpenGL development builds. It uses the existing per-game settings and profile saves. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Pokémon Mini** - an optional core for `.min` cartridges, with profile-specific EEPROM, per-game settings and FreeBIOS. Physical PS5 gameplay remains to be verified. *In progress.*
+- **Game & Watch** - the optional GW core opens `.mgw` simulator packages, including ZIP and 7z archives, with persistent values stored per game and player profile. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Switch 2** - Switch 2 games to be started from the same library through a second runtime, [EglantinePS5](https://github.com/heydemoura/EglantinePS5) by Heyde Moura, with Nightshade's own loading screen and performance overlay. Off by default and labelled in development. A game that fails returns to the library and is never restarted on its own, and no game is listed as running until a console has run it. *In progress.*
 - **GameCube, Wii, Wii U and 3DS** - each as its own program that Nightshade starts and returns from, one system at a time. *Planned.*
 - **PlayStation 2** - PS2 games in the same library, run by a separate PS2 engine that Nightshade starts and returns from. Games are found and listed first; starting one waits for the engine. *Planned.*
