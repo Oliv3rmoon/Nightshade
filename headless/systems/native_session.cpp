@@ -1179,8 +1179,10 @@ std::string RunNativeSession(const std::string& key, bool settings_only) {
 #endif
     const std::string system_dir = std::string(Eden::kDataDir) + "/systems/" + std::string(Describe(game->system).id);
     launch.system_directory = system_dir + "/bios";
-    launch.save_directory = system_dir + "/profiles/" + profiles[static_cast<std::size_t>(index)].Key() + "/saves";
-    launch.settings_directory = system_dir + "/profiles/" + profiles[static_cast<std::size_t>(index)].Key() + "/config";
+    launch.save_profile_key = profiles[static_cast<std::size_t>(index)].Key();
+    const auto profile_directory = system_dir + "/profiles/" + launch.save_profile_key;
+    launch.save_directory = profile_directory + "/saves";
+    launch.settings_directory = profile_directory + "/config";
 #if defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY) && NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY
     if (game->system == System::n64)
         launch.options[kN64CpuOption] = kN64CachedInterpreter;

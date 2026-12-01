@@ -681,6 +681,7 @@ int main(int argc, char** argv) {
         filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
+    if (core == "fceumm") launch.save_profile_key = "test-owner";
     if (core == "mgba") Nightshade::Systems::ApplyMgbaDefaults(game.system, launch);
     if (system == "n64") launch.options = {{"mupen64plus-cpucore", "cached_interpreter"}};
     if (core == "gearsystem") {
@@ -1206,10 +1207,12 @@ int main(int argc, char** argv) {
         std::cout << "PASS: core art responds to actual frame/audio signals; pause and reduced motion remain static\n";
     }
     bool found_state = false, found_save = false;
+    std::filesystem::path live_save;
     for (const auto& entry : std::filesystem::directory_iterator(output_path + "/saves")) {
         if (entry.path().extension() == ".state0") found_state = true;
         if (entry.path().extension() == (snes_mode || satellaview_mode ? ".savefs" : ".srm")) {
             found_save = true;
+            live_save = entry.path();
             if (satellaview_mode) {
                 satellaview_save_path = entry.path().string();
                 satellaview_preexisting_save = ReadSatellaviewSave();
@@ -1219,6 +1222,24 @@ int main(int argc, char** argv) {
         }
     }
     assert(found_state && found_save);
+    if (core == "fceumm") {
+        const auto read = [](const std::filesystem::path& path) {
+            std::ifstream file(path, std::ios::binary);
+            assert(file.good());
+            return std::vector<char>(std::istreambuf_iterator<char>(file), {});
+        };
+        auto directory = live_save;
+        directory.replace_extension(".snapshots");
+        const auto before = read(directory / "before");
+        const auto after = read(directory / "after");
+        const auto saved = read(live_save);
+        using Nightshade::Retro::BatterySnapshot::Detail::Header;
+        assert(before.size() == Header{}.size());
+        assert(after.size() >= Header{}.size() + saved.size() && !saved.empty());
+        assert(std::string_view(before.data(), 8) == "NSBATTS2" && std::string_view(after.data(), 8) == "NSBATTS2");
+        assert(std::equal(saved.begin(), saved.end(), after.begin() + Header{}.size()));
+        std::cout << "PASS: verified before-play absence and after-save snapshot match the real core's saved bytes\n";
+    }
     saving_blocked = true;
     run();
     assert(poll_count == (disk_mode ? 80 : 47) && remembered == 2);

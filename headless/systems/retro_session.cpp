@@ -26,6 +26,8 @@ namespace Nightshade::Retro {
 namespace {
 constexpr std::size_t kMaxRom = 128u << 20, kMaxState = 64u << 20;
 constexpr std::size_t kStateHeader = 112;
+constexpr std::array<unsigned, BatterySnapshot::kCollectionIndex> kBatteryMemory{
+    RETRO_MEMORY_SAVE_RAM, RETRO_MEMORY_RTC};
 constexpr auto kMaxArchive = Systems::kMaxRomArchiveBytes;
 constexpr std::size_t kBlastEmMaxCartridge = (16u << 20) + 512; // includes a possible SMD copier header
 constexpr unsigned kLoadedFirmwareMemory = 0x10000; // original firmware selected by the pinned core
@@ -344,13 +346,14 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         Close();
         return registered || Fail("The DS setup controls could not be read.");
     }
+    BatterySnapshot::Members before{};
     save_files_.Reset();
     save_files_directory_ = save_base_ + ".virtual";
     if (api_.save_files) {
         save_files_.Activate(save_files_directory_);
         if (load_game) {
             save_files_.SetGame(archived_ ? archived_->virtual_path : launch_.game_path, rom_);
-            if (!LoadFiles()) return failed();
+            if (!LoadFiles(before[BatterySnapshot::kCollectionIndex])) return failed();
         }
     }
     api_.set_environment(Environment);
@@ -450,8 +453,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     }
     for (unsigned player = 0; player < joypad_ports_; ++player)
         api_.set_controller_port_device(player, RETRO_DEVICE_JOYPAD);
-    if (!LoadRam()) return failed();
+    if (!LoadRam(before)) return failed();
     save_allowed_ = true;
+    if (!launch_.save_profile_key.empty() && SaveStatus() != SaveReadiness::unavailable)
+        CaptureBatterySnapshot(BatterySnapshot::Phase::before, before);
     return true;
 }
 bool Session::Run() {
@@ -490,13 +495,14 @@ bool Session::Close() {
     active_ = nullptr;
     return saved && (context_current || Fail("The emulator's graphics context was lost during shutdown."));
 }
-bool Session::LoadRam() {
-    for (const auto& [kind, extension] : {std::pair{RETRO_MEMORY_SAVE_RAM, ".srm"}, {RETRO_MEMORY_RTC, ".rtc"}}) {
+bool Session::LoadRam(BatterySnapshot::Members& members) {
+    for (std::size_t slot = 0; slot < kBatteryMemory.size(); ++slot) {
+        const auto kind = kBatteryMemory[slot];
         const auto size = api_.get_memory_size(kind);
         if (!size) continue;
         auto* memory = api_.get_memory_data(kind);
         if (size > kMaxState || !memory) return Fail("The emulator returned invalid save memory.");
-        const std::string path = save_base_ + extension;
+        const std::string path = save_base_ + BatterySnapshot::extensions[slot];
         std::error_code ec;
         const bool exists = std::filesystem::exists(path, ec);
         if (ec) return Fail("The existing save cannot be read. It has been left unchanged.");
@@ -516,6 +522,7 @@ bool Session::LoadRam() {
             return Fail("The existing save has the wrong size or cannot be read. It has been left unchanged.");
         std::memcpy(memory, data.data(), data.size());
         if (kind == RETRO_MEMORY_SAVE_RAM) loaded_battery_bytes_ = data.size();
+        members[slot] = {data.size(), Hash(data.data(), data.size())};
     }
     return true;
 }
@@ -538,8 +545,12 @@ SaveReadiness Session::SaveStatus() const {
 bool Session::WriteRam(bool exiting) {
     if (!loaded_ || !save_allowed_) return false;
     save_readiness_ = SaveReadiness::failed;
-    if (api_.save_files && !SaveFileCollection()) return false;
-    for (const auto& [kind, extension] : {std::pair{RETRO_MEMORY_SAVE_RAM, ".srm"}, {RETRO_MEMORY_RTC, ".rtc"}}) {
+    const bool snapshot = exiting && !launch_.save_profile_key.empty();
+    BatterySnapshot::Members after{};
+    auto* collection = snapshot ? &after[BatterySnapshot::kCollectionIndex] : nullptr;
+    if (api_.save_files && !SaveFileCollection(collection)) return false;
+    for (std::size_t slot = 0; slot < kBatteryMemory.size(); ++slot) {
+        const auto kind = kBatteryMemory[slot];
         auto size = api_.get_memory_size(kind);
         if (!size) continue;
         // Closing before the first frame must not expand an existing GBA save
@@ -557,13 +568,33 @@ bool Session::WriteRam(bool exiting) {
                 return Fail("The emulator could not collect the final save. Try saving again.");
             data = final_ram.data();
         }
-        if (!Write(save_base_ + extension, {data, size})) return Fail(failure);
+        if (!Write(save_base_ + BatterySnapshot::extensions[slot], {data, size})) return Fail(failure);
+        if (snapshot) after[slot] = {size, Hash(data, size)};
     }
     save_readiness_ = SaveReadiness::current;
+    if (snapshot && SaveStatus() != SaveReadiness::unavailable)
+        CaptureBatterySnapshot(BatterySnapshot::Phase::after, after);
     error_.clear();
     return true;
 }
-bool Session::LoadFiles() {
+void Session::CaptureBatterySnapshot(BatterySnapshot::Phase phase, const BatterySnapshot::Members& members) {
+    try {
+        const BatterySnapshot::Identity identity{
+            game_digest_, BatterySnapshot::ScopeDigest(launch_.game_key, launch_.save_profile_key)};
+        switch (BatterySnapshot::Publish(save_base_, phase, identity, members)) {
+        case BatterySnapshot::Result::published: return;
+        case BatterySnapshot::Result::directory_sync_failed:
+            host_.Message("A verified battery snapshot was written, but its folder could not be synchronized.");
+            return;
+        case BatterySnapshot::Result::failed:
+            host_.Message("Could not verify and publish the battery snapshot.");
+            return;
+        }
+    } catch (const std::bad_alloc&) {
+        // The live game and its ordinary save remain usable without a snapshot.
+    }
+}
+bool Session::LoadFiles(BatterySnapshot::Member& member) {
     const auto path = save_base_ + ".savefs";
     std::error_code error;
     const bool exists = std::filesystem::exists(path, error);
@@ -577,9 +608,10 @@ bool Session::LoadFiles() {
     if (!std::equal(checksum.begin(), checksum.end(), bytes.begin()+40) ||
         !save_files_.Decode({bytes.begin()+72, bytes.end()}))
         return Fail("The existing game save is damaged. It was preserved.");
+    member = {bytes.size(), Hash(bytes.data(), bytes.size())};
     return true;
 }
-bool Session::SaveFileCollection() {
+bool Session::SaveFileCollection(BatterySnapshot::Member* member) {
     api_.save_files();
     if (save_files_.Failed()) return Fail("The emulator could not collect the game save. Try saving again.");
     if (save_files_.Files().empty()) return true;
@@ -592,6 +624,7 @@ bool Session::SaveFileCollection() {
     bytes.insert(bytes.end(), payload.begin(), payload.end());
     if (!Write(save_base_ + ".savefs", bytes))
         return Fail("Could not finish saving the game. Check free space and the save folder, then retry.");
+    if (member) *member = {bytes.size(), Hash(bytes.data(), bytes.size())};
     return true;
 }
 bool Session::Serialize(void* data, std::size_t size) {
