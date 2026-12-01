@@ -291,7 +291,8 @@ void Launcher::draw_quick(Canvas &c, float open)
     if (!look().high_contrast)
         list.shadow({kArt.x - 16.0f, kArt.y, kArt.w + 32.0f, kArt.h + 30.0f}, 40.0f, 80.0f,
                     t.highlight.with_alpha(0.12f));
-    cover(c, game.cover, kArt, t.radius_card, 1.4f);
+    if (game.remote || !cover_case(c, game.cover, kArt))
+        cover(c, game.cover, kArt, t.radius_card, 1.4f);
     float y = kArt.y + kArt.h + 24.0f;
     {
         const Heavy heavy(c);

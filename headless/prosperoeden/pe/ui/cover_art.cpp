@@ -115,7 +115,8 @@ void Launcher::draw_cover_art(Canvas& c, float opened) {
     if (art.texture && art.width && art.height) {
         const float scale = std::min(500.0f/art.width, 500.0f/art.height);
         const float w = art.width*scale, h = art.height*scale;
-        c.list.image(art.texture, {picture.x+(500-w)/2, picture.y+(500-h)/2, w, h}, {0,0,1,1}, Color::rgb(0xffffff));
+        constexpr Color untinted{1, 1, 1, 1};
+        c.list.image(art.texture, {picture.x+(500-w)/2, picture.y+(500-h)/2, w, h}, {0,0,1,1}, untinted);
     } else if (art.missing) text_fit(c, path.empty() ? tr("No cover yet") : tr("Image could not be opened"), 1220, 550, 25, t.copy, 440);
     text_fit(c, tr("PNG / JPEG / TGA - fits without stretching"), 1190, 830, 19, t.meta, 500);
     const auto notice = cover_notice_.empty() ? tr("Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels.") : cover_notice_;

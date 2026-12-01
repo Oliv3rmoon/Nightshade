@@ -95,6 +95,7 @@ unsigned saving_frames = 0, last_saving_poll = 0;
 std::atomic<std::uint64_t> audio_energy{0};
 std::string output_path;
 bool saving_blocked = false;
+bool check_selected_cover = false, selected_cover_seen = false;
 bool disk_mode = false;
 bool vs_mode = false;
 bool vs_coin1_seen = false, vs_coin2_seen = false;
@@ -147,6 +148,12 @@ void Capture(const std::string& name) {
     assert(glGetError() == GL_NO_ERROR);
     const auto maximum = *std::max_element(pixels.begin(), pixels.end());
     assert(maximum == 255);
+    if (check_selected_cover && name == "S02-pause") {
+        // The native session renders its handed-off cover alongside the shared pause menu.
+        const auto* cover = pixels.data() + (360 * 1280 + 1146) * 4;
+        assert(cover[0] > 240 && cover[1] < 12 && cover[2] > 175 && cover[2] < 195);
+        selected_cover_seen = true;
+    }
     if (name == "VB01-gameplay") {
         // Check the game's three distinct bands and black sector away from overlays.
         const auto red = [&](unsigned x) { return pixels[(360 * 1280 + x) * 4]; };
@@ -891,6 +898,13 @@ int main(int argc, char** argv) {
     }
     unsigned activity_records = 0;
     bool activity_save = false;
+    std::string selected_cover;
+    if (core == "mgba" && !sgb_mode) {
+        selected_cover = output_path + "/selected-cover.tga";
+        const std::array<std::uint8_t, 4> pixels{248, 5, 184, 255};
+        assert(stbi_write_tga(selected_cover.c_str(), 1, 1, 4, pixels.data()));
+        check_selected_cover = true;
+    }
     const auto run = [&] {
         poll_count = swaps = 0;
         saving_frames = last_saving_poll = 0;
@@ -902,7 +916,7 @@ int main(int argc, char** argv) {
                     assert(frame.size() == Nightshade::RecentFrames::kImageBytes && frame[2] == 2 && frame[16] == 24);
                     assert(std::any_of(frame.begin() + 18, frame.end(), [](auto byte) { return byte != 0; }));
                 }
-            });
+            }, false, selected_cover);
         if (!error.empty()) std::cerr << error << '\n';
         assert(error.empty() && swaps > (scripted_buttons.empty() ? 30u : 0u) && remembered > 0);
     };
@@ -1516,6 +1530,11 @@ int main(int argc, char** argv) {
     }
 #endif
     run();
+    if (check_selected_cover) {
+        assert(selected_cover_seen);
+        std::cout << "PASS: the selected cover reached the rendered native pause menu\n";
+        check_selected_cover = false;
+    }
     assert(poll_count == (disk_mode ? 76 : 43) && audio_energy > 10000);
     if (core == "fceumm") assert(saving_frames == 1);
     if (sgb_mode) std::cout << "PASS: Super Game Boy palette and bordered gameplay use the production launch defaults\n";

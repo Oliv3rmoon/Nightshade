@@ -619,7 +619,7 @@ int main(int argc, char** argv) {
         // limit still watches: letting it go waits for its transfer to end.
         Eden::StreamedGame::Close();
         Eden::StopLimit::End();  // whatever game ran before is gone
-        std::string selected_game;
+        std::string selected_game, selected_cover;
         bool system_settings = false;
         bool resume_frame = false;
         bool report_this_session = false;
@@ -677,12 +677,14 @@ int main(int argc, char** argv) {
             throw std::runtime_error("Development ROM not found");
         } else {
             Eden::BootTrace::Line("opening the launcher");
-            selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings, std::exchange(pending_report, {}), &resume_frame);
+            selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings,
+                                                   std::exchange(pending_report, {}), &resume_frame, &selected_cover);
             report_this_session = !selected_game.empty();
         }
 #else
         Eden::BootTrace::Line("opening the launcher");
-        selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings, std::exchange(pending_report, {}), &resume_frame);
+        selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings,
+                                               std::exchange(pending_report, {}), &resume_frame, &selected_cover);
         report_this_session = !selected_game.empty();
 #endif
         Eden::BootTrace::Line("launcher closed: %s", selected_game.empty() ? "no game (quit)" : "a game was chosen");
@@ -704,7 +706,7 @@ int main(int argc, char** argv) {
 #if defined(PS5_NATIVE) && defined(EDEN_PS5_OPENGL)
         if (Nightshade::Systems::IsSystemKey(selected_game)) {
             launch_error = Nightshade::Systems::RunNativeSession(selected_game, system_settings,
-                report_this_session ? &pending_report : nullptr, resume_frame);
+                report_this_session ? &pending_report : nullptr, resume_frame, selected_cover);
             continue;
         }
 #endif
@@ -826,7 +828,9 @@ int main(int argc, char** argv) {
         // The loading screen shows the game's cover: the one the launcher keeps of it, found by
         // the game's name in the game files folder (loading_art.h), or for a game played where it
         // lies, the one of its download source.
-        if (const auto streamed = Eden::StreamedGame::Find(selected_game))
+        if (!selected_cover.empty())
+            Eden::Loading::SetArtFromCover(selected_cover);
+        else if (const auto streamed = Eden::StreamedGame::Find(selected_game))
             Eden::Loading::SetArtFromCover(streamed->cover);
         else
             Eden::Loading::SetArtFromCover(Nightshade::CoverArt::Display(

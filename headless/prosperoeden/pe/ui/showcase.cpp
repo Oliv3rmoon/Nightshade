@@ -886,7 +886,7 @@ void Launcher::draw_showcase_home(Canvas &c)
             focus_ring(c, r, t.radius_card, f);
             if (shown.remote)
                 remote_cover(c, shown.cover, r, t.radius_card, 0.4f + 0.5f * f);
-            else
+            else if (!home_on_grid_ || i != shelf_.selected || !cover_case(c, shown.cover, r))
                 cover(c, shown.cover, r, t.radius_card, 0.4f + 0.5f * f);
             // The game the screen shows, while the focus is on the buttons.
             if (!home_on_grid_ && i == shelf_.selected)

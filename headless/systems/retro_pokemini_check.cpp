@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <set>
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -79,6 +80,12 @@ unsigned ReadSaveByte(const fs::path& path, std::size_t offset) {
     const auto value = stream.get();
     assert(value != EOF);
     return value;
+}
+
+std::vector<std::uint8_t> ReadFixture(const fs::path& path) {
+    std::ifstream stream(path, std::ios::binary);
+    assert(stream.good());
+    return {std::istreambuf_iterator<char>(stream), {}};
 }
 }
 
@@ -176,6 +183,66 @@ int main(int argc, char** argv) {
         assert(session.Open(api, launch) && battery()[save_offset] == 0x69);
         run(16);
         assert(marker_seen() && session.Close() && !host.power_off_timed_out);
+
+        auto playback = launch;
+        playback.save_directory = (fixtures / "playback-profile" / "saves").string();
+        playback.settings_directory = (fixtures / "playback-profile" / "config").string();
+        playback.save_profile_key = "playback-proof";
+        assert(session.InspectOptions(api, playback) && session.HasSystemDefaults() && !session.TimeControlsEnabled());
+        assert(session.SaveOption("nightshade_time_controls", "on"));
+        assert(session.Open(api, playback) && session.TimeControlsEnabled() && !session.RewindFrame());
+
+        run(40);
+        battery()[save_offset] = 0x53;
+        run(4);
+        const unsigned earlier_frame = frame_count();
+        const auto earlier_picture = host.rgb;
+        const auto earlier_audio = host.audio_energy;
+        assert(!key_down() && host.Red(48, 32) == light && session.SaveRam() && session.SaveState(0));
+        const auto playback_save = session.SaveBase() + ".srm";
+        const auto playback_state = session.SaveBase() + ".state0";
+        assert(ReadSaveByte(playback_save, save_offset) == 0x53);
+        const auto saved_state = ReadFixture(playback_state);
+
+        host.a_pressed = true;
+        battery()[save_offset] = 0xa6;
+        for (unsigned frame = 0; frame < 2; ++frame) assert(session.Run(Playback::fast_forward));
+        const unsigned fast_frame = frame_count();
+        assert(fast_frame > earlier_frame && host.audio_energy == earlier_audio);
+        for (unsigned frame = 0; frame < 2; ++frame) assert(session.Run(Playback::slow_motion));
+        assert(frame_count() > fast_frame && key_down() && host.Red(48, 32) == dark &&
+               battery()[save_offset] == 0xa6 && host.audio_energy == earlier_audio);
+        assert(session.SaveRam());
+        const auto newer_save = ReadFixture(playback_save);
+        assert(newer_save.at(save_offset) == 0xa6);
+
+        const unsigned displayed = host.frames;
+        assert(session.RewindFrame() && host.frames == displayed + 1 && host.rgb == earlier_picture &&
+               frame_count() == earlier_frame && !key_down() && battery()[save_offset] == 0x53 &&
+               host.audio_energy == earlier_audio);
+        assert(ReadFixture(playback_save) == newer_save && ReadFixture(playback_state) == saved_state);
+
+        host.a_pressed = false;
+        assert(session.Run() && frame_count() > earlier_frame && host.audio_energy > earlier_audio);
+        assert(session.Close() && ReadSaveByte(playback_save, save_offset) == 0x53 &&
+               ReadFixture(playback_state) == saved_state);
+        assert(session.Open(api, playback) && session.TimeControlsEnabled() && battery()[save_offset] == 0x53);
+        assert(session.LoadState(0) && frame_count() == earlier_frame && session.Close());
+        const auto reopened_save = ReadFixture(playback_save);
+        assert(reopened_save.at(save_offset) == 0x53);
+
+        auto another = playback;
+        another.save_directory = (fixtures / "another-profile" / "saves").string();
+        another.settings_directory = (fixtures / "another-profile" / "config").string();
+        another.save_profile_key = "another-player";
+        assert(session.Open(api, another) && !session.TimeControlsEnabled());
+        assert(!session.AllowsPlayback(Playback::fast_forward) && !session.RewindFrame());
+        assert(battery()[save_offset] == 0xff && !session.LoadState(0) && session.Close());
+        assert(ReadSaveByte(save_path, save_offset) == 0x69);
+        assert(ReadFixture(playback_save) == reopened_save && ReadFixture(playback_state) == saved_state);
+        assert(ReadFixture(launch.game_path) == Test::DiagnosticPokeMini() && !host.power_off_timed_out);
+        std::cout << "PASS: Pokemon Mini held playback, LCD and EEPROM rewind, resumed audio, and isolated profile data\n";
+
         assert(fs::is_empty(fixtures / "bios"));
         for (const auto& entry : fs::recursive_directory_iterator(fixtures))
             assert(entry.path().extension() != ".eep");

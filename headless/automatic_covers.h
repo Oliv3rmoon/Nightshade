@@ -117,13 +117,36 @@ public:
     }
 
     // Called while drawing. Only resolve a cached result or queue the user's visible card.
-    std::string Ready(const std::string& reference) {
+    std::string Ready(const std::string& reference, bool first = false) {
         const std::lock_guard lock(lock_);
         const auto found = entries_.find(reference);
         if (found == entries_.end()) return {};
         auto& entry = found->second;
+        if (first && Systems::FileStamp::Read(entry.media.path) != entry.media.stamp) {
+            const auto item = std::make_pair(reference, entry.media);
+            queue_.erase(std::remove(queue_.begin(), queue_.end(), item), queue_.end());
+            entries_.erase(found);
+            return {};
+        }
         if (!entry.cached.empty()) return entry.cached;
-        if (entry.queued || queue_.size() >= 16 || Clock::now() < entry.retry) return {};
+        if (entry.queued) {
+            if (first) {
+                const auto queued = std::find_if(queue_.begin(), queue_.end(), [&](const auto& item) {
+                    return item.first == reference && item.second == entry.media;
+                });
+                if (queued != queue_.end()) std::rotate(queue_.begin(), queued, std::next(queued));
+            }
+            // A running transfer is absent from the queue and needs no second request.
+            return {};
+        }
+        if (Clock::now() < entry.retry) return {};
+        if (queue_.size() >= 16) {
+            if (!first) return {};
+            const auto& [last_reference, last_media] = queue_.back();
+            const auto last = entries_.find(last_reference);
+            if (last != entries_.end() && last->second.media == last_media) last->second.queued = false;
+            queue_.pop_back();
+        }
         if (!thread_.joinable()) {
             try {
                 thread_ = std::thread([this] { Run(); });
@@ -132,7 +155,8 @@ public:
                 return {};
             }
         }
-        queue_.emplace_back(reference, entry.media);
+        if (first) queue_.emplace_front(reference, entry.media);
+        else queue_.emplace_back(reference, entry.media);
         entry.queued = true;
         changed_.notify_one();
         return {};

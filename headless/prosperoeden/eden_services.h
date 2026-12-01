@@ -157,6 +157,7 @@ public:
     void cancel_pairing() override;
     bool unlink_profile(int profile) override;
 
+    std::string launch_cover(const std::string& file, const std::string& listed) override;
     std::string ready_cover(const std::string& reference) override;
     bool load_image(const std::string& path, pe::gfx::Image* image) override;
 

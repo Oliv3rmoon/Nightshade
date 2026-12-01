@@ -21,13 +21,28 @@ namespace {
 std::vector<std::uint8_t> response_bytes;
 std::string request_suffix;
 std::atomic<int> transfers = 0;
-enum class Response { normal, oversized, corrupt, cancelled };
+enum class Response { normal, oversized, corrupt, cancelled, sequenced };
 Response response = Response::normal;
 std::atomic<bool> transfer_cancelled = false;
+std::atomic<bool> release_first_cover = false;
+std::mutex cover_sequence_lock;
+std::vector<std::string> cover_sequence;
 }
 
 extern "C" int remote_http_run(const remote_http_request* request, remote_http_result* result) {
-    assert(request->url == "https://covers.example" + request_suffix);
+    if (response == Response::sequenced) {
+        assert(std::string_view(request->url).starts_with("https://covers.example/v1/covers/"));
+        bool first;
+        {
+            const std::lock_guard lock(cover_sequence_lock);
+            first = cover_sequence.empty();
+            cover_sequence.emplace_back(request->url);
+        }
+        if (first) {
+            while (!release_first_cover && !request->stop(request->user))
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    } else assert(request->url == "https://covers.example" + request_suffix);
     assert(request->https_only && request->no_redirects && request->timeout_ms > 0);
     assert(!request->authorization && !request->body && !request->idempotency_key);
     assert(request->stop && request->begin && request->sink);
@@ -132,7 +147,52 @@ static void check_automatic(const std::string& base, const std::string& png,
         wait_for([&] { return worker.Ready(ref) == switch_cache; });
     }
     assert(fs::exists(switch_cache) && bytes(png) == original);
+
+    // The active request can finish. A selected queued card moves ahead of browsing work,
+    // including when another selected game needs a place in the full queue.
+    response = Response::sequenced;
+    {
+        Worker worker{"https://covers.example", base + "/priority"};
+        const auto a_path = base + "/first.nup", b_path = base + "/selected.nup";
+        put(a_path, "First original Switch 2 test input");
+        put(b_path, "Selected original Switch 2 test input");
+        const auto seed = DescribeMedia(System::switch2, a_path), target = DescribeMedia(System::switch2, b_path);
+        assert(seed && target && seed->title_id == 0 && target->title_id == 0);
+        const auto seed_url = "https://covers.example/v1/covers/" + Identity(*seed, stop);
+        const auto target_url = "https://covers.example/v1/covers/" + Identity(*target, stop);
+        assert(seed_url != target_url && target_url.starts_with("https://covers.example/v1/covers/switch2/file-sha256/"));
+        const auto seed_ref = worker.Remember("system:switch2:root:first.nup", *seed);
+        const auto target_ref = worker.Remember("system:switch2:root:selected.nup", *target);
+        assert(worker.Ready(seed_ref).empty());
+        wait_for([&] { const std::lock_guard lock(cover_sequence_lock); return cover_sequence.size() == 1; });
+        std::string promoted, promoted_url;
+        for (int i = 0; i < 16; ++i) {
+            const auto file = base + "/background-" + std::to_string(i) + ".gb";
+            put(file, "Background cartridge " + std::to_string(i));
+            const auto background = DescribeMedia(System::gb, file);
+            assert(background);
+            const auto ref = worker.Remember(file, *background);
+            assert(worker.Ready(ref).empty());
+            if (i == 10) {
+                promoted = ref;
+                promoted_url = "https://covers.example/v1/covers/" + Identity(*background, stop);
+            }
+        }
+        assert(worker.Ready(promoted, true).empty());
+        assert(worker.Ready(target_ref, true).empty());
+        assert(worker.Ready(seed_ref, true).empty()); // No duplicate lookup for active work.
+        release_first_cover = true;
+        wait_for([&] { const std::lock_guard lock(cover_sequence_lock); return cover_sequence.size() >= 3; });
+        {
+            const std::lock_guard lock(cover_sequence_lock);
+            assert(cover_sequence[0] == seed_url && cover_sequence[1] == target_url && cover_sequence[2] == promoted_url);
+        }
+        wait_for([&] { return !worker.Ready(target_ref).empty(); });
+        put(b_path, "Changed after the selected cover was ready");
+        assert(worker.Ready(target_ref, true).empty() && worker.Ready(target_ref).empty());
+    }
     std::puts("automatic covers: default off, on-demand background lookup, stable content identity, HTTPS, cache reuse, size bounds, cancellation and manual precedence PASS");
+    std::puts("selected cover: bounded queue priority, no duplicate active request, ID-less Switch 2 and changed-file rejection PASS");
 }
 
 int main(int argc, char** argv) {

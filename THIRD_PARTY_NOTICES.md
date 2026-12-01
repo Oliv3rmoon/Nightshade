@@ -6,11 +6,16 @@ builds on the following projects, each under its own license.
 ## Launcher, catalog, filters, and diagnostics
 
 Portions copyright the PlayTendoh contributors. Nightshade modified these
-portions through 30 November 2026. They are distributed under GPL-3.0-or-later.
+portions through 1 December 2026. They are distributed under GPL-3.0-or-later.
 See [LICENSE](LICENSE) for the license and warranty terms.
 
 ## Emulator
 
+- **[Cemu](https://github.com/cemu-project/Cemu)**, MPL-2.0. The standalone
+  PowerPC interpreter diagnostic uses pinned Cemu source and the PS5 platform
+  changes recorded in `tools/wiiu-diagnostic/cemu-ps5-interpreter.patch`.
+  Preserve the Cemu `LICENSE.txt`, file notices, and build inputs when
+  distributing a diagnostic binary.
 - **[Vita3K-libretro](https://github.com/WizzardSK/vita3k-libretro)**, based on
   Vita3K, GPL-2.0-or-later. The experimental host CPU adapter uses the pinned
   libretro source and its recursive dependencies. It uses a modified

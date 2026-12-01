@@ -655,6 +655,7 @@ public:
         if (owns_users) sceUserServiceTerminate();
         if (texture) batch.delete_texture(texture);
         if (core_texture) batch.delete_texture(core_texture);
+        if (cover_texture) batch.delete_texture(cover_texture);
         if (font_texture) batch.delete_texture(font_texture);
     }
     bool Open(const std::string& font_path, const Eden::Preferences& preferences) {
@@ -697,6 +698,21 @@ public:
         if (!Eden::AudioOutReady() || !audio.start(mixer)) return Fail("The game audio output could not open.");
         ReadPad(); previous_buttons = blocked_buttons = pad.buttons;
         return true;
+    }
+    void LoadCover(const std::string& path) {
+        if (path.empty()) return;
+        pe::gfx::Image art;
+        try {
+            if (!pe::gfx::load_cover_image(path, &art)) return;
+        } catch (const std::bad_alloc&) {
+            return;
+        }
+        cover_texture = batch.create_texture(art.width, art.height, art.rgba.data());
+        if (glGetError() != GL_NO_ERROR) {
+            if (cover_texture) batch.delete_texture(cover_texture);
+            cover_texture = 0;
+        }
+        cover_aspect = static_cast<float>(art.width) / art.height;
     }
     void Video(const Retro::Frame& frame) override {
         if (!Retro::ConvertFrame(frame, rgba)) { Fail("The game produced an invalid video frame."); return; }
@@ -933,9 +949,10 @@ public:
             else list.filtered_image(frame_texture, placement, uv, width, height, filter == Retro::ScreenFilter::lcd);
         }
         using pe::gfx::Color;
-        const auto text = [&](std::string_view s, float x, float y, float size, unsigned color, float width = 0) {
+        const auto text = [&](std::string_view s, float x, float y, float size, unsigned color, float width = 0,
+                              float alpha = 1.0f) {
             const float grown = menu_access.Grown(size);
-            const auto ink = Color::rgb(menu_access.contrast ? 0xffffff : color);
+            const auto ink = Color::rgb(menu_access.contrast ? 0xffffff : color, alpha);
             if (width > 0)
                 list.text(font, font_texture, font.fit(s, grown, width), x, y, grown, ink);
             else
@@ -957,6 +974,68 @@ public:
                 list.bordered_rect(rect, radius, Color::rgb(0x301625), width, Color::rgb(0xffffff));
             else
                 list.rounded_rect(rect, radius, Color::rgb(0x542537));
+        };
+        enum class HelpPage { hidden, actions, game_options, system_options };
+        const auto page = !paused || achievements_menu || snapshots || mapping_row ? HelpPage::hidden :
+            !settings ? HelpPage::actions : option_scope == Retro::OptionScope::system ?
+            HelpPage::system_options : HelpPage::game_options;
+        const auto now = Clock::now();
+        const float elapsed = std::chrono::duration<float>(now - last_help_frame).count();
+        last_help_frame = now;
+        if (static_cast<unsigned>(page) != last_help_page) {
+            last_help_page = static_cast<unsigned>(page);
+            help_motion = {};
+            help_scroll = 0;
+        }
+        struct PauseRow { std::string label, value; std::string_view help; };
+        const auto draw_rows = [&](unsigned count, pe::gfx::Rect area, float pitch, const auto& describe) {
+            help_motion.Step(selection, elapsed, menu_access.still);
+            std::vector<float> heights(count, pitch);
+            const float line_height = menu_access.Grown(24.0f);
+            const auto measure = [&](unsigned index) -> std::vector<std::string> {
+                const float mix = help_motion.Mix(index);
+                if (index >= count || mix < .01f) return {};
+                const auto help = describe(index).help;
+                if (help.empty()) return {};
+                auto lines = font.wrap(help, menu_access.Grown(20), area.w - 62);
+                if (lines.size() > 3) lines.resize(3);
+                heights[index] += lines.size() * line_height * mix;
+                return lines;
+            };
+            const auto current = measure(help_motion.current);
+            const auto previous = measure(help_motion.previous);
+            const auto position = KeepPauseRowVisible(heights, selection, area.h, help_scroll);
+            help_scroll = position.scroll;
+            list.push_clip({area.x, area.y, area.w, area.h});
+            float y = area.y - help_scroll;
+            for (unsigned i = 0; i < count && y < area.y + area.h; ++i) {
+                const float height = heights[i];
+                if (y + height > area.y) {
+                    const auto row = describe(i);
+                    if (i == selection) focus({area.x + 2, y, area.w - 14, height - 10}, 10);
+                    const float label_y = y + (pitch - 12) / 2 + menu_access.Grown(10);
+                    text(row.label, area.x + 29, label_y, 25, 0xffffff,
+                         row.value.empty() ? area.w - 62 : area.w * .50f);
+                    if (!row.value.empty()) text(row.value, area.x + area.w * .57f, label_y, 23, 0xa4e1c8, area.w * .39f);
+                    const float mix = help_motion.Mix(i);
+                    const auto& lines = i == help_motion.current ? current : previous;
+                    if (mix >= .01f && !lines.empty()) {
+                        const float inset = menu_access.Grown(22.0f);
+                        list.push_clip({area.x + 14, y + pitch - inset, area.w - 36, height - pitch + inset - 4});
+                        for (std::size_t line = 0; line < lines.size(); ++line)
+                            text(lines[line], area.x + 29, y + pitch + line * line_height + 6 * (1 - mix),
+                                 20, 0xc9c3d1, area.w - 62, mix * mix);
+                        list.pop_clip();
+                    }
+                }
+                y += height;
+            }
+            list.pop_clip();
+            if (position.height > area.h) {
+                const float scale = area.h / position.height;
+                list.rounded_rect({area.x + area.w - 5, area.y + help_scroll * scale, 3,
+                                   area.h * scale}, 1.5f, Color::rgb(menu_access.contrast ? 0xffffff : 0x7b6876));
+            }
         };
         if (paused && achievements_menu) {
             list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.88f)));
@@ -1028,33 +1107,26 @@ public:
             text(defaults ? "Used for this system and player. Changes apply next launch." :
                  "Saved for this game and player. Changes apply next launch.", 360, 249, 21, 0xc9c3d1, 1190);
             const unsigned count = static_cast<unsigned>(settings->size()) + 2;
-            const unsigned first = selection > 3 ? std::min(selection - 3, count > 6 ? count - 6 : 0) : 0;
-            for (unsigned row = first; row < std::min(first + 6, count); ++row) {
-                const float y = 282 + (row - first) * 68;
-                if (row == selection) focus({350, y, 1220, 60}, 10);
+            draw_rows(count, {348, 282, 1228, 414}, 68, [&](unsigned row) -> PauseRow {
                 if (!row || row == count - 1) {
                     const char* reset = defaults ? "Reset system defaults to factory values" :
                         session.HasSystemDefaults() ? "Reset game settings to system defaults" : "Reset game settings to Nightshade defaults";
                     const char* back = defaults ? "Back to Game settings" : settings_only ? "Back to Library" :
                         launch_failed ? "Back to launch recovery" : "Back to pause menu";
-                    text(row ? reset : back, 375, y + 39, 25, 0xffffff, 1160);
-                } else {
-                    const auto& option = (*settings)[row - 1];
-                    const auto choice = std::find_if(option.values.begin(), option.values.end(), [&](const auto& value) { return value.value == option.next_launch; });
-                    text(option.label, 375, y + 39, 25, 0xffffff, 620);
-                    const auto label = choice == option.values.end() ? option.next_launch : choice->label;
-                    text(option.inherits_system_default ? "System default (" + label + ")" : label,
-                         1050, y + 39, 23, 0xa4e1c8, 485);
+                    return {row ? reset : back, {}, {}};
                 }
-            }
+                const auto& option = (*settings)[row - 1];
+                const auto choice = std::find_if(option.values.begin(), option.values.end(), [&](const auto& value) { return value.value == option.next_launch; });
+                const auto& label = choice == option.values.end() ? option.next_launch : choice->label;
+                const auto description = option.description.empty() ?
+                    std::string_view{"Choose the value to use when this game starts again."} : std::string_view{option.description};
+                return {option.label, option.inherits_system_default ? "System default (" + label + ")" : label, description};
+            });
             if (selection && selection <= settings->size()) {
                 const auto& option = (*settings)[selection - 1];
                 const auto category = option.category.empty() ? "Emulator settings" : option.category;
                 text(category + "  /  " + std::to_string(selection) + " of " + std::to_string(settings->size()),
                      360, 728, 20, 0xef5275, 1190);
-                auto detail = option.description;
-                if (detail.empty()) detail = "Choose the value to use when this game starts again.";
-                paragraph(detail, 360, 762, 1190, 25, 0xc9c3d1);
             }
             const char* back = defaults ? "Game settings" : settings_only ? "Library" : launch_failed ? "launch recovery" : "pause menu";
             text(std::string("Left / Right: change    L1 / R1: category    Back: ") + back, 360, 880, 21, 0xc9c3d1, 1190);
@@ -1085,28 +1157,28 @@ public:
             }
             text(name, 470, 280, 32, 0xffffff, 980);
             const bool save_states = SupportsSaveStates() && session.AllowsSaveStates();
-            std::vector<std::string> labels;
-            if (launch_failed) labels = {"Retry launch", "Game settings", "Return to Library"};
+            std::vector<PauseRow> rows;
+            if (launch_failed) rows = {
+                {"Retry launch", {}, {}},
+                {"Game settings", {}, "Changes take effect on the next launch."},
+                {"Return to Library", {}, {}}};
             else {
-                labels.push_back("Resume game");
+                rows.push_back({"Resume game", {}, {}});
                 if (save_states) {
-                    labels.push_back("Save state - slot " + std::to_string(slot + 1));
-                    labels.push_back("Load state - slot " + std::to_string(slot + 1));
+                    rows.push_back({"Save state - slot " + std::to_string(slot + 1), {}, "Replaces any state already in this slot."});
+                    rows.push_back({"Load state - slot " + std::to_string(slot + 1), {}, "You can undo a successful load from the pause menu."});
                 }
-                labels.push_back(system == System::psp || system == System::n3ds ?
-                    "Return to Library" : "Save and return to Library");
+                const bool temporary = system == System::psp || system == System::n3ds || system == System::psvita;
+                rows.push_back({temporary ? "Return to Library" : "Save and return to Library", {},
+                                temporary ? "" : "The game stays open if saving fails."});
                 if (system == System::fds) {
-                    labels.push_back("Insert / eject disk");
-                    labels.push_back("Select next disk side (eject first)");
+                    rows.push_back({"Insert / eject disk", {}, "The game stays open while you change disks."});
+                    rows.push_back({"Select next disk side (eject first)", {}, "Insert the disk again to use the selected side."});
                 }
-                labels.push_back("Game settings");
+                rows.push_back({"Game settings", {}, "Changes take effect on the next launch."});
             }
-            const float row_height = labels.size() > 5 ? 58 : 72;
-            for (unsigned i = 0; i < labels.size(); ++i) {
-                const float y = 330 + i * row_height;
-                if (selection == i) focus({460, y, 1000, row_height - 12}, 12);
-                text(labels[i], 490, y + (row_height - 12) / 2 + menu_access.Grown(10), 28, 0xffffff, 940);
-            }
+            draw_rows(static_cast<unsigned>(rows.size()), {458, 330, 1008, 390}, rows.size() > 5 ? 58 : 72,
+                      [&](unsigned row) -> const PauseRow& { return rows[row]; });
             text(launch_failed ? "Select: choose    Back: return to Library" : save_states ?
                 "Left / Right: state slot    Select: choose    Back: resume" : "Select: choose    Back: resume",
                 470, 785, 22, 0xc9c3d1, 980);
@@ -1141,6 +1213,12 @@ public:
             list.rounded_rect({515, 980, 890, 65}, 12, Color::rgb(0x101018, menu_access.PanelAlpha(.85f)));
             text(system == System::vs ? CoinHint() + "    Touchpad + L1 to pause" :
                  "Your Nightshade button mapping applies. Touchpad + L1: pause", 550, 1022, 22, 0xffffff, 820);
+        }
+        if (cover_texture && paused && !launch_failed && !settings_only && !settings && !snapshots && !achievements_menu) {
+            const float cover_width = std::min(242.0f, 324.0f * cover_aspect);
+            const float cover_height = cover_width / cover_aspect;
+            list.image(cover_texture, {1720 - cover_width / 2, 540 - cover_height / 2, cover_width, cover_height},
+                       {0, 0, 1, 1}, Color::rgb(0xffffff));
         }
         const auto core = Describe(system).core;
         if (core_texture && (core == "mgba" || core == "fceumm" || core == "bsnes" || core == "melondsds") &&
@@ -1183,8 +1261,14 @@ public:
     std::vector<float> stereo;
     std::vector<std::uint8_t> rgba;
     std::uint32_t texture = 0, font_texture = 0, core_texture = 0, previous_buttons = 0, blocked_buttons = 0;
+    std::uint32_t cover_texture = 0;
+    float cover_aspect = 1.0f;
     CoreActivity activity;
     PauseMenuAccess menu_access;
+    PauseHelpMotion help_motion;
+    Clock::time_point last_help_frame = Clock::now();
+    float help_scroll = 0;
+    unsigned last_help_page = 0;
     unsigned width = 0, height = 0, vibration_percent = 100;
     std::uint64_t dropped_audio = 0;
     bool paused = false, owns_pad = false, owns_users = false, vibration_enabled = true;
@@ -1220,13 +1304,14 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                                 const std::function<bool()>& remember, bool settings_only = false,
                                 std::optional<Compatibility::Draft>* report = nullptr,
                                 const std::function<void(unsigned, bool, std::span<const std::uint8_t>)>& record_activity = {},
-                                bool resume_frame = false) {
+                                bool resume_frame = false, const std::string& selected_cover = {}) {
     if (report) report->reset();
     launch.compatibility_report = report != nullptr;
     NativeHost host;
     host.system = game.system;
     if (!settings_only) host.joypad_ports = Retro::JoypadPorts(launch.core_id, game.system);
     if (!host.Open(font_path, preferences)) return host.error;
+    if (!settings_only) host.LoadCover(selected_cover.empty() ? game.cover : selected_cover);
     // Beetle VB can translate libretro's right analog stick to the cartridge's second D-pad.
     if (game.system == System::virtualboy) launch.options.try_emplace("vb_right_analog_to_digital", "enabled");
     if (game.system == System::ps1 && launch.core_id == "swanstation") {
@@ -1648,7 +1733,7 @@ bool HasNativeFrameResume(System system, std::string_view profile_key, std::stri
 }
 
 std::string RunNativeSession(const std::string& key, bool settings_only, std::optional<Compatibility::Draft>* report,
-                             bool resume_frame) {
+                             bool resume_frame, const std::string& selected_cover) {
     if (report) report->reset();
     const auto identity = ParseKey(key);
     if (!identity || !NativeCoreIncluded(identity->system)) return "This console's emulator is not included in this build.";
@@ -1763,6 +1848,6 @@ std::string RunNativeSession(const std::string& key, bool settings_only, std::op
                 (void)RecentFrames::Publish(Eden::ConfigFile("recent-frames"), launch.save_profile_key, key,
                                             Eden::LoadRecentGames(), frame);
             }
-        }, resume_frame);
+        }, resume_frame, selected_cover);
 }
 } // namespace Nightshade::Systems

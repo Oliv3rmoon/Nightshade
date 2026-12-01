@@ -116,5 +116,5 @@ bool HasNativeFrameResume(System system, std::string_view profile_key, std::stri
 // An empty result means a normal return to the library; otherwise show the reason.
 std::string RunNativeSession(const std::string& key, bool settings_only = false,
                              std::optional<Compatibility::Draft>* report = nullptr,
-                             bool resume_frame = false);
+                             bool resume_frame = false, const std::string& selected_cover = {});
 } // namespace Nightshade::Systems

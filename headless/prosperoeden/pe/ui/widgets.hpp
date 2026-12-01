@@ -152,6 +152,9 @@ void focus_ring(Canvas &c, const Rect &r, float radius, float amount);
 
 // A cover (or the app icon while it loads or when there is none), with rounded corners.
 void cover(Canvas &c, const std::string &path, const Rect &r, float radius, float shadow = 0.0f);
+bool game_case(Canvas &c, const std::string &path, const Rect &face, float turn, Color tint);
+// A steady case fitted inside an existing cover slot. Callers keep their flat art when it is unavailable.
+bool cover_case(Canvas &c, const std::string &path, const Rect &slot);
 // A QR code for a phone to read: dark modules on a white rounded `box`, centred in it with at
 // least `quiet` modules of white around them inside a 12-pixel edge (the white margin a scanner
 // finds the code by). Modules are whole pixels where the box is drawn, so no seams show between

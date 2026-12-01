@@ -462,6 +462,106 @@ void cover(Canvas &c, const std::string &path, const Rect &r, float radius, floa
     c.list.bordered_rect(r, radius, kClear, 1.0f, kWhite.with_alpha(0.10f));
 }
 
+// Draw a game case from the cover using upright slices with projected heights.
+// The spine uses a tinted strip of the cover's edge. Turn is measured in radians
+// from the front. Returning false leaves the flat cover or placeholder to the caller.
+static bool draw_game_case(Canvas &c, const Cover &image, const Rect &face, float turn, Color tint)
+{
+    if (image.texture == 0 || image.missing)
+        return false;
+    const float w = face.w;
+    const float h = face.h;
+    const float depth = w * 0.13f;
+    const float cx = face.x + w * 0.5f;
+    const float cy = face.y + h * 0.5f;
+    const float focal = w * 3.2f;
+    const float cs = std::cos(turn);
+    const float sn = std::sin(turn);
+    struct Seen
+    {
+        float x;
+        float scale;
+        float z;
+    };
+    // Where a point of the case (x across it, z towards the viewer) shows, and how much nearer it is.
+    const auto see = [&](float x, float z)
+    {
+        const float rx = x * cs + z * sn;
+        const float rz = -x * sn + z * cs;
+        const float scale = focal / std::max(focal - rz, 1.0f);
+        return Seen{cx + rx * scale, scale, rz};
+    };
+    const float fade = tween::cubic_out(image.age / 0.22f);
+    // One face from (x0, z0) to (x1, z1), walked so that it reads left to right where it shows, as
+    // `strips` slices of the picture's u0..u1 in `base`, lit by how squarely it faces the viewer.
+    const auto side = [&](float x0, float z0, float x1, float z1, int strips, float u0, float u1, Color base,
+                          float light)
+    {
+        const Color ink{base.r * light, base.g * light, base.b * light, fade};
+        for (int i = 0; i < strips; ++i)
+        {
+            const float a = static_cast<float>(i) / static_cast<float>(strips);
+            const float b = static_cast<float>(i + 1) / static_cast<float>(strips);
+            const Seen l = see(x0 + (x1 - x0) * a, z0 + (z1 - z0) * a);
+            const Seen r = see(x0 + (x1 - x0) * b, z0 + (z1 - z0) * b);
+            if (r.x <= l.x)
+                continue;
+            const float tall = h * 0.5f * (l.scale + r.scale);
+            c.list.image(image.texture, {l.x, cy - tall * 0.5f, r.x - l.x, tall},
+                         {u0 + (u1 - u0) * a, 0.0f, (u1 - u0) * (b - a), 1.0f}, ink);
+        }
+    };
+    const float half = w * 0.5f;
+    const float thick = depth * 0.5f;
+    // The faces that show: the front or the back, and the spine on one side; the farther first.
+    const bool front = cs >= 0.0f;
+    const bool right = sn < 0.0f;
+    const float face_z = see(0.0f, front ? thick : -thick).z;
+    const float spine_z = see(right ? half : -half, 0.0f).z;
+    const auto draw_face = [&]
+    {
+        const Color white{1.0f, 1.0f, 1.0f, 1.0f};
+        if (front)
+            side(-half, thick, half, thick, 48, 0.0f, 1.0f, white, 0.62f + 0.38f * std::fabs(cs));
+        else
+            side(half, -thick, -half, -thick, 48, 0.0f, 1.0f, tint, 0.36f * (0.62f + 0.38f * std::fabs(cs)));
+    };
+    const auto draw_spine = [&]
+    {
+        const float light = 0.30f + 0.36f * std::fabs(sn);
+        if (right)
+            side(half, thick, half, -thick, 8, 0.97f, 1.0f, tint, light);
+        else
+            side(-half, -thick, -half, thick, 8, 0.0f, 0.03f, tint, light);
+    };
+    if (spine_z < face_z)
+    {
+        draw_spine();
+        draw_face();
+    }
+    else
+    {
+        draw_face();
+        draw_spine();
+    }
+    return true;
+}
+
+bool game_case(Canvas &c, const std::string &path, const Rect &face, float turn, Color tint)
+{
+    return draw_game_case(c, c.textures.cover(path, face.w), face, turn, tint);
+}
+
+bool cover_case(Canvas &c, const std::string &path, const Rect &slot)
+{
+    if (look().reduce_motion || look().high_contrast)
+        return false;
+    // The near edge grows under projection. Inset the face to keep it inside the focus ring.
+    const Rect face{slot.x + slot.w * 0.055f, slot.y + slot.h * 0.055f, slot.w * 0.89f, slot.h * 0.89f};
+    return draw_game_case(c, c.textures.cover(path, slot.w), face, -0.52f,
+                          gfx::mix(th().accent_pale, kWhite, 0.7f));
+}
+
 void qr_code(Canvas &c, const QrCode &code, const Rect &box, int quiet)
 {
     // White whatever the theme: a phone reads dark modules on light.
