@@ -213,6 +213,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
     const bool sega_cd = blastem && system == Systems::System::segacd;
     const bool neogeo = launch.core_id == "geolith";
     const bool saturn = launch.core_id == "mednafen_saturn";
+    const bool dreamcast = launch.core_id == "flycast";
     const bool probe_firmware = inspect_identity && (sega_cd || neogeo || saturn);
     if (inspect_identity && (launch.save_profile_key.empty() || !identity ||
         Systems::Describe(system).engine != Systems::Engine::libretro ||
@@ -267,14 +268,19 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
     const bool gamewatch = launch.core_id == "gw";
     const bool gearsystem = launch.core_id == "gearsystem";
     const bool genesis = blastem && !sega_cd;
-    const bool only_memory = gamewatch || gearsystem || genesis || neogeo;
+    const bool only_memory = gamewatch || gearsystem || genesis || neogeo || dreamcast;
     bool streamed_disc = playstation;
     if (!inspect_options) {
         const std::filesystem::path game_path(launch.game_path);
         std::size_t rom_limit = kMaxRom;
         if (launch.core_id == "melondsds") rom_limit = 512u << 20;
         if (genesis) rom_limit = kBlastEmMaxCartridge;
+        if (dreamcast) rom_limit = 16u << 20;
         const auto extension = LowerExtension(game_path);
+        if (dreamcast && (system != Systems::System::dreamcast || extension != ".elf")) {
+            Fail(std::string(Systems::kDreamcastMediaProblem));
+            return failed();
+        }
         if ((only_memory || pc_engine || sega_cd || saturn) && (Systems::Describe(system).core != launch.core_id ||
                                            !Systems::Accepts(system, game_path.filename().string()))) {
             if (gamewatch) Fail("Choose an MGW simulator from the Game & Watch library.");
@@ -458,10 +464,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
         api_.set_input_poll(PollInput);
         api_.set_input_state(Input);
     }
-    // This pinned core publishes all option definitions from set_environment.
-    // retro_init creates shader/config directories and an emulation stack, so
-    // pre-launch settings must stop before it runs.
-    if (inspect_options && launch.core_id == "mupen64plus_next") return Close();
+    // These builds do not need retro_init to expose their prelaunch options.
+    // Leave renderer setup and machine memory allocation to actual launches.
+    if (inspect_options && (launch.core_id == "mupen64plus_next" || dreamcast)) return Close();
     api_.init();
     initialized_ = true;
     if (inspect_options) return Close();
@@ -471,7 +476,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
         Fail("The emulator core does not support streamed disc images.");
         return failed();
     }
-    if ((gamewatch || gearsystem || neogeo) && info.need_fullpath) {
+    if ((gamewatch || gearsystem || neogeo || dreamcast) && info.need_fullpath) {
         Fail("This emulator core must load games from memory.");
         return failed();
     }
@@ -488,9 +493,11 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
     const bool use_memory = !streamed_disc && (pc_engine || genesis || !info.need_fullpath ||
                                               (archived_ && archived_->memory_override));
     const auto& path = archived_ ? archived_->virtual_path : launch_.game_path;
-    const retro_game_info game{path.c_str(), use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
+    const retro_game_info game{dreamcast ? "homebrew.elf" : path.c_str(),
+                               use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
     if (!api_.load_game(&game)) {
-        Fail((gamewatch || blastem || neogeo || saturn) && !core_error_.empty() ? core_error_ : "The emulator could not load this game.");
+        Fail((gamewatch || blastem || neogeo || saturn || dreamcast) && !core_error_.empty() ?
+            core_error_ : "The emulator could not load this game.");
         return failed();
     }
     loaded_ = true;
@@ -998,9 +1005,15 @@ bool Session::Environment(unsigned command, void* data) {
     if (!data) return false;
     switch (command) {
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
-    case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY: *static_cast<const char**>(data) = self->launch_.system_directory.c_str(); return true;
+    case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY:
+        if (self->launch_.core_id == "flycast") {
+            *static_cast<const char**>(data) = nullptr;
+            return false;
+        }
+        *static_cast<const char**>(data) = self->launch_.system_directory.c_str();
+        return true;
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
-        if (self->inspecting_identity_) {
+        if (self->inspecting_identity_ || self->launch_.core_id == "flycast") {
             *static_cast<const char**>(data) = nullptr;
             return false;
         }

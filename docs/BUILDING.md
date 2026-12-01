@@ -364,6 +364,19 @@ regions. If automatic region detection chooses the wrong region, choose the
 disc's region in Game Settings. Nightshade stores the internal backup RAM by
 game and profile. Save states depend on the disc content and loaded firmware.
 
+### Dreamcast development builds
+
+Build the pinned Flycast core with `tools/build-retro-core.py flycast`. For
+the native build, pass `--platform ps5 --toolchain tools/retro-ps5.cmake` and
+set `NIGHTSHADE_ENABLE_FLYCAST=ON` for the OpenGL build.
+`NIGHTSHADE_FLYCAST_BUILD` selects a verified native build directory.
+
+Put compatible 32-bit SuperH Dreamcast homebrew `.elf` files in
+`systems/dreamcast/games` or a registered Dreamcast folder. This build uses
+emulated firmware and interprets the guest CPU. It offers two controller
+ports and save states per game and profile. Disc images and VMU saves are
+planned.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

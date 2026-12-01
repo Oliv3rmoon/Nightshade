@@ -15,6 +15,7 @@
 #define NIGHTSHADE_CORE_BLASTEM 1
 #define NIGHTSHADE_CORE_GEOLITH 1
 #define NIGHTSHADE_CORE_MEDNAFEN_SATURN 1
+#define NIGHTSHADE_CORE_FLYCAST 1
 #define NIGHTSHADE_CORE_MEDNAFEN_VB 1
 #define NIGHTSHADE_CORE_POKEMINI 1
 #include "catalog.h"
@@ -97,7 +98,7 @@ static void PlannedSystems(const fs::path& base) {
                                     System::nes, System::fds, System::snes, System::vs, System::satellaview,
                                     System::virtualboy, System::pokemini, System::ps1, System::mastersystem,
                                     System::gamegear, System::pcengine, System::gamewatch, System::genesis, System::segacd,
-                                    System::neogeo, System::saturn};
+                                    System::neogeo, System::saturn, System::dreamcast};
     for (const auto& d : kSystems) {
         assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
         if (runnable.contains(d.system)) assert(d.status == Status::development);
@@ -737,17 +738,25 @@ static void DeferredCatalogSystems(const fs::path& base) {
     constexpr Fixture fixtures[]{
         {System::psp, "psp", "Example.ISO"},
         {System::dreamcast, "dreamcast", "Example.GDI"},
+        {System::dreamcast, "dreamcast", "Original.ELF"},
     };
     std::vector<Root> roots;
     std::set<std::string> expected;
     for (const auto& fixture : fixtures) {
         const auto& descriptor = Describe(fixture.system);
-        assert(descriptor.id == fixture.id && descriptor.status == Status::planned);
-        assert(!NativeCoreIncluded(fixture.system));
+        assert(descriptor.id == fixture.id);
+        if (fixture.system == System::dreamcast) {
+            assert(descriptor.status == Status::development && NativeCoreIncluded(fixture.system));
+            const std::string_view filename(fixture.filename);
+            assert(NativeSetupProblem(fixture.system, base.string(), filename).empty() == filename.ends_with(".ELF"));
+        } else {
+            assert(descriptor.status == Status::planned && !NativeCoreIncluded(fixture.system));
+        }
         const auto path = base / fixture.id / "games";
         Put(path / fixture.filename);
         Put(path / "Non-game.txt");
-        roots.push_back({fixture.system, "usb", path.string()});
+        if (std::none_of(roots.begin(), roots.end(), [&](const Root& root) { return root.system == fixture.system; }))
+            roots.push_back({fixture.system, "usb", path.string()});
         expected.insert(Key({fixture.system, "usb", fixture.filename}));
     }
     Put(base / "dreamcast/games/Example.RAW"); // track beside the gdi

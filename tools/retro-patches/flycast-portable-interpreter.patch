@@ -1,0 +1,642 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index fee2357fc1fedd6a5ecc32d59abb881e55ffee1b..b180081851b42c331ca5d30350bcbb2537295774 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -93,6 +93,8 @@ set(MOLTENVK_DYLIB "" CACHE FILEPATH "Path to macOS MoltenVK dylib for macOS Vul
+ option(USE_DX9 "Build with Direct3D 9 support" ON)
+ option(USE_DX11 "Build with Direct3D 11 support" ON)
+ option(LIBRETRO "Build libretro core" OFF)
++option(LIBRETRO_STATIC "Build a static libretro core" OFF)
++option(NIGHTSHADE_FLYCAST "Build the offline Nightshade libretro core" OFF)
+ option(USE_OPENGL "Use OpenGL API" ON)
+ option(USE_VIDEOCORE "RPI: use the legacy Broadcom GLES libraries" OFF)
+ option(USE_ALSA "Build with ALSA support" ON)
+@@ -135,7 +137,10 @@ if(IOS AND NOT LIBRETRO)
+ endif()
+ 
+ find_package(Git)
+-if(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
++if(NIGHTSHADE_FLYCAST AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.nightshade-revision")
++	file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/.nightshade-revision" GIT_VERSION LIMIT_COUNT 1)
++	string(SUBSTRING "${GIT_VERSION}" 0 12 GIT_HASH)
++elseif(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+ 	execute_process(
+ 		COMMAND ${GIT_EXECUTABLE} describe --tags --always
+ 		WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+@@ -167,7 +172,12 @@ if(WINDOWS_STORE)
+ endif()
+ 
+ string(TIMESTAMP BUILD_TIMESTAMP UTC)
+-configure_file("${CMAKE_CURRENT_SOURCE_DIR}/core/version.h.in" "${CMAKE_CURRENT_SOURCE_DIR}/core/version.h" @ONLY)
++if(NIGHTSHADE_FLYCAST)
++	configure_file("${CMAKE_CURRENT_SOURCE_DIR}/core/version.h.in" "${CMAKE_CURRENT_BINARY_DIR}/generated/version.h" @ONLY)
++	include_directories("${CMAKE_CURRENT_BINARY_DIR}/generated")
++else()
++	configure_file("${CMAKE_CURRENT_SOURCE_DIR}/core/version.h.in" "${CMAKE_CURRENT_SOURCE_DIR}/core/version.h" @ONLY)
++endif()
+ 
+ if(NINTENDO_SWITCH)
+ 	set(USE_VULKAN OFF)
+@@ -196,8 +206,15 @@ if(NINTENDO_SWITCH)
+ 		IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
+ 
+ elseif(LIBRETRO)
+-	add_library(${PROJECT_NAME} SHARED core/emulator.cpp)
+-	if(APPLE)
++	if(LIBRETRO_STATIC)
++		add_library(${PROJECT_NAME} STATIC core/emulator.cpp)
++		set_target_properties(${PROJECT_NAME} PROPERTIES PREFIX "")
++	else()
++		add_library(${PROJECT_NAME} SHARED core/emulator.cpp)
++	endif()
++	if(LIBRETRO_STATIC)
++		# Static symbols are isolated by the frontend's archive builder.
++	elseif(APPLE)
+ 		if(NOT IOS)
+ 			set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-undefined,error")
+ 		endif()
+@@ -218,6 +235,23 @@ elseif(LIBRETRO)
+ 	set(CMAKE_SHARED_LIBRARY_PREFIX "")
+ 	set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+ 	target_compile_definitions(${PROJECT_NAME} PRIVATE LIBRETRO)
++	if(NIGHTSHADE_FLYCAST)
++		if(NOT USE_OPENGL OR USE_GLES OR USE_GLES2 OR USE_VULKAN OR USE_LUA OR
++		   ENABLE_GDB_SERVER OR ENABLE_DC_PROFILER OR ENABLE_FC_PROFILER OR USE_LIBCDIO)
++			message(FATAL_ERROR "Nightshade Flycast requires the offline OpenGL interpreter build")
++		endif()
++		target_compile_definitions(${PROJECT_NAME} PRIVATE NIGHTSHADE_FLYCAST TARGET_NO_REC FEAT_NO_MINIUPNPC)
++		if(LIBRETRO_STATIC)
++			# The SDK has no system OpenGL headers. Use Flycast's bundled
++			# declarations and leave proc lookup to libretro's existing GLSM.
++			file(READ "${CMAKE_CURRENT_SOURCE_DIR}/core/deps/glad/include/glad/gl.h" flycast_gl_declarations)
++			string(REGEX REPLACE "#define gl[A-Za-z0-9_]+ glad_gl[A-Za-z0-9_]+\n" ""
++				flycast_gl_declarations "${flycast_gl_declarations}")
++			file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated/nightshade_gl_types.h" "${flycast_gl_declarations}")
++			target_include_directories(${PROJECT_NAME} PRIVATE core/deps/glad/include)
++			target_compile_definitions(${PROJECT_NAME} PRIVATE NIGHTSHADE_FLYCAST_GL_TYPES)
++		endif()
++	endif()
+ 	if(APPLE)
+ 		find_library(FOUNDATION Foundation)
+ 		target_link_libraries(${PROJECT_NAME} PRIVATE ${FOUNDATION})
+@@ -242,7 +276,7 @@ elseif(LIBRETRO)
+ 			target_link_libraries(${PROJECT_NAME} PRIVATE "-lGLESv2")
+ 		endif()
+ 	elseif(USE_OPENGL)
+-		if (CMAKE_SYSTEM_NAME MATCHES "FreeBSD|OpenBSD|NetBSD")
++		if (CMAKE_SYSTEM_NAME MATCHES "FreeBSD|OpenBSD|NetBSD" AND NOT NIGHTSHADE_FLYCAST)
+ 			find_package(OpenGL REQUIRED)
+ 			if(CMAKE_VERSION VERSION_LESS 3.29.0)
+ 				target_include_directories(${PROJECT_NAME} PRIVATE ${OPENGL_INCLUDE_DIR})
+@@ -253,7 +287,7 @@ elseif(LIBRETRO)
+ 		target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_OPENGL)
+ 		if(APPLE)
+ 			set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-framework,OpenGL")
+-		else()
++		elseif(NOT NIGHTSHADE_FLYCAST)
+ 			target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_OIT)
+ 		endif()
+ 	endif()
+@@ -584,14 +618,30 @@ endif()
+ 
+ find_package(PkgConfig)
+ 
++if(NIGHTSHADE_FLYCAST)
++	set(FLYCAST_LIBCHDR_SOURCE "${FETCHCONTENT_SOURCE_DIR_LIBCHDR}")
++	if(NOT EXISTS "${FLYCAST_LIBCHDR_SOURCE}/CMakeLists.txt")
++		message(FATAL_ERROR "Nightshade Flycast requires its pinned libchdr source")
++	endif()
++else()
++	set(FLYCAST_LIBCHDR_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/core/deps/libchdr")
++	set(FLYCAST_TINYGETTEXT_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/core/deps/tinygettext")
++endif()
++
+ if(NOT WITH_SYSTEM_ZLIB)
+     option(ZLIB_BUILD_EXAMPLES "Enable Zlib Examples" OFF)
+-    add_subdirectory("core/deps/libchdr/deps/zlib-1.3.1" EXCLUDE_FROM_ALL)
++	set(FLYCAST_ZLIB_SOURCE "${FLYCAST_LIBCHDR_SOURCE}/deps/zlib-1.3.1")
++	if(NIGHTSHADE_FLYCAST)
++		# The upstream zlib configure moves zconf.h in its source tree.
++		# Stage that dependency so the verified input remains immutable.
++		file(COPY "${FLYCAST_ZLIB_SOURCE}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/staged-zlib")
++		set(FLYCAST_ZLIB_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/staged-zlib/zlib-1.3.1")
++	endif()
++	add_subdirectory("${FLYCAST_ZLIB_SOURCE}" "${CMAKE_CURRENT_BINARY_DIR}/flycast-zlib" EXCLUDE_FROM_ALL)
+ 	set_target_properties(zlibstatic PROPERTIES POSITION_INDEPENDENT_CODE ON)
+ 	target_link_libraries(${PROJECT_NAME} PRIVATE zlibstatic)
+ 	# help libzip find the package
+-	set(ZLIB_RELATIVE_PATH "core/deps/libchdr/deps/zlib-1.3.1")
+-	set(ZLIB_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${ZLIB_RELATIVE_PATH}" "${CMAKE_CURRENT_BINARY_DIR}/${ZLIB_RELATIVE_PATH}")
++	set(ZLIB_INCLUDE_DIR "${FLYCAST_ZLIB_SOURCE}" "${CMAKE_CURRENT_BINARY_DIR}/flycast-zlib")
+ endif()
+ 
+ if(PKG_CONFIG_FOUND AND USE_HOST_LIBCHDR)
+@@ -601,13 +651,13 @@ else()
+ 	option(ZSTD_BUILD_SHARED "BUILD SHARED LIBRARIES" OFF)
+ 	option(ZSTD_BUILD_PROGRAMS "BUILD PROGRAMS" OFF)
+ 	option(ZSTD_LEGACY_SUPPORT "LEGACY SUPPORT" OFF)
+-	add_subdirectory(core/deps/libchdr/deps/zstd-1.5.6/build/cmake EXCLUDE_FROM_ALL)
++	add_subdirectory("${FLYCAST_LIBCHDR_SOURCE}/deps/zstd-1.5.6/build/cmake" "${CMAKE_CURRENT_BINARY_DIR}/flycast-zstd" EXCLUDE_FROM_ALL)
+ 	target_link_libraries(${PROJECT_NAME} PRIVATE libzstd_static)
+ 
+ 	option(WITH_SYSTEM_ZSTD "Use system provided zstd library" ON)
+-	add_subdirectory(core/deps/libchdr EXCLUDE_FROM_ALL)
++	add_subdirectory("${FLYCAST_LIBCHDR_SOURCE}" "${CMAKE_CURRENT_BINARY_DIR}/flycast-libchdr" EXCLUDE_FROM_ALL)
+ 	target_link_libraries(${PROJECT_NAME} PRIVATE chdr-static)
+-	target_include_directories(${PROJECT_NAME} PRIVATE core/deps/libchdr/include)
++	target_include_directories(${PROJECT_NAME} PRIVATE "${FLYCAST_LIBCHDR_SOURCE}/include")
+ endif()
+ 
+ if(PKG_CONFIG_FOUND AND NOT ANDROID AND NOT APPLE AND NOT LIBRETRO)
+@@ -735,7 +785,7 @@ add_subdirectory(core/deps/nowide EXCLUDE_FROM_ALL)
+ target_link_libraries(${PROJECT_NAME} PRIVATE nowide::nowide)
+ 
+ if(NOT MINIUPNP_FOUND)
+-	if(NINTENDO_SWITCH)
++	if(NINTENDO_SWITCH OR NIGHTSHADE_FLYCAST)
+ 		target_compile_definitions(${PROJECT_NAME} PRIVATE FEAT_NO_MINIUPNPC)
+ 	else()
+ 		option(UPNPC_BUILD_SHARED "Build shared library" OFF)
+@@ -752,7 +802,7 @@ if(NOT MINIUPNP_FOUND)
+ 	endif()
+ endif()
+ 
+-if(NOT LIBZIP_FOUND OR NINTENDO_SWITCH)
++if((NOT LIBZIP_FOUND OR NINTENDO_SWITCH) AND NOT NIGHTSHADE_FLYCAST)
+ 	option(ENABLE_COMMONCRYPTO "Enable use of CommonCrypto" OFF)
+ 	option(ENABLE_GNUTLS "Enable use of GnuTLS" OFF)
+ 	option(ENABLE_MBEDTLS "Enable use of mbed TLS" OFF)
+@@ -823,8 +873,9 @@ if(NOT LIBRETRO AND NOT NINTENDO_SWITCH)
+ 	endif()
+ endif()
+ 
++if(NOT NIGHTSHADE_FLYCAST)
+ set(TINYGETTEXT_WO_ICONV ON)
+-add_subdirectory(core/deps/tinygettext EXCLUDE_FROM_ALL)
++add_subdirectory("${FLYCAST_TINYGETTEXT_SOURCE}" "${CMAKE_CURRENT_BINARY_DIR}/flycast-tinygettext" EXCLUDE_FROM_ALL)
+ if(MSVC)
+ 	# language.cpp holds the native language names as non-ASCII literals. MSVC
+ 	# decodes sources without a BOM using the active code page, so on a non-UTF-8
+@@ -832,9 +883,12 @@ if(MSVC)
+ 	# already passes /utf-8; this dependency needs it too.
+ 	target_compile_options(tinygettext PRIVATE /utf-8)
+ endif()
+-target_include_directories(${PROJECT_NAME} PRIVATE core/deps/tinygettext/include)
++target_include_directories(${PROJECT_NAME} PRIVATE "${FLYCAST_TINYGETTEXT_SOURCE}/include")
+ target_link_libraries(${PROJECT_NAME} PRIVATE tinygettext::tinygettext)
+ 
++endif()
++
++if(NOT NIGHTSHADE_FLYCAST)
+ target_include_directories(${PROJECT_NAME} PRIVATE core/deps/picotcp/include core/deps/picotcp/modules)
+ target_sources(${PROJECT_NAME} PRIVATE
+ 		core/deps/picotcp/include/arch/pico_arm9.h
+@@ -895,10 +949,14 @@ target_sources(${PROJECT_NAME} PRIVATE
+ 		core/deps/picotcp/stack/pico_stack.c
+ 		core/deps/picotcp/stack/pico_tree.c)
+ 
++endif()
++if(NOT NIGHTSHADE_FLYCAST)
+ target_compile_definitions(${PROJECT_NAME} PRIVATE _7ZIP_ST)
+ target_sources(${PROJECT_NAME} PRIVATE core/deps/lzma/7zArcIn.c core/deps/lzma/7zBuf.c core/deps/lzma/7zCrc.c core/deps/lzma/7zCrcOpt.c core/deps/lzma/7zDec.c core/deps/lzma/7zFile.c core/deps/lzma/7zStream.c core/deps/lzma/Alloc.c core/deps/lzma/Bcj2.c core/deps/lzma/Bra86.c core/deps/lzma/Bra.c core/deps/lzma/BraIA64.c core/deps/lzma/CpuArch.c core/deps/lzma/Delta.c core/deps/lzma/LzFind.c core/deps/lzma/Lzma2Dec.c core/deps/lzma/Lzma86Dec.c core/deps/lzma/Lzma86Enc.c core/deps/lzma/LzmaDec.c core/deps/lzma/LzmaEnc.c core/deps/lzma/LzmaLib.c core/deps/lzma/Sort.c)
+ add_subdirectory(core/deps/libelf)
+ target_link_libraries(${PROJECT_NAME} PRIVATE elf)
++endif()
++
+ if(NOT LIBRETRO)
+ 	target_compile_definitions(${PROJECT_NAME} PRIVATE
+ 		IMGUI_DISABLE_DEMO_WINDOWS
+@@ -944,7 +1002,9 @@ if(USE_DISCORD AND NOT LIBRETRO)
+ 	target_compile_definitions(${PROJECT_NAME} PRIVATE USE_DISCORD)
+ endif()
+ 
+-target_link_libraries(${PROJECT_NAME} PRIVATE flycast::res)
++if(NOT NIGHTSHADE_FLYCAST)
++	target_link_libraries(${PROJECT_NAME} PRIVATE flycast::res)
++endif()
+ 
+ if(LIBRETRO)
+ 	target_include_directories(${PROJECT_NAME} PRIVATE core/deps/libretro-common/include)
+@@ -1010,7 +1070,9 @@ add_subdirectory(core/lua)
+ add_subdirectory(core/profiler)
+ add_subdirectory(core/wsi)
+ 
+-include(resources/resources.cmake)
++if(NOT NIGHTSHADE_FLYCAST)
++	include(resources/resources.cmake)
++endif()
+ 
+ if(WIN32)
+ 	target_sources(${PROJECT_NAME} PRIVATE
+@@ -1126,7 +1188,7 @@ if(ENABLE_GDB_SERVER)
+ 	target_compile_definitions(${PROJECT_NAME} PRIVATE GDB_SERVER)
+ endif()
+ 
+-if("arm" IN_LIST ARCHITECTURE AND NOT APPLE)
++if("arm" IN_LIST ARCHITECTURE AND NOT APPLE AND NOT NIGHTSHADE_FLYCAST)
+ 	if(MSVC)
+ 		target_compile_options(${PROJECT_NAME} PRIVATE "/Zc:__cplusplus")
+ 	endif()
+@@ -1162,7 +1224,7 @@ if("arm" IN_LIST ARCHITECTURE AND NOT APPLE)
+ 		core/deps/vixl/utils-vixl.cc
+ 		core/deps/vixl/utils-vixl.h)
+ endif()
+-if("arm64" IN_LIST ARCHITECTURE)
++if("arm64" IN_LIST ARCHITECTURE AND NOT NIGHTSHADE_FLYCAST)
+ 	if(MSVC)
+ 		target_compile_options(${PROJECT_NAME} PRIVATE "/Zc:__cplusplus")
+ 	endif()
+@@ -1202,7 +1264,7 @@ if("arm64" IN_LIST ARCHITECTURE)
+ 		core/deps/vixl/utils-vixl.h)
+ 	target_sources(${PROJECT_NAME} PRIVATE core/rec-ARM64/rec_arm64.cpp core/rec-ARM64/arm64_regalloc.h)
+ endif()
+-if("x86" IN_LIST ARCHITECTURE OR "x86_64" IN_LIST ARCHITECTURE)
++if(("x86" IN_LIST ARCHITECTURE OR "x86_64" IN_LIST ARCHITECTURE) AND NOT NIGHTSHADE_FLYCAST)
+ 	add_subdirectory(core/deps/xbyak EXCLUDE_FROM_ALL)
+ 	target_link_libraries(${PROJECT_NAME} PRIVATE xbyak::xbyak)
+ 	if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+diff --git a/core/archive/CMakeLists.txt b/core/archive/CMakeLists.txt
+index ceff99d394a534ff1b415ab590c43a9e385e0dac..a63e7346ee9878610be132cc009f00e8db95f85c 100644
+--- a/core/archive/CMakeLists.txt
++++ b/core/archive/CMakeLists.txt
+@@ -1,9 +1,12 @@
+ target_sources(${PROJECT_NAME} PRIVATE
+-        7zArchive.cpp
+-        7zArchive.h
+         archive.cpp
+         archive.h
+         rzip.cpp
+-        rzip.h
+-        ZipArchive.cpp
+-        ZipArchive.h)
++        rzip.h)
++if(NOT NIGHTSHADE_FLYCAST)
++    target_sources(${PROJECT_NAME} PRIVATE
++            7zArchive.cpp
++            7zArchive.h
++            ZipArchive.cpp
++            ZipArchive.h)
++endif()
+diff --git a/core/archive/archive.cpp b/core/archive/archive.cpp
+index c147ba4692646eb81ad54157dff1a38f68c18090..741ed2b51b395ab90174a23dea180dee91d5b5b0 100644
+--- a/core/archive/archive.cpp
++++ b/core/archive/archive.cpp
+@@ -20,12 +20,17 @@
+  */
+ 
+ #include "archive.h"
++#ifndef NIGHTSHADE_FLYCAST
+ #include "7zArchive.h"
+ #include "ZipArchive.h"
++#endif
+ #include "oslib/storage.h"
+ 
+ Archive *OpenArchive(const std::string& path)
+ {
++#ifdef NIGHTSHADE_FLYCAST
++	return nullptr;
++#else
+ 	hostfs::File *file = nullptr;
+ 	hostfs::FileInfo fileInfo;
+ 	try {
+@@ -70,6 +75,7 @@ Archive *OpenArchive(const std::string& path)
+ 	delete zip_archive;
+ 
+ 	return nullptr;
++#endif
+ }
+ 
+ bool Archive::Open(const char* path)
+diff --git a/core/deps/libretro-common/include/glsym/rglgen_headers.h b/core/deps/libretro-common/include/glsym/rglgen_headers.h
+index 7d44b6d0fce8cc73f219072f12824d50c027b172..41654e5caea4f14a137f638cfdd5165a8ac37c14 100644
+--- a/core/deps/libretro-common/include/glsym/rglgen_headers.h
++++ b/core/deps/libretro-common/include/glsym/rglgen_headers.h
+@@ -28,7 +28,9 @@
+ #include <EGL/eglext.h>
+ #endif
+ 
+-#if defined(IOS)
++#if defined(NIGHTSHADE_FLYCAST_GL_TYPES)
++#include "nightshade_gl_types.h"
++#elif defined(IOS)
+ 
+ #if defined(HAVE_OPENGLES3)
+ #include <OpenGLES/ES3/gl.h>
+diff --git a/core/hw/naomi/atomiswave.cpp b/core/hw/naomi/atomiswave.cpp
+index d1e54521d49b5d8fcb3e9f34c2cf6655f2614152..985f829918c44b9a2f0dc652b69ae6cebf820c22 100644
+--- a/core/hw/naomi/atomiswave.cpp
++++ b/core/hw/naomi/atomiswave.cpp
+@@ -21,6 +21,7 @@
+ #include "hw/sh4/sh4_sched.h"
+ #include "input/haptic.h"
+ #include "network/output.h"
++#include "hw/maple/maple_cfg.h"
+ #include "serialize.h"
+ 
+ namespace atomiswave
+diff --git a/core/hw/naomi/naomi.cpp b/core/hw/naomi/naomi.cpp
+index 45005d7f8e8d7dcfa645a083c256e51c3b40cd2f..1680722167eb4a0db1444486f98269599c67f331 100644
+--- a/core/hw/naomi/naomi.cpp
++++ b/core/hw/naomi/naomi.cpp
+@@ -28,6 +28,7 @@
+ #include "multiboard.h"
+ #include "serialize.h"
+ #include "network/output.h"
++#include "cfg/option.h"
+ #include "hw/sh4/modules/modules.h"
+ #include "oslib/oslib.h"
+ #include "printer.h"
+diff --git a/core/hw/naomi/netdimm.cpp b/core/hw/naomi/netdimm.cpp
+index 128f81850ebe0ae4ebb95522fc20262fb3bf14b5..3b7206b48d0763e384efa4ca15a2ef411b875ad5 100644
+--- a/core/hw/naomi/netdimm.cpp
++++ b/core/hw/naomi/netdimm.cpp
+@@ -29,10 +29,13 @@
+ 
+ //#define HTTP_TRACE
+ 
++#ifndef NIGHTSHADE_FLYCAST
+ const char *SERVER_NAME = "vfnet.flyca.st";
++#endif
+ 
+ NetDimm::NetDimm(u32 size) : GDCartridge(size)
+ {
++#ifndef NIGHTSHADE_FLYCAST
+ 	if (serverIp == 0)
+ 	{
+ 		hostent *hp = gethostbyname(SERVER_NAME);
+@@ -41,6 +44,7 @@ NetDimm::NetDimm(u32 size) : GDCartridge(size)
+ 			NOTICE_LOG(NAOMI, "%s IP is %x", SERVER_NAME, serverIp);
+ 		}
+ 	}
++#endif
+ }
+ 
+ void NetDimm::Init(LoadProgress *progress, std::vector<u8> *digest)
+@@ -65,6 +69,9 @@ bool NetDimm::Write(u32 offset, u32 size, u32 data)
+ 
+ int NetDimm::schedCallback()
+ {
++#ifdef NIGHTSHADE_FLYCAST
++	return 0;
++#else
+ 	fd_set readFds {};
+ 	fd_set writeFds {};
+ 	fd_set exceptFds {};
+@@ -275,6 +282,7 @@ int NetDimm::schedCallback()
+ 	}
+ 
+ 	return SH4_MAIN_CLOCK;
++#endif
+ }
+ 
+ void NetDimm::systemCmd(int cmd)
+@@ -365,6 +373,8 @@ void NetDimm::systemCmd(int cmd)
+ 
+ void NetDimm::netCmd(int cmd)
+ {
++#ifdef NIGHTSHADE_FLYCAST
++#else
+ 	u32 *buffer = (u32 *)&dimm_data[dimmBufferOffset + 0x800000 + 0x1000 * (dimm_command & 0xff)];
+ 	cmd = buffer[0];
+ 	switch (cmd)
+@@ -709,6 +719,7 @@ void NetDimm::netCmd(int cmd)
+ 		returnToNaomi(true, 0, 0);
+ 		break;
+ 	}
++#endif
+ }
+ 
+ void NetDimm::process()
+diff --git a/core/hw/naomi/systemsp.cpp b/core/hw/naomi/systemsp.cpp
+index c94a740214c4913da5c42962797edceae49f183b..a57d7da5765ec0248f78e884afb0b2e6032da219 100644
+--- a/core/hw/naomi/systemsp.cpp
++++ b/core/hw/naomi/systemsp.cpp
+@@ -2531,6 +2531,8 @@ void SystemSpCart::saveFiles()
+ // TODO implement actual networking features. Only socket() and close() are currently functional.
+ void SystemSpCart::process()
+ {
++#ifdef NIGHTSHADE_FLYCAST
++#else
+ 	DmaOffset |= 0x40000000; // needed by BIOS. why?
+ 	u8 reqId = readNetMem<u8>(0x200);
+ 	int cmd = readNetMem<u16>(0x202);
+@@ -2736,6 +2738,7 @@ void SystemSpCart::process()
+ 		break;
+ 	}
+ 	updateInterrupt(INT_DIMM);
++#endif
+ }
+ 
+ }
+diff --git a/core/hw/sh4/modules/serial.cpp b/core/hw/sh4/modules/serial.cpp
+index a36d95b8e5a8c7522e536a4c148ed62bd363f214..0cd045db550225399204b480b9d7017480e2169c 100644
+--- a/core/hw/sh4/modules/serial.cpp
++++ b/core/hw/sh4/modules/serial.cpp
+@@ -443,6 +443,9 @@ void SCIFSerialPort::deserialize(Deserializer& deser)
+ 	SCIF_SCBRR2 &= 0xff;	// work around previous issues with dynarecs
+ }
+ 
++#ifdef NIGHTSHADE_FLYCAST
++void setupPtyPipe() {}
++#else
+ struct PTYPipe : public SerialPort::Pipe
+ {
+ 	void write(u8 data) override
+@@ -542,6 +545,8 @@ void setupPtyPipe()
+ 	}
+ }
+ 
++#endif
++
+ template <typename T>
+ class SingletonForward {
+ 
+diff --git a/core/input/CMakeLists.txt b/core/input/CMakeLists.txt
+index bf7ba716a8ac2a2f95837538633b744604904434..f70fea9fd397bda555261ec7917ed4e191392893 100644
+--- a/core/input/CMakeLists.txt
++++ b/core/input/CMakeLists.txt
+@@ -1,6 +1,9 @@
++if(NOT NIGHTSHADE_FLYCAST)
+ target_sources(${PROJECT_NAME} PRIVATE
+ 		dreampotato.cpp
+-		dreampotato.h
++		dreampotato.h)
++endif()
++target_sources(${PROJECT_NAME} PRIVATE
+         maplelink.cpp
+         maplelink.h)
+ if(NOT LIBRETRO)
+diff --git a/core/network/CMakeLists.txt b/core/network/CMakeLists.txt
+index 2583705a2ffc39451e1341da2d884cff74871c81..daf483e50181ec79d7ffea976e3cf0d2b0abc5c2 100644
+--- a/core/network/CMakeLists.txt
++++ b/core/network/CMakeLists.txt
+@@ -1,3 +1,7 @@
++if(NIGHTSHADE_FLYCAST)
++    target_sources(${PROJECT_NAME} PRIVATE ggpo.cpp nightshade_offline.cpp)
++    return()
++endif()
+ target_sources(${PROJECT_NAME} PRIVATE
+         alienfnt_modem.cpp
+         alienfnt_modem.h
+diff --git a/core/network/naomi_network.h b/core/network/naomi_network.h
+index d3bc70d15c11e63d973564d229a0efd9d8c24f86..c64f95cdf34a096e67f846bb3b3de910c041318c 100644
+--- a/core/network/naomi_network.h
++++ b/core/network/naomi_network.h
+@@ -18,6 +18,21 @@
+  */
+ #pragma once
+ #include "types.h"
++#ifdef NIGHTSHADE_FLYCAST
++
++class NaomiNetwork
++{
++public:
++	void shutdown() {}
++	bool receive(u8 *, u32, u16 *) { return false; }
++	void send(u8 *, u32, u16) {}
++	int getSlotCount() const { return 0; }
++	int getSlotId() const { return 0; }
++};
++extern NaomiNetwork naomiNetwork;
++
++#else
++
+ #include "net_platform.h"
+ #include "miniupnp.h"
+ #include "cfg/option.h"
+@@ -230,3 +245,4 @@ extern NaomiNetwork naomiNetwork;
+ 
+ void setNaomiNetworkConfig(int node, int nodeCount, bool satellite = false);
+ std::pair<int, bool> naomiNetworkMaxNodes();
++#endif
+diff --git a/core/network/nightshade_offline.cpp b/core/network/nightshade_offline.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..98394685a7446dca356f381e4011fc1386ee553e
+--- /dev/null
++++ b/core/network/nightshade_offline.cpp
+@@ -0,0 +1,33 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "net_handshake.h"
++#include "output.h"
++#include "alienfnt_modem.h"
++#include "netservice.h"
++#include "naomi_network.h"
++#include "input/dreampotato.h"
++
++NetworkHandshake *NetworkHandshake::instance = nullptr;
++void NetworkHandshake::init() {}
++void NetworkHandshake::term() {}
++bool naomiNetworkSupported() { return false; }
++u16 defaultNaomiServerPort() { return 0; }
++NaomiNetwork naomiNetwork;
++NetworkOutput networkOutput;
++void serialModemInit() {}
++void serialModemTerm() {}
++
++namespace net::modbba
++{
++bool start() { return false; }
++void stop() {}
++void writeModem(u8) {}
++int readModem() { return -1; }
++int modemAvailable() { return 0; }
++void receiveEthFrame(const u8 *, u32) {}
++}
++
++namespace dreampotato
++{
++void update() {}
++void term() {}
++}
+diff --git a/core/network/output.h b/core/network/output.h
+index 5a997b7a3b9f0148011a8709e88c2e9069032fba..3bbf76707c91d29c6671837b05b62c1569facf27 100644
+--- a/core/network/output.h
++++ b/core/network/output.h
+@@ -18,6 +18,18 @@
+  */
+ #pragma once
+ #include "types.h"
++#ifdef NIGHTSHADE_FLYCAST
++
++class NetworkOutput
++{
++public:
++	void term() {}
++	void reset() {}
++	void output(const char *, u32) {}
++};
++extern NetworkOutput networkOutput;
++
++#else
+ #include "net_platform.h"
+ #include "emulator.h"
+ #include "cfg/option.h"
+@@ -148,3 +160,5 @@ private:
+ 
+ extern NetworkOutput networkOutput;
+ 
++
++#endif
+diff --git a/core/oslib/i18n.cpp b/core/oslib/i18n.cpp
+index 4cfa487c82bcb4923b2af8c6ba2f22d5a03b0fa3..6c6b24fe6e707d67fd472a2b3a94f5bd022da181 100644
+--- a/core/oslib/i18n.cpp
++++ b/core/oslib/i18n.cpp
+@@ -16,6 +16,20 @@
+     You should have received a copy of the GNU General Public License
+     along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
+  */
++#ifdef NIGHTSHADE_FLYCAST
++#include "i18n.h"
++
++namespace i18n
++{
++std::string getSystemLocale() { return "en"; }
++void init() {}
++void reloadLanguage() {}
++std::string Ts(const std::string& msg) { return msg; }
++const char *T(const char *msg) { return msg; }
++const char *translateCtx(const std::string&, const char *msg) { return msg; }
++const char *translatePlural(const char *msg, const char *plural, int num) { return num == 1 ? msg : plural; }
++}
++#else
+ #include "i18n.h"
+ #include "resources.h"
+ #include "cfg/option.h"
+@@ -266,3 +280,5 @@ std::string getCurrentLocale()
+ #endif
+ 
+ }
++
++#endif
+diff --git a/core/oslib/resources.cpp b/core/oslib/resources.cpp
+index 5548d581e5664928ec226d30ec8a989d1319a9bc..1f942f16df78f3bdf22ff9ecdb51320502f21ad3 100644
+--- a/core/oslib/resources.cpp
++++ b/core/oslib/resources.cpp
+@@ -17,6 +17,21 @@
+     along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
+ */
+ #include "resources.h"
++#ifdef NIGHTSHADE_FLYCAST
++namespace resource
++{
++std::unique_ptr<u8[]> load(const std::string&, size_t& size)
++{
++	size = 0;
++	return nullptr;
++}
++
++std::vector<std::string> listDirectory(const std::string&)
++{
++	return {};
++}
++}
++#else
+ #include "archive/ZipArchive.h"
+ #include <cstring>
+ #include <cmrc/cmrc.hpp>
+@@ -78,3 +93,5 @@ std::vector<std::string> listDirectory(const std::string& path)
+ }
+ 
+ }
++
++#endif

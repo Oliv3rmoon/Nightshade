@@ -18,6 +18,9 @@
 #ifdef NIGHTSHADE_CORE_MEDNAFEN_SATURN
 #include "diagnostic_saturn.h"
 #endif
+#ifdef NIGHTSHADE_CORE_FLYCAST
+#include "diagnostic_dreamcast.h"
+#endif
 #include "diagnostic_gw.h"
 #include "diagnostic_n64.h"
 #include "diagnostic_pce.h"
@@ -659,6 +662,9 @@ int main(int argc, char** argv) {
 #elif defined(NIGHTSHADE_CORE_MEDNAFEN_SATURN)
     const std::string system = "saturn", core = "mednafen_saturn";
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::saturn));
+#elif defined(NIGHTSHADE_CORE_FLYCAST)
+    const std::string system = "dreamcast", core = "flycast";
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::dreamcast));
 #else
     const std::string system = argv[3], core = "mgba";
     sgb_mode = system == "sgb";
@@ -689,6 +695,9 @@ int main(int argc, char** argv) {
 #elif defined(NIGHTSHADE_CORE_MEDNAFEN_SATURN)
     const auto disc = Nightshade::Retro::Test::WriteSaturnDisc(std::filesystem::path(output_path) / "disc");
     const auto filename = disc.filename().string(), rom_path = disc.string();
+#elif defined(NIGHTSHADE_CORE_FLYCAST)
+    const auto executable = Nightshade::Retro::Test::WriteDreamcastElf(std::filesystem::path(output_path) / "games");
+    const auto filename = executable.filename().string(), rom_path = executable.string();
 #else
 #ifdef NIGHTSHADE_CORE_GEARSYSTEM
     const std::string filename = handheld ? "diagnostic.gg" : "diagnostic.sms";
@@ -703,8 +712,10 @@ int main(int argc, char** argv) {
     game.name = core == "gw" ? "Orbital Survey" : "Nightshade diagnostic cartridge";
     if (core == "geolith") game.name = "Tile Beacon";
     if (core == "mednafen_saturn") game.name = "Tidal Signal";
+    if (core == "flycast") game.name = "Harbor Lights";
     const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode || system == "ps1" ||
-        core == "gearsystem" || core == "mednafen_pce" || core == "gw" || core == "blastem" || core == "geolith" || core == "mednafen_saturn" ?
+        core == "gearsystem" || core == "mednafen_pce" || core == "gw" || core == "blastem" || core == "geolith" ||
+        core == "mednafen_saturn" || core == "flycast" ?
         filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
@@ -717,6 +728,7 @@ int main(int argc, char** argv) {
     }
     if (core == "mednafen_pce" || core == "blastem" || core == "geolith") launch.options.clear();
     if (core == "mednafen_saturn") launch.options = {{"beetle_saturn_region", "North America"}};
+    if (core == "flycast") launch.options.clear();
     if (core == "gw") {
         launch.options.clear();
         launch.settings_directory = output_path + "/gw-settings";
@@ -1281,6 +1293,97 @@ int main(int argc, char** argv) {
         }
         assert(found_save && found_state);
         std::cout << "PASS: Sega Saturn production presenter, original CD audio and TOC, independent pads, state restore and backup RAM\n";
+        return 0;
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_FLYCAST
+    {
+        using namespace ps5::pad;
+        using namespace Nightshade::Retro::Test;
+        namespace fs = std::filesystem;
+        assert(Nightshade::Systems::NativeSetupProblem(game.system, output_path, rom_path).empty());
+        assert(!Nightshade::Systems::NativeSetupProblem(game.system, output_path, "Disc.GDI").empty());
+        assert(!fs::exists(launch.system_directory));
+        auto guest_pad = neutral_data();
+        guest_pad.connected = 1;
+        guest_devices.emplace(2, MockGuestPad{2, true, guest_pad});
+        signed_in = {{1, 2, -1, -1}};
+        scripted_primary_pad = true;
+        const auto api = Nightshade::Systems::CoreApi(core);
+        const auto memory = [&] {
+            auto* ram = api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+            assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == kDreamcastWorkRamSize);
+            assert(DreamcastWorkWord(ram, kDreamcastMarker) == kDreamcastMarkerValue);
+            return ram;
+        };
+        const auto pads = [&](std::uint32_t p1, std::uint32_t p2) {
+            const auto* ram = memory();
+            assert(DreamcastWorkWord(ram, kDreamcastPad1) == p1);
+            assert(DreamcastWorkWord(ram, kDreamcastPad2) == p2);
+        };
+        using Pixel = std::array<std::uint8_t, 4>;
+        const auto panels = [] {
+            std::array<Pixel, 2> colors{};
+            glReadPixels(640, 540, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, colors[0].data());
+            glReadPixels(640, 180, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, colors[1].data());
+            return colors;
+        };
+        std::array<Pixel, 2> idle{};
+        constexpr unsigned ready = 110;
+        scripted_buttons.resize(ready + 39);
+        const auto button = [&](unsigned frame, std::uint32_t value) { scripted_buttons.at(frame - 1) = value; };
+        scripted_actions[ready] = [&] {
+            pads(kDreamcastPadReleased, kDreamcastPadReleased);
+            idle = panels();
+            assert(idle[0] != idle[1]);
+            SetDreamcastWorkWord(memory(), kDreamcastState, 0x3542);
+        };
+        for (unsigned frame = ready + 2; frame <= ready + 10; ++frame) button(frame, kButtonCross);
+        scripted_actions[ready + 10] = [&] {
+            pads(kDreamcastPadPressed, kDreamcastPadReleased);
+            const auto held = panels();
+            assert(held[0] != idle[0] && held[1] == idle[1]);
+        };
+        scripted_actions[ready + 12] = [&] { guest_devices.at(2).sample.buttons = kButtonCross; };
+        scripted_actions[ready + 20] = [&] {
+            pads(kDreamcastPadReleased, kDreamcastPadPressed);
+            const auto held = panels();
+            assert(held[0] == idle[0] && held[1] != idle[1]);
+            guest_devices.at(2).sample.buttons = 0;
+        };
+        button(ready + 23, kButtonTouchPad | kButtonL1);
+        button(ready + 25, kButtonDown);
+        button(ready + 27, kButtonCross);
+        button(ready + 29, kButtonDown);
+        scripted_actions[ready + 29] = [&] { SetDreamcastWorkWord(memory(), kDreamcastState, 0x9584); };
+        button(ready + 31, kButtonCross);
+        scripted_actions[ready + 32] = [&] { assert(DreamcastWorkWord(memory(), kDreamcastState) == 0x3542); };
+        button(ready + 34, kButtonDown);
+        button(ready + 36, kButtonCross);
+        scripted_captures = {{ready, "DC01-gameplay"}, {ready + 10, "DC02-first-controller"},
+                             {ready + 18, "DC03-second-controller"}, {ready + 24, "DC04-pause"}};
+        run();
+        assert(poll_count == ready + 36 && remembered == 1);
+        unsigned states = 0;
+        for (const auto& entry : fs::directory_iterator(launch.save_directory)) {
+            assert(entry.path().extension() == ".state0");
+            ++states;
+        }
+        assert(states == 1 && !fs::exists(launch.system_directory));
+        scripted_actions.clear();
+        scripted_captures.clear();
+        scripted_buttons.assign(40, 0);
+        scripted_actions[26] = [&] {
+            pads(kDreamcastPadReleased, kDreamcastPadReleased);
+            assert(DreamcastWorkWord(memory(), kDreamcastState) == 0);
+        };
+        button(28, kButtonTouchPad | kButtonL1);
+        button(30, kButtonUp);
+        button(32, kButtonUp);
+        button(34, kButtonCross);
+        run();
+        assert(poll_count == 34 && remembered == 2);
+        std::cout << "PASS: Dreamcast homebrew without external firmware, hardware video, two pads, state restore and relaunch\n";
         return 0;
     }
 #endif

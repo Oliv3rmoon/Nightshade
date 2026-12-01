@@ -1,0 +1,621 @@
+diff --git a/core/emulator.cpp b/core/emulator.cpp
+index ecde8d5abc5bc542922b34416650cfa4fb7434c3..74462520c4b55fd20014745988eb0fd01ba2b6ff 100644
+--- a/core/emulator.cpp
++++ b/core/emulator.cpp
+@@ -513,6 +513,10 @@ static void setPlatform(int platform)
+ 
+ void Emulator::init()
+ {
++#ifdef NIGHTSHADE_FLYCAST
++	if (state == Terminated)
++		state = Uninitialized;
++#endif
+ 	if (state != Uninitialized)
+ 	{
+ 		verify(state == Init);
+@@ -577,6 +581,11 @@ void Emulator::loadGame(const char *path, LoadProgress *progress)
+ 	try {
+ 		DEBUG_LOG(BOOT, "Loading game %s", path == nullptr ? "(nil)" : path);
+ 
++#ifdef NIGHTSHADE_FLYCAST
++		settings.content.path = "homebrew.elf";
++		settings.content.fileName = settings.content.path;
++		settings.content.title = "Dreamcast Homebrew";
++#else
+ 		if (path != nullptr && strlen(path) > 0)
+ 		{
+ 			settings.content.path = path;
+@@ -597,12 +606,23 @@ void Emulator::loadGame(const char *path, LoadProgress *progress)
+ 			settings.content.path.clear();
+ 			settings.content.fileName.clear();
+ 		}
++#endif
+ 
+ 		setPlatform(getGamePlatform(settings.content.fileName));
+ 		mem_map_default();
+ 
+ 		config::Settings::instance().reset();
++#ifdef NIGHTSHADE_FLYCAST
++		config::ThreadedRendering.override(false);
++		config::UseReios.override(true);
++		config::EmulateFramebuffer.override(true);
++		config::DSPEnabled.override(false);
++		config::EmulateBBA.override(false);
++		for (std::size_t i = 0; i < 2; i++)
++			config::MapleMainDevices[i] = MDT_SegaController;
++#else
+ 		config::Settings::instance().load(false);
++#endif
+ 		dc_reset(true);
+ 		memset(&settings.network.md5, 0, sizeof(settings.network.md5));
+ 
+@@ -675,6 +695,7 @@ void Emulator::loadGame(const char *path, LoadProgress *progress)
+ 		settings.raHardcoreMode = config::EnableAchievements && config::AchievementsHardcoreMode
+ 			&& !naomiNetworkSupported();
+ #endif
++#ifndef NIGHTSHADE_FLYCAST
+ 		cheatManager.reset(settings.content.gameId);
+ 		if (cheatManager.isWidescreen())
+ 		{
+@@ -684,6 +705,7 @@ void Emulator::loadGame(const char *path, LoadProgress *progress)
+ 		// reload settings so that all settings can be overridden
+ 		loadGameSpecificSettings();
+ 		NetworkHandshake::init();
++#endif
+ 		settings.input.fastForwardMode = false;
+ 		EventManager::event(Event::Start);
+ 		if (!settings.content.path.empty())
+@@ -772,7 +794,9 @@ void Emulator::unloadGame()
+ 		// Flush the VMU files to disk
+ 		mcfg_DestroyDevices(true);
+ 		config::Settings::instance().reset();
++#ifndef NIGHTSHADE_FLYCAST
+ 		config::Settings::instance().load(false);
++#endif
+ 		settings.content.reset();
+ 		settings.platform.system = DC_PLATFORM_DREAMCAST;
+ 		custom_texture.terminate();
+@@ -912,7 +936,9 @@ void Emulator::loadstate(Deserializer& deser)
+ 	if (!custom_texture.preloaded())
+ 	{
+ 		custom_texture.terminate();
++#ifndef NIGHTSHADE_FLYCAST
+ 		custom_texture.init();
++#endif
+ 	}
+ #if FEAT_AREC == DYNAREC_JIT
+ 	aica::arm::recompiler::flush();
+diff --git a/core/hw/flashrom/nvmem.cpp b/core/hw/flashrom/nvmem.cpp
+index ee522b8f7bcf025edc447e28b384bec86b313b3b..d7069e9c2620c7d6ae41a888437b8dad0db249d3 100644
+--- a/core/hw/flashrom/nvmem.cpp
++++ b/core/hw/flashrom/nvmem.cpp
+@@ -316,6 +316,7 @@ bool loadFiles()
+ 
+ void saveFiles()
+ {
++#ifndef NIGHTSHADE_FLYCAST
+ 	if (settings.naomi.slave || settings.naomi.drivingSimSlave)
+ 		return;
+ 	if (settings.platform.isConsole())
+@@ -324,12 +325,20 @@ void saveFiles()
+ 		sys_nvmem->Save(getArcadeFlashPath());
+ 	if (settings.platform.isAtomiswave())
+ 		((WritableChip *)sys_rom)->Save(hostfs::getArcadeFlashPath() + ".nvmem2");
++#endif
+ }
+ 
+ bool loadHle()
+ {
++#ifdef NIGHTSHADE_FLYCAST
++	if (!settings.platform.isConsole())
++		return false;
++	std::memset(sys_nvmem->data, 0xff, sys_nvmem->size);
++	static_cast<DCFlashChip *>(sys_nvmem)->Validate();
++#else
+ 	if (!loadFlash())
+ 		WARN_LOG(FLASHROM, "No nvmem loaded");
++#endif
+ 
+ 	reios_reset(sys_rom->data);
+ 
+diff --git a/core/linux/posix_vmem.cpp b/core/linux/posix_vmem.cpp
+index 2d42410908b5449d1985999bd93765ec72189619..db35208e74eb37095e8fe12c687f3d8f61382dc9 100644
+--- a/core/linux/posix_vmem.cpp
++++ b/core/linux/posix_vmem.cpp
+@@ -4,6 +4,21 @@
+ // Android and OSX since they are slightly different in some areas.
+ #include "types.h"
+ 
++#ifdef NIGHTSHADE_FLYCAST
++#include "oslib/virtmem.h"
++
++namespace virtmem
++{
++// Use the existing heap-backed guest memory path. No mapping, fault
++// handlers or executable-memory support are needed by the interpreters.
++bool init(void **, void **, size_t) { return false; }
++void create_mappings(const Mapping *, unsigned) {}
++void destroy() {}
++bool region_lock(void *, std::size_t) { return false; }
++bool region_unlock(void *, std::size_t) { return false; }
++}
++
++#else
+ #ifndef __SWITCH__
+ #include <sys/mman.h>
+ #include <sys/types.h>
+@@ -535,3 +550,5 @@ void flush_cache(void *icache_start, void *icache_end, void *dcache_start, void
+ } // namespace virtmem
+ 
+ #endif // #if HOST_CPU == CPU_ARM
++
++#endif
+diff --git a/core/reios/nightshade_elf.h b/core/reios/nightshade_elf.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c9565da1b67d0ce32745b76179275538d5920a9
+--- /dev/null
++++ b/core/reios/nightshade_elf.h
+@@ -0,0 +1,9 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <cstddef>
++
++namespace flycast::nightshade
++{
++bool prepareElf(const void *data, std::size_t size);
++void clearElf();
++}
+diff --git a/core/reios/reios_elf.cpp b/core/reios/reios_elf.cpp
+index 733e898c48f759df052b815a0edaa082968eede9..3a59400f8b8ed6314b2d5fd244f888c80508767d 100644
+--- a/core/reios/reios_elf.cpp
++++ b/core/reios/reios_elf.cpp
+@@ -1,5 +1,133 @@
+ #include "reios.h"
+ 
++#ifdef NIGHTSHADE_FLYCAST
++#include "nightshade_elf.h"
++#include "hw/sh4/sh4_mem.h"
++#include <array>
++#include <cstdint>
++#include <cstring>
++#include <vector>
++
++namespace flycast::nightshade
++{
++namespace
++{
++constexpr std::uint32_t entryAddress = 0x8c010000;
++constexpr std::uint32_t endAddress = 0x8d000000;
++constexpr std::size_t maxFileSize = 16 * 1024 * 1024;
++constexpr std::size_t headerSize = 52;
++constexpr std::size_t phdrSize = 32;
++constexpr std::size_t maxSegments = 32;
++
++struct Segment
++{
++	std::uint32_t address;
++	std::uint32_t offset;
++	std::uint32_t fileSize;
++	std::uint32_t memorySize;
++};
++
++std::vector<std::uint8_t> image;
++std::array<Segment, maxSegments> segments;
++std::size_t segmentCount;
++
++std::uint16_t read16(const std::uint8_t *p)
++{
++	return std::uint16_t(p[0]) | std::uint16_t(p[1]) << 8;
++}
++
++std::uint32_t read32(const std::uint8_t *p)
++{
++	return std::uint32_t(read16(p)) | std::uint32_t(read16(p + 2)) << 16;
++}
++}
++
++bool prepareElf(const void *data, std::size_t size)
++{
++	clearElf();
++	const auto *bytes = static_cast<const std::uint8_t *>(data);
++	const std::uint8_t ident[] = {0x7f, 'E', 'L', 'F', 1, 1, 1};
++	if (!bytes || size < headerSize || size > maxFileSize ||
++	    std::memcmp(bytes, ident, sizeof(ident)) != 0 ||
++	    read16(bytes + 16) != 2 || read16(bytes + 18) != 42 ||
++	    read32(bytes + 20) != 1 || read32(bytes + 24) != entryAddress ||
++	    read16(bytes + 40) != headerSize || read16(bytes + 42) != phdrSize)
++		return false;
++
++	const std::uint32_t offset = read32(bytes + 28);
++	const std::uint16_t count = read16(bytes + 44);
++	if (offset < headerSize || offset > size || !count || count > maxSegments ||
++	    count > (size - offset) / phdrSize)
++		return false;
++
++	bool hasEntry = false;
++	std::size_t loaded = 0;
++	for (std::size_t index = 0; index < count; index++)
++	{
++		const auto *header = bytes + offset + index * phdrSize;
++		const auto type = read32(header);
++		if (type == 0)
++			continue;
++		if (type != 1)
++			return false;
++
++		const Segment segment{
++			read32(header + 8), read32(header + 4),
++			read32(header + 16), read32(header + 20),
++		};
++		if (segment.address < entryAddress || segment.address >= endAddress ||
++		    !segment.memorySize || segment.memorySize > endAddress - segment.address ||
++		    segment.fileSize > segment.memorySize || segment.offset > size ||
++		    segment.fileSize > size - segment.offset)
++			return false;
++
++		for (std::size_t i = 0; i < loaded; i++)
++			if (segment.address < segments[i].address + segments[i].memorySize &&
++			    segments[i].address < segment.address + segment.memorySize)
++				return false;
++
++		const auto flags = read32(header + 24);
++		if ((flags & 1) && segment.address == entryAddress && segment.fileSize >= 2)
++			hasEntry = true;
++		segments[loaded++] = segment;
++	}
++
++	if (!hasEntry)
++		return false;
++	image.assign(bytes, bytes + size);
++	segmentCount = loaded;
++	return true;
++}
++
++void clearElf()
++{
++	image.clear();
++	segmentCount = 0;
++}
++
++bool loadElf()
++{
++	if (image.empty())
++		return false;
++	for (std::size_t i = 0; i < segmentCount; i++)
++	{
++		const auto& segment = segments[i];
++		auto *out = GetMemPtr(segment.address, segment.memorySize);
++		if (!out)
++			return false;
++		std::memcpy(out, image.data() + segment.offset, segment.fileSize);
++		std::memset(out + segment.fileSize, 0, segment.memorySize - segment.fileSize);
++	}
++	return true;
++}
++}
++
++bool reios_loadElf(const std::string&)
++{
++	return flycast::nightshade::loadElf();
++}
++
++#else
+ extern "C" {
+ #include <elf/elf.h>
+ }
+@@ -69,3 +197,5 @@ bool reios_loadElf(const std::string& elf) {
+ 
+ 	return true;
+ }
++
++#endif
+diff --git a/core/rend/TexCache.cpp b/core/rend/TexCache.cpp
+index 6d45ead3fe993d5b97fee7dd4d045b87e37088c3..34676fbc13293677e4eb0fb0b77b99d1a43af96a 100644
+--- a/core/rend/TexCache.cpp
++++ b/core/rend/TexCache.cpp
+@@ -228,6 +228,10 @@ void BaseTextureCacheData::PrintTextureName()
+ 
+ //true if : dirty or paletted texture and hashes don't match
+ bool BaseTextureCacheData::NeedsUpdate() {
++#ifdef NIGHTSHADE_FLYCAST
++	// Heap-backed VRAM has no fault-based write detection.
++	return true;
++#else
+ 	bool rc = dirty != 0;
+ 	if (tex_type != TextureType::_8)
+ 	{
+@@ -238,10 +242,12 @@ bool BaseTextureCacheData::NeedsUpdate() {
+ 	}
+ 
+ 	return rc;
++#endif
+ }
+ 
+ void BaseTextureCacheData::protectVRam()
+ {
++#ifndef NIGHTSHADE_FLYCAST
+ 	u32 end = mmStartAddress + size - 1;
+ 	if (end >= VRAM_SIZE)
+ 	{
+@@ -272,6 +278,7 @@ void BaseTextureCacheData::protectVRam()
+ 		else
+ 			delete block;
+ 	}
++#endif
+ }
+ 
+ void BaseTextureCacheData::unprotectVRam()
+diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
+index c5f781aa586f512c88bc8a95f2c35a02ebef87b0..297b91e61cd050adf9192e894bd4f45606f92f37 100644
+--- a/shell/libretro/libretro.cpp
++++ b/shell/libretro/libretro.cpp
+@@ -69,6 +69,9 @@
+ #include "version.h"
+ #include "oslib/oslib.h"
+ #include "rend/CustomTexture.h"
++#ifdef NIGHTSHADE_FLYCAST
++#include "reios/nightshade_elf.h"
++#endif
+ #include "oslib/i18n.h"
+ #include "input/dreampotato.h"
+ #include "storage.h"
+@@ -309,6 +312,7 @@ void retro_set_environment(retro_environment_t cb)
+ {
+ 	environ_cb = cb;
+ 
++#ifndef NIGHTSHADE_FLYCAST
+ 	hostfs::LibretroStorage::initialise(cb);
+ 
+ 	// An annoyance: retro_set_environment() can be called
+@@ -354,6 +358,15 @@ void retro_set_environment(retro_environment_t cb)
+ 
+ 	const bool b = true;
+ 	environ_cb(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, (void *)&b);
++#else
++	static const retro_controller_description pad[] = {
++		{ "Dreamcast Controller", RETRO_DEVICE_JOYPAD },
++	};
++	static const retro_controller_info ports[] = {
++		{ pad, std::size(pad) }, { pad, std::size(pad) }, { nullptr, 0 },
++	};
++	environ_cb(RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, (void *)ports);
++#endif
+ 
+ 	struct retro_led_interface led_interface;
+ 	if (environ_cb(RETRO_ENVIRONMENT_GET_LED_INTERFACE, &led_interface))
+@@ -367,7 +380,9 @@ void retro_init()
+ 	first_run = true;
+ 	memset(device_type, -1, sizeof(device_type));
+ 	
++#ifndef NIGHTSHADE_FLYCAST
+ 	static bool emuInited;
++#endif
+ 
+ 	// Logging
+ 	struct retro_log_callback log;
+@@ -394,10 +409,12 @@ void retro_init()
+ 	if (environ_cb(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS, NULL))
+ 		libretro_supports_bitmasks = true;
+ 
++#ifndef NIGHTSHADE_FLYCAST
+ 	init_disk_control_interface();
++#endif
+ 	retro_audio_init();
+ 
+-#if defined(__APPLE__)
++#if defined(__APPLE__) && !defined(NIGHTSHADE_FLYCAST)
+     char *data_dir = NULL;
+     if (environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &data_dir) && data_dir)
+         set_user_data_dir(std::string(data_dir) + "/");
+@@ -406,15 +423,20 @@ void retro_init()
+ 	if (!addrspace::reserve())
+ 		ERROR_LOG(VMEM, "Cannot reserve memory space");
+ 
+-#if defined(__linux__) || defined(__FreeBSD__)
++#if (defined(__linux__) || defined(__FreeBSD__)) && !defined(NIGHTSHADE_FLYCAST)
+ 	// SDL evdev keyboard driver installs a SIGSEGV signal handler by default, which replaces flycast's one.
+ 	// Make sure to avoid this if SDL is initialized after the core (which happens).
+ 	setenv("SDL_NO_SIGNAL_HANDLERS", "1", 1);
+ #endif
++#ifndef NIGHTSHADE_FLYCAST
+ 	os_InstallFaultHandler();
++#endif
+ 	MapleConfigMap::UpdateVibration = updateVibration;
+ 	i18n::init();
+ 
++#ifdef NIGHTSHADE_FLYCAST
++	emu.init();
++#else
+ #if defined(__APPLE__) || (defined(__GNUC__) && defined(__linux__) && !defined(__ANDROID__))
+ 	if (!emuInited)
+ #else
+@@ -422,6 +444,7 @@ void retro_init()
+ #endif
+ 		emu.init();
+ 	emuInited = true;
++#endif
+ }
+ 
+ void retro_deinit()
+@@ -435,12 +458,18 @@ void retro_deinit()
+ 	{
+ 		std::lock_guard<std::mutex> lock(mtx_serialization);
+ 	}
++#ifdef NIGHTSHADE_FLYCAST
++	flycast::nightshade::clearElf();
++	game_data.clear();
++	emu.term();
++#else
+ 	os_UninstallFaultHandler();
+-	
++
+ #if defined(__APPLE__) || (defined(__GNUC__) && defined(__linux__) && !defined(__ANDROID__))
+ 	addrspace::release();
+ #else
+ 	emu.term();
++#endif
+ #endif
+ 	libretro_supports_bitmasks = false;
+ 	led_state_cb = NULL;
+@@ -1261,9 +1290,14 @@ static void update_variables(bool first_startup)
+ 
+ void retro_run()
+ {
++#ifdef NIGHTSHADE_FLYCAST
++	if (game_data.empty())
++		return;
++#else
+ 	bool updated = false;
+ 	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)
+ 		update_variables(false);
++#endif
+ 
+ 	if (devices_need_refresh)
+ 		refresh_devices(false);
+@@ -1369,11 +1403,16 @@ static bool loadGame()
+ void retro_reset()
+ {
+ 	std::lock_guard<std::mutex> lock(mtx_serialization);
++#ifdef NIGHTSHADE_FLYCAST
++	if (game_data.empty())
++		return;
++#endif
+ 
+ 	emu.unloadGame();
+ 
+ 	config::ScreenStretching = 100;
+-	loadGame();
++	if (!loadGame())
++		return;
+ 	if (rotate_game)
+ 		config::Widescreen.override(false);
+ 	config::Rotate90 = false;
+@@ -2212,6 +2251,34 @@ static bool set_dx11_hw_render()
+ // Loading/unloading games
+ bool retro_load_game(const struct retro_game_info *game)
+ {
++#ifdef NIGHTSHADE_FLYCAST
++	if (!game_data.empty() || !game || !game->path ||
++	    get_file_extension(game->path) != "elf")
++		return false;
++
++	try
++	{
++		if (!flycast::nightshade::prepareElf(game->data, game->size))
++			return false;
++	}
++	catch (const std::bad_alloc&)
++	{
++		return false;
++	}
++
++	if (!set_opengl_hw_render(RETRO_HW_CONTEXT_OPENGL_CORE))
++	{
++		flycast::nightshade::clearElf();
++		return false;
++	}
++	game_data = "homebrew.elf";
++	if (!loadGame())
++		return false;
++	rotate_game = false;
++	setRotation();
++	refresh_devices(true);
++	return true;
++#else
+ #if defined(IOS)
+ 	bool can_jit;
+ 	if (environ_cb(RETRO_ENVIRONMENT_GET_JIT_CAPABLE, &can_jit) && !can_jit) {
+@@ -2434,6 +2501,7 @@ bool retro_load_game(const struct retro_game_info *game)
+ 	set_variable_visibility();
+ 
+ 	return true;
++#endif
+ }
+ 
+ bool retro_load_game_special(unsigned game_type, const struct retro_game_info *info, size_t num_info)
+@@ -2450,12 +2518,19 @@ void retro_unload_game()
+ 	disk_paths.clear();
+ 	disk_labels.clear();
+ 	blankVmus();
++#ifdef NIGHTSHADE_FLYCAST
++	flycast::nightshade::clearElf();
++#endif
+ }
+ 
+ 
+ // Memory/Serialization
+ void *retro_get_memory_data(unsigned type)
+ {
++#ifdef NIGHTSHADE_FLYCAST
++   if (game_data.empty())
++      return nullptr;
++#endif
+    if (type == RETRO_MEMORY_SYSTEM_RAM)
+       return &mem_b[0];
+    return nullptr;
+@@ -2463,6 +2538,10 @@ void *retro_get_memory_data(unsigned type)
+ 
+ size_t retro_get_memory_size(unsigned type)
+ {
++#ifdef NIGHTSHADE_FLYCAST
++   if (game_data.empty())
++      return 0;
++#endif
+    if (type == RETRO_MEMORY_SYSTEM_RAM)
+       return RAM_SIZE;
+    return 0;
+@@ -2551,9 +2630,13 @@ void retro_cheat_set(unsigned unused, bool unused1, const char* unused2)
+ // Get info
+ const char* retro_get_system_directory()
+ {
+-   const char* dir;
++#ifdef NIGHTSHADE_FLYCAST
++   return "";
++#else
++   const char* dir = nullptr;
+    environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &dir);
+    return dir ? dir : ".";
++#endif
+ }
+ 
+ void retro_get_system_info(struct retro_system_info *info)
+@@ -2563,8 +2646,13 @@ void retro_get_system_info(struct retro_system_info *info)
+ #define GIT_VERSION "undefined"
+ #endif
+    info->library_version = GIT_VERSION;
++#ifdef NIGHTSHADE_FLYCAST
++   info->valid_extensions = "elf";
++   info->need_fullpath = false;
++#else
+    info->valid_extensions = "chd|cdi|elf|cue|gdi|lst|bin|dat|zip|7z|m3u";
+    info->need_fullpath = true;
++#endif
+    info->block_extract = true;
+ }
+ 
+@@ -2595,7 +2683,16 @@ unsigned retro_get_region()
+ // Controller
+ void retro_set_controller_port_device(unsigned in_port, unsigned device)
+ {
+-	if (device_type[in_port] != (int)device && in_port < MAPLE_PORTS)
++#ifdef NIGHTSHADE_FLYCAST
++	if (in_port >= 2 || (device != RETRO_DEVICE_NONE && device != RETRO_DEVICE_JOYPAD))
++		return;
++	if (device_type[in_port] == static_cast<int>(device))
++		return;
++	device_type[in_port] = device;
++	config::MapleMainDevices[in_port] = device == RETRO_DEVICE_JOYPAD ? MDT_SegaController : MDT_None;
++	devices_need_refresh = true;
++#else
++	if (in_port < MAPLE_PORTS && device_type[in_port] != static_cast<int>(device))
+ 	{
+ 		devices_need_refresh = true;
+ 		device_type[in_port] = device;
+@@ -2657,6 +2754,7 @@ void retro_set_controller_port_device(unsigned in_port, unsigned device)
+ 		if (settings.platform.isConsole())
+ 			update_variables(false);
+ 	}
++#endif
+ }
+ 
+ static void refresh_devices(bool first_startup)

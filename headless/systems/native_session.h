@@ -61,13 +61,22 @@ inline bool NativeCoreIncluded(System system) {
 #ifdef NIGHTSHADE_CORE_MEDNAFEN_SATURN
     if (system == System::saturn) return true;
 #endif
+#ifdef NIGHTSHADE_CORE_FLYCAST
+    if (system == System::dreamcast) return true;
+#endif
     (void)system;
     return false;
 }
+inline std::string_view NativeMediaProblem(System system, std::string_view game_path) {
+    if (system == System::saturn && !game_path.empty() && !IsCdImageExtension(NativeMediaExtension(game_path)))
+        return kSaturnMediaProblem;
+    if (system == System::dreamcast && !game_path.empty() && NativeMediaExtension(game_path) != ".elf")
+        return kDreamcastMediaProblem;
+    return {};
+}
 inline std::string NativeSetupProblem(System system, const std::string& data_directory,
                                       std::string_view game_path = {}) {
-    if (system == System::saturn && !game_path.empty() && !IsCdImageExtension(NativeMediaExtension(game_path)))
-        return std::string(kSaturnMediaProblem);
+    if (const auto problem = NativeMediaProblem(system, game_path); !problem.empty()) return std::string(problem);
     return NativeFirmwareProblem(system, data_directory, game_path);
 }
 // Called only after the launcher has released its display/audio/input resources.
