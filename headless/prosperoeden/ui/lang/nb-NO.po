@@ -2896,8 +2896,17 @@ msgstr "Alle systemer"
 msgid "Choose a system"
 msgstr "Velg et system"
 
-msgid "Experimental"
-msgstr "Eksperimentell"
+#: pe/ui/systems.cpp
+msgid "Runs on PS5"
+msgstr "Fungerer på PS5"
+
+#: pe/ui/systems.cpp
+msgid "In development"
+msgstr "Under utvikling"
+
+#: pe/ui/systems.cpp
+msgid "Planned"
+msgstr "Planlagt"
 
 msgid "Remove from favorites"
 msgstr "Fjern fra favoritter"

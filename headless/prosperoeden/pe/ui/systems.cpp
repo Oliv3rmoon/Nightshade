@@ -3,6 +3,7 @@
 #include "pe/ui/launcher.hpp"
 #include "pe/ui/launch_commit.hpp"
 #include <algorithm>
+#include <array>
 
 namespace pe::ui {
 using audio::Cue;
@@ -10,6 +11,18 @@ namespace {
 constexpr Rect kPanel{210.0f, 106.0f, 1500.0f, 850.0f};
 constexpr int kColumns = 3;
 constexpr int kChoices = static_cast<int>(Nightshade::Systems::kSystems.size()) + 1;
+constexpr int kVisibleRows = 8;
+constexpr int kRows = (kChoices + kColumns - 1) / kColumns;
+
+const char* SystemStatusText(Nightshade::Systems::Status status) {
+    using Nightshade::Systems::Status;
+    switch (status) {
+    case Status::console_verified: return TR("Runs on PS5");
+    case Status::development: return TR("In development");
+    case Status::planned: return TR("Planned");
+    }
+    return TR("Planned");
+}
 }
 void Launcher::open_systems() {
     system_choice_ = screen_ == Screen::files ? 2 : library_system_;
@@ -56,20 +69,27 @@ void Launcher::draw_systems(Canvas& c, float opened) {
     c.list.push_opacity(opened);
     glass(c, kPanel, t.radius_card, t.panel.with_alpha(0.98f), t.accent.with_alpha(0.5f), 1.0f);
     text_fit(c, tr("Choose a system"), kPanel.x + 40.0f, 176.0f, 40.0f, t.title, kPanel.w - 80.0f);
+    std::array<std::size_t, Nightshade::Systems::kSystems.size()> counts{};
+    for (const Game& game : games_) {
+        const auto index = static_cast<std::size_t>(game.system);
+        if (index < counts.size()) ++counts[index];
+    }
+    const int first_row = std::clamp(system_choice_ / kColumns - kVisibleRows / 2, 0,
+                                     std::max(0, kRows - kVisibleRows));
+    const int end = std::min(kChoices, (first_row + kVisibleRows) * kColumns);
     constexpr float pitch_x = 474.0f, pitch_y = 82.0f;
-    for (int i = 0; i < kChoices; ++i) {
-        const Rect row{kPanel.x + 40.0f + (i % kColumns) * pitch_x, 212.0f + (i / kColumns) * pitch_y, 452.0f, 72.0f};
+    for (int i = first_row * kColumns; i < end; ++i) {
+        const Rect row{kPanel.x + 40.0f + (i % kColumns) * pitch_x,
+                       212.0f + (i / kColumns - first_row) * pitch_y, 452.0f, 72.0f};
         const auto* descriptor = i == 0 ? nullptr : &Nightshade::Systems::kSystems[static_cast<std::size_t>(i - 1)];
-        const auto count = std::count_if(games_.begin(), games_.end(), [&](const Game& game) {
-            return !descriptor || game.system == descriptor->system;
-        });
+        const auto count = descriptor ? counts[static_cast<std::size_t>(descriptor->system)] : games_.size();
         const bool focused = system_choice_ == i;
         c.list.rounded_rect(row, 12.0f, (focused ? t.row_focus : t.panel).with_alpha(0.9f));
         focus_ring(c, row, 12.0f, focused ? 1.0f : 0.0f);
         text_fit(c, descriptor ? std::string(descriptor->short_name) : tr("All systems"), row.x + 18.0f,
                  row.y + 31.0f, 28.0f, library_system_ == i ? t.accent_pale : t.title, row.w - 36.0f);
         std::string detail = fill(count == 1 ? tr("{0} game") : tr("{0} games"), {std::to_string(count)});
-        if (descriptor && descriptor->experimental) detail += "  /  " + std::string(tr("Experimental"));
+        if (descriptor) detail += "  /  " + std::string(tr(SystemStatusText(descriptor->status)));
         text_fit(c, detail, row.x + 18.0f, row.y + 57.0f, 20.0f, t.meta, row.w - 36.0f);
     }
     const bool can_find = system_choice_ > 0 &&
@@ -125,7 +145,8 @@ void Launcher::draw_system_game(Canvas& c, float opened) {
     cover(c, game.cover, {350.0f, 260.0f, 300.0f, 300.0f}, t.radius_card, 1.0f);
     text_fit(c, game.name, 700.0f, 270.0f, 40.0f, t.title, 850.0f);
     const auto& system = Nightshade::Systems::Describe(game.system);
-    text_fit(c, std::string(system.name) + "  /  " + game.format, 700.0f, 320.0f, 26.0f, t.accent_pale, 850.0f);
+    text_fit(c, std::string(system.name) + "  /  " + game.format + "  /  " + tr(SystemStatusText(system.status)),
+             700.0f, 320.0f, 26.0f, t.accent_pale, 850.0f);
     if (!game.size.empty()) text_fit(c, game.size, 700.0f, 362.0f, 24.0f, t.meta, 850.0f);
     const std::string problem = services_.game_launch_problem(game.file);
     if (!problem.empty()) notice_block(c, problem, 700.0f, 412.0f, 26.0f, 36.0f, t.warning, 830.0f, 3, true);
