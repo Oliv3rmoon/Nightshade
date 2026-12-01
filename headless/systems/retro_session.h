@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "../button_mapping.h"
+#include "battery_snapshot.h"
 #include "catalog.h"
 #include "libretro/libretro.h"
 #include "retro_files.h"
@@ -93,6 +94,7 @@ struct Launch {
     std::string save_directory; // already isolated by system and player profile
     std::map<std::string, std::string> options;
     std::string settings_directory{}; // separate per-system/player configuration, not game media
+    std::string save_profile_key{}; // persisted player identity required for snapshot capture
 };
 struct CoreOptionValue { std::string value, label; };
 struct CoreOption {
@@ -151,10 +153,11 @@ private:
     static std::int16_t Input(unsigned, unsigned, unsigned, unsigned);
     static bool Rumble(unsigned, retro_rumble_effect, std::uint16_t);
     static void Log(retro_log_level, const char*, ...);
-    bool LoadRam();
+    bool LoadRam(BatterySnapshot::Members& members);
     bool WriteRam(bool exiting);
-    bool LoadFiles();
-    bool SaveFileCollection();
+    bool LoadFiles(BatterySnapshot::Member& member);
+    bool SaveFileCollection(BatterySnapshot::Member* member);
+    void CaptureBatterySnapshot(BatterySnapshot::Phase phase, const BatterySnapshot::Members& members);
     bool Serialize(void*, std::size_t);
     bool Unserialize(const void*, std::size_t);
     bool RestoreState(std::span<const std::uint8_t> state, std::vector<std::uint8_t>& previous);
