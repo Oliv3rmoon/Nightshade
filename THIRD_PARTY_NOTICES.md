@@ -133,6 +133,12 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   uses the revision and patch pinned in `tools/achievement-dependency.json`.
   Distribute the pinned `rcheevos-inputs/source.tar`, its `LICENSE`, and the
   matching patch and build inputs with a build that uses this library.
+- **[PPSSPP](https://github.com/hrydgard/ppsspp)** v1.20.4 by Henrik Rydgård
+  and contributors, GPL-2.0-or-later. The host-only PSP homebrew assessment pins
+  the exact revision, submodules and patches in `tools/retro-cores.json`.
+  Preserve `LICENSE.TXT`, the upstream source notices, and each submodule's
+  license and notices with an assessment build. Include the matching core and
+  dependency archives, patches and build instructions when distributing it.
 - **[mGBA](https://github.com/libretro/mgba)** by endrift and contributors,
   MPL-2.0, is the direct upstream input for the in-development Game Boy, Game Boy
   Color and Game Boy Advance backend. Its source revision is pinned in

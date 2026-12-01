@@ -4,8 +4,9 @@
 """Exercise pinned-source reconstruction and preservation using disposable Git repos."""
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
-from retro_source import prepare, digest, patched_snapshot, patch_identity
+from retro_source import build_identity, mount_submodule, prepare, digest, patched_snapshot, patch_identity
 
 def git(folder, *args):
     return subprocess.check_output(['git', '-C', str(folder), *args], text=True).strip()
@@ -45,6 +46,27 @@ with tempfile.TemporaryDirectory(prefix='nightshade-sources-') as temp:
     assert (patched/'code.txt').read_text()=='preserve changed patched source\n'
     patch_file.write_text(patch_file.read_text()+'modified patch')
     refuse(lambda:patched_snapshot(source,[patch],first,base))
+    core=base/'core'; core.mkdir()
+    git(core,'init','-q'); git(core,'config','user.name','Source fixture'); git(core,'config','user.email','source@example.invalid')
+    git(core,'update-index','--add','--cacheinfo',f'160000,{revision},ext/fixture')
+    git(core,'commit','-qm','Pin fixture as a submodule')
+    core_revision=git(core,'rev-parse','HEAD')
+    core_tar=base/'core.tar'; assembly=base/'assembly'; assembly.mkdir()
+    git(core,'archive','--format=tar','-o',str(core_tar),core_revision)
+    with tarfile.open(core_tar) as package:
+        package.extractall(assembly)
+    mounted=assembly/'ext/fixture'
+    submodule=dict(pin,submodule='ext/fixture')
+    refuse(lambda:mount_submodule(core,core_revision,dict(submodule,revision='0'*40),assembly,source))
+    refuse(lambda:mount_submodule(core,core_revision,dict(submodule,submodule='../outside'),assembly,source))
+    assert not list(mounted.iterdir())
+    mount_submodule(core,core_revision,submodule,assembly,source)
+    assert (mounted/'fixture/input').is_symlink()
+    assert (mounted/'fixture/input').read_text()=='committed source\n'
+    assert not (mounted/'.nightshade-revision').exists()
+    refuse(lambda:mount_submodule(core,core_revision,submodule,assembly,source))
+    assert (mounted/'code.txt').read_text()=='committed source\n'
+    assert build_identity(dict(pin,dependencies={'fixture': pin})) != build_identity(dict(pin,dependencies={'fixture': submodule}))
     second_archive,_=prepare(pin,base/'fresh-checkout',base/'rebuild')
     assert digest(archive)==digest(second_archive)
     (source/'code.txt').write_text('modified snapshot\n')
@@ -66,4 +88,4 @@ with tempfile.TemporaryDirectory(prefix='nightshade-sources-') as temp:
     refuse(lambda:prepare(escape_pin,repo,base/'escape-build'))
     assert not (base/'outside').exists()
     refuse(lambda:prepare({'revision':'main','repository':str(repo)},repo,base/'moving'))
-print('PASS: offline source reconstruction, pinned dependency patches, relative symlinks, exact archives, immutable commits and preservation of changed checkouts/snapshots/archives')
+print('PASS: offline source reconstruction, pinned dependency patches and submodule mounts, relative symlinks, exact archives, immutable commits and preservation of changed checkouts/snapshots/archives')

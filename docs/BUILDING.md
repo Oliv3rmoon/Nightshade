@@ -419,6 +419,25 @@ power-off sequence. If the write fails in the pause menu, the player can
 retry from the same session. Distribute matching core source and build inputs
 with any binary that includes the core.
 
+### PSP homebrew host assessment
+
+The PPSSPP host assessment runs author-owned PSP-1000 user-mode ELF programs
+through its interpreter and software renderer. PSP remains planned in the
+native launcher while the SDK build and link are being qualified.
+
+With a C++ toolchain, CMake, Git and host OpenGL development libraries, run
+`python3 -B tools/build-retro-core.py ppsspp --jobs 2`. The host recipe pins
+PPSSPP v1.20.4, its build submodules and the Nightshade patches. Point
+`--deps-dir` at exact local Git checkouts to rebuild offline. The core
+checkout is `ppsspp-libretro`, and its submodule checkouts are named under
+`ppsspp-dependencies` as listed in `tools/retro-cores.json`.
+
+Generate Signal Garden with `python3 -B tools/write-psp-diagnostic.py PATH`
+using Clang and LLD with MIPS support. Run `python3 -B tools/check-retro-session.py
+CORE --core-id ppsspp --psp-elf PATH/signal-garden.elf` with the built library
+and its adjacent receipt and archives. Carry the same pinned archives and
+patches with any copy of the assessment binary.
+
 ## Host tools
 
 `make toolchain` checks them: `clang-18`, `lld-18` and the LLVM 18 tools, `cmake`, `ninja`,

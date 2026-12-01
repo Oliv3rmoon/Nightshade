@@ -276,7 +276,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool neogeo = launch.core_id == "geolith";
     const bool saturn = launch.core_id == "mednafen_saturn";
     const bool dreamcast = launch.core_id == "flycast";
+    const bool psp = launch.core_id == "ppsspp";
     const bool probe_firmware = inspect_identity && (sega_cd || neogeo || saturn);
+    if (psp && inspect_identity) return Fail("The PSP homebrew adapter does not use game save snapshots.");
     if (inspect_identity && (launch.save_profile_key.empty() || !identity ||
         Systems::Describe(system).engine != Systems::Engine::libretro ||
         Systems::Describe(system).core != launch.core_id ||
@@ -288,6 +290,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         if (launch.core_id == "bsnes" && !api.save_files) return Fail("The SNES core is missing its protected save interface.");
         if (launch.core_id == "mesens" && !api.save_files) return Fail("The Satellaview core is missing its protected save interface.");
         if (launch.core_id == "pokemini" && !api.exit_save_ram) return Fail("The Pokemon Mini core is missing its save interface.");
+        if (psp && (api.save_files || api.exit_save_ram)) return Fail("The PSP homebrew core must run without a game save interface.");
         if (probe_firmware && api.save_files)
             return Fail("This emulator does not provide a read-only firmware identity check.");
     }
@@ -326,7 +329,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     }
 #endif
     save_base_ = launch.save_directory + "/" + Hex(Hash(launch.game_key.data(), launch.game_key.size()));
-    if (load_game) {
+    if (load_game && !psp) {
         const auto scope = BatterySnapshot::ScopeDigest(launch.game_key, launch.save_profile_key);
         const auto restored = BatterySnapshot::RecoverRestore(save_base_, scope);
         if (restored != BatterySnapshot::RestoreResult::no_journal &&
@@ -342,7 +345,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool gamewatch = launch.core_id == "gw";
     const bool gearsystem = launch.core_id == "gearsystem";
     const bool genesis = blastem && !sega_cd;
-    const bool only_memory = gamewatch || gearsystem || genesis || neogeo || dreamcast;
+    const bool only_memory = gamewatch || gearsystem || genesis || neogeo || dreamcast || psp;
     bool streamed_disc = playstation;
     if (!inspect_options) {
         const std::filesystem::path game_path(launch.game_path);
@@ -350,9 +353,14 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         if (launch.core_id == "melondsds") rom_limit = 512u << 20;
         if (genesis) rom_limit = kBlastEmMaxCartridge;
         if (dreamcast) rom_limit = 16u << 20;
+        if (psp) rom_limit = 8u << 20;
         const auto extension = LowerExtension(game_path);
         if (dreamcast && (system != Systems::System::dreamcast || extension != ".elf")) {
             Fail(std::string(Systems::kDreamcastMediaProblem));
+            return failed();
+        }
+        if (psp && (system != Systems::System::psp || extension != ".elf")) {
+            Fail(std::string(Systems::kPspMediaProblem));
             return failed();
         }
         if ((only_memory || pc_engine || sega_cd || saturn) && (Systems::Describe(system).core != launch.core_id ||
@@ -511,7 +519,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         }
 #endif
         if (inspect_identity && !probe_firmware) return Close();
-        if (load_game) {
+        if (load_game && !psp) {
             std::error_code ec;
             std::filesystem::create_directories(launch.save_directory, ec);
             if (ec) { Fail("The game's save folder is not writable."); return failed(); }
@@ -561,7 +569,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     }
     // These builds do not need retro_init to expose their prelaunch options.
     // Leave renderer setup and machine memory allocation to actual launches.
-    if (inspect_options && (launch.core_id == "mupen64plus_next" || dreamcast)) return Close();
+    if (inspect_options && (launch.core_id == "mupen64plus_next" || dreamcast || psp)) return Close();
     api_.init();
     initialized_ = true;
     if (inspect_options) return Close();
@@ -571,8 +579,12 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         Fail("The emulator core does not support streamed disc images.");
         return failed();
     }
-    if ((gamewatch || gearsystem || neogeo || dreamcast) && info.need_fullpath) {
+    if ((gamewatch || gearsystem || neogeo || dreamcast || psp) && info.need_fullpath) {
         Fail("This emulator core must load games from memory.");
+        return failed();
+    }
+    if (psp && (!info.valid_extensions || std::string_view(info.valid_extensions) != "elf")) {
+        Fail("The PSP core must use the ELF-only homebrew build.");
         return failed();
     }
     const std::string core_identity = launch.core_id + ":" + launch.core_revision + ":" +
@@ -588,14 +600,19 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool use_memory = !streamed_disc && (pc_engine || genesis || !info.need_fullpath ||
                                               (archived_ && archived_->memory_override));
     const auto& path = archived_ ? archived_->virtual_path : launch_.game_path;
-    const retro_game_info game{dreamcast ? "homebrew.elf" : path.c_str(),
+    const retro_game_info game{dreamcast || psp ? "homebrew.elf" : path.c_str(),
                                use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
     if (!api_.load_game(&game)) {
-        Fail((gamewatch || blastem || neogeo || saturn || dreamcast) && !core_error_.empty() ?
+        Fail((gamewatch || blastem || neogeo || saturn || dreamcast || psp) && !core_error_.empty() ?
             core_error_ : "The emulator could not load this game.");
         return failed();
     }
     loaded_ = true;
+    if (psp && (api_.serialize_size() || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) ||
+                api_.get_memory_size(RETRO_MEMORY_RTC))) {
+        Fail("The PSP homebrew core must run without persistent game saves or save states.");
+        return failed();
+    }
     if (sega_cd) {
         const auto* firmware = api_.get_memory_data(kLoadedFirmwareMemory);
         if (!firmware || api_.get_memory_size(kLoadedFirmwareMemory) != Systems::kSegaCdBiosSize ||
@@ -666,6 +683,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     }
     for (unsigned player = 0; player < joypad_ports_; ++player)
         api_.set_controller_port_device(player, RETRO_DEVICE_JOYPAD);
+    if (psp) return true;
     if (!LoadRam(before)) return failed();
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
     if (achievements_) {
@@ -777,6 +795,10 @@ SaveReadiness Session::SaveStatus() const {
     return save_readiness_;
 }
 bool Session::WriteRam(bool exiting) {
+    if (loaded_ && launch_.core_id == "ppsspp") {
+        error_.clear();
+        return true;
+    }
     if (!loaded_ || !save_allowed_) return false;
     save_readiness_ = SaveReadiness::failed;
     const bool snapshot = exiting && !launch_.save_profile_key.empty();
@@ -879,6 +901,7 @@ bool Session::AllowsSaveStates() const {
 }
 bool Session::SaveState(unsigned slot) {
     if (!loaded_ || shutdown_ || slot > 9) return Fail("No game or invalid save-state slot.");
+    if (launch_.core_id == "ppsspp") return Fail("Save states are unavailable for the PSP homebrew adapter.");
     if (!AllowsSaveStates()) return Fail("Hardcore mode disables save states.");
     const auto size = api_.serialize_size();
     if (!size || size > kMaxState) return Fail("This core does not provide a supported save state.");
@@ -915,6 +938,7 @@ bool Session::SaveState(unsigned slot) {
 }
 bool Session::LoadState(unsigned slot) {
     if (!loaded_ || shutdown_ || slot > 9) return Fail("No game or invalid save-state slot.");
+    if (launch_.core_id == "ppsspp") return Fail("Save states are unavailable for the PSP homebrew adapter.");
     if (!AllowsSaveStates()) return Fail("Hardcore mode disables save states.");
     std::vector<std::uint8_t> bytes;
     try {
@@ -1192,14 +1216,14 @@ bool Session::Environment(unsigned command, void* data) {
 #endif
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
     case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY:
-        if (self->launch_.core_id == "flycast") {
+        if (self->launch_.core_id == "flycast" || self->launch_.core_id == "ppsspp") {
             *static_cast<const char**>(data) = nullptr;
             return false;
         }
         *static_cast<const char**>(data) = self->launch_.system_directory.c_str();
         return true;
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
-        if (self->inspecting_identity_ || self->launch_.core_id == "flycast") {
+        if (self->inspecting_identity_ || self->launch_.core_id == "flycast" || self->launch_.core_id == "ppsspp") {
             *static_cast<const char**>(data) = nullptr;
             return false;
         }
@@ -1240,6 +1264,7 @@ bool Session::Environment(unsigned command, void* data) {
         self->pixel_format_ = format; return true;
     }
     case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+        if (self->launch_.core_id == "ppsspp") return false;
         auto& request = *static_cast<retro_hw_render_callback*>(data);
         if (self->inspecting_identity_ || self->loaded_ || self->hardware_requested_ || !request.context_reset ||
             !self->host_.SupportsHardware(request)) return false;

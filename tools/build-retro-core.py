@@ -19,13 +19,16 @@ import sys
 import tarfile
 import tempfile
 import re
-from retro_source import prepare as prepare_dependency, digest as file_digest, patched_snapshot, patch_identity
+from retro_source import prepare as prepare_dependency, digest as file_digest
+from retro_source import build_identity, mount_submodule, patched_snapshot, snapshot_contents
 from retro_make_toolchain import export as export_make_toolchain
 from retro_common_symbols import isolate_static_core
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
-pins = json.loads((root / "tools/retro-cores.json").read_text())["cores"]
+manifest = json.loads((root / "tools/retro-cores.json").read_text())
+host_assessments = manifest.get("host_assessments", {})
+pins = {**manifest["cores"], **host_assessments}
 parser.add_argument("core", choices=sorted(pins))
 parser.add_argument("--platform", choices=["host", "ps5"], default="host")
 parser.add_argument("--toolchain", type=Path)
@@ -39,6 +42,8 @@ if args.host_architecture and (args.platform != "host" or sys.platform != "darwi
     parser.error("--host-architecture is only supported for macOS host builds")
 if args.jobs < 1 or args.jobs > 64:
     parser.error("--jobs must be between 1 and 64")
+if args.platform == "ps5" and args.core in host_assessments:
+    parser.error(f"{args.core} is available as a host assessment while native verification is in progress")
 if args.platform == "ps5" and (not args.toolchain or not args.toolchain.is_file()):
     parser.error("PS5 builds require --toolchain pointing to the native CMake toolchain")
 core = pins[args.core]
@@ -49,15 +54,11 @@ for patch in patches:
     path = root / patch["path"]
     if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != patch["sha256"]:
         raise SystemExit("Core patch differs from its pinned identity: " + str(path))
-build_identity = core["revision"]
 dependencies = core.get("dependencies", {})
 for patch in patches:
     if patch.get("dependency") is not None and patch["dependency"] not in dependencies:
         raise SystemExit("Core patch names an unpinned dependency: " + str(patch["dependency"]))
-if patches or dependencies:
-    chain = core["revision"] + "\n" + "".join(patch_identity(patch) for patch in patches)
-    chain += "".join(name + ":" + pin["revision"] + "\n" for name, pin in sorted(dependencies.items()))
-    build_identity += "+" + hashlib.sha256(chain.encode()).hexdigest()[:16]
+identity = build_identity(core)
 source = args.deps_dir.resolve() / (args.core + "-libretro")
 out = root / "build/retro" / args.core / args.platform
 if args.host_architecture:
@@ -155,14 +156,17 @@ for name, pin in sorted(dependencies.items()):
                            "-D" + variable + "_REPOSITORY_TAG=" + pin["revision"]]
     if (source_path / "cmake").is_dir():
         dependency_modules.append(str(source_path / "cmake"))
+submodules = {name: pin for name, pin in dependencies.items() if "submodule" in pin}
+if submodules and core.get("build_system", "cmake") != "cmake":
+    raise SystemExit("Pinned Git submodules require a CMake core")
 if core.get("build_system", "cmake") == "cmake":
     cmake_source = snapshot
-    if patches:
+    if patches or submodules:
         # Keep pristine inputs and a stable patched path for incremental CMake builds.
-        cmake_source = out / ("patched-" + build_identity.split("+")[-1])
+        cmake_source = out / ("patched-" + identity.split("+")[-1])
         # CMake caches its source path; a new patch identity gets a fresh build
         # directory, preserving earlier builds and their diagnostic evidence.
-        build = out / ("build-" + build_identity.split("+")[-1])
+        build = out / ("build-" + identity.split("+")[-1])
         with tempfile.TemporaryDirectory(prefix="patch-", dir=out) as temporary:
             working = Path(temporary) / "source"
             shutil.copytree(snapshot, working)
@@ -171,12 +175,13 @@ if core.get("build_system", "cmake") == "cmake":
                     continue
                 subprocess.run(["git", "apply", "--whitespace=error-all", str(root / patch["path"])],
                                cwd=working, check=True, env=environment)
-            expected = {p.relative_to(working).as_posix(): file_digest(p) for p in working.rglob("*") if p.is_file()}
+            for name, pin in sorted(submodules.items()):
+                mount_submodule(source, revision, pin, working, dependency_sources[name])
+                dependency_receipts[name]["submodule"] = pin["submodule"]
+            expected = snapshot_contents(working)
             if not cmake_source.exists():
                 working.rename(cmake_source)
-        actual = {p.relative_to(cmake_source).as_posix(): file_digest(p) for p in cmake_source.rglob("*")
-                  if p.is_file()}
-        if actual != expected or any(p.is_symlink() for p in cmake_source.rglob("*")):
+        if snapshot_contents(cmake_source) != expected:
             raise SystemExit("Patched build inputs changed; left unchanged: " + str(cmake_source))
     configure = ["cmake", "-S", str(cmake_source), "-B", str(build)]
     if args.host_architecture:
@@ -262,7 +267,7 @@ if args.platform == "ps5":
     native = {"native_object": isolated.name, "native_object_sha256": digest(isolated),
               "static_inputs": {path.name: digest(path) for path in static_inputs}}
 receipt = {"core": args.core, "platform": args.platform, "revision": revision,
-           "build_identity": build_identity, "patches": patches,
+           "build_identity": identity, "patches": patches,
            "dependencies": dependency_receipts,
            "source_archive_sha256": digest(archive), "library": str(library.relative_to(root)),
            "library_sha256": digest(library), "configure": configure,
