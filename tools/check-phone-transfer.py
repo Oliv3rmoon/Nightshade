@@ -20,8 +20,8 @@ CHUNK = 1 << 20
 
 
 @contextmanager
-def receiver(executable, game_directory, page, tls=()):
-    command = [executable, "nes", game_directory, page, "127.0.0.1", "0", *tls]
+def receiver(executable, game_directory, page, tls=(), *, system="nes"):
+    command = [executable, system, game_directory, page, "127.0.0.1", "0", *tls]
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as server:
         try:
             if not select.select([server.stdout], [], [], 10)[0]:
@@ -78,9 +78,29 @@ def append(request, path, offset, data):
                    {"Content-Type": "application/octet-stream", "Upload-Offset": str(offset)})
 
 
+def check_vita(executable, game_directory, page, fixture):
+    data = fixture.read_bytes()
+    path = "/v1/transfer/" + "d" * 32
+    name = "Ripple Lights.vpk"
+    with receiver(executable, game_directory, page, system="psvita") as address:
+        request = client(address)
+        status, session = request("GET", "/v1/session")
+        assert status == 200 and session["system"] == "PlayStation Vita"
+        assert session["extensions"] == [".vpk"]
+        assert begin(request, path, "Ripple Lights.nes", data)[0] == 422
+        assert begin(request, path, name, data)[1]["offset"] == 0
+        for offset in range(0, len(data), CHUNK):
+            chunk = data[offset:offset + CHUNK]
+            assert append(request, path, offset, chunk)[1]["offset"] == offset + len(chunk)
+        assert request("POST", path + "/finish")[1]["complete"]
+    assert (game_directory / name).read_bytes() == data
+    print(f"PASS: Vita receiver accepted the original VPK and verified its {len(data)} bytes.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("receiver", type=Path)
+    parser.add_argument("--vita-vpk", type=Path, help="original Ripple Lights VPK from tools/vita-diagnostic")
     args = parser.parse_args()
     page = Path(__file__).resolve().parents[1] / "headless/prosperoeden/ui/phone"
     original = bytes(range(256)) * 9219 + b"Original Nightshade transfer fixture"
@@ -161,6 +181,10 @@ def main():
             assert request("GET", path)[1]["complete"]
         print("PASS: real HTTP/TLS, pairing and origin, chunk bounds, dropped connection and restarted receiver, "
               "verified delivery, duplicate finish, and existing-file preservation.")
+        if args.vita_vpk is not None:
+            vita_games = work / "psvita" / "games"
+            vita_games.mkdir(parents=True)
+            check_vita(args.receiver.resolve(), vita_games, page, args.vita_vpk)
 
 
 if __name__ == "__main__":
