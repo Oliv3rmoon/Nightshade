@@ -52,8 +52,8 @@ public key encoded as 64 hexadecimal characters. This setting requires a
 nonempty `EDEN_UPDATE_REPOSITORY`. The build script accepts the public key
 as an environment variable and passes it to CMake.
 
-After packaging the release, sign the final checksum file with the
-publisher's Ed25519 private key using OpenSSL 3:
+After packaging the release, use OpenSSL 3 and the publisher's Ed25519
+private key to sign the final checksum file.
 
 ```sh
 openssl pkeyutl -sign -rawin -inkey /path/to/release-key.pem \
