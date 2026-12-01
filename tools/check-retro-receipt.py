@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Check native CMake receipt rejection against a real built core, without altering it."""
+import argparse
+import copy
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+root=Path(__file__).resolve().parents[1]
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('build', type=Path)
+args=parser.parse_args()
+build=args.build.resolve(); receipt=json.loads((build/'build-receipt.json').read_text())
+core=receipt['core']; assert receipt['platform']=='ps5'
+pins=json.loads((root/'tools/retro-cores.json').read_text())['cores']
+assert core in pins
+with tempfile.TemporaryDirectory(prefix='nightshade-receipt-') as temp:
+    base=Path(temp); project=base/'project'; fixture=base/'core'
+    project.mkdir(); fixture.mkdir()
+    for name in (core+'-native.o','source.tar'):
+        (fixture/name).symlink_to(build/name)
+    for name in pins[core].get('dependencies',{}):
+        folder=fixture/'dependencies'/name; folder.mkdir(parents=True)
+        (folder/'source.tar').symlink_to(build/'dependencies'/name/'source.tar')
+    (project/'main.c').write_text('int main(void) { return 0; }\n')
+    (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.19)\nproject(receipt_check C)\nadd_executable(eden-headless main.c)\ninclude("${PORT_ROOT}/headless/systems/cores.cmake")\n')
+    cases=[('valid',copy.deepcopy(receipt),True)]
+    for field in ('build_identity','native_object_sha256','source_archive_sha256','revision'):
+        changed=copy.deepcopy(receipt); changed[field]='0'*64
+        cases.append((field,changed,False))
+    if receipt.get('patches'):
+        changed=copy.deepcopy(receipt); changed['patches'][0]['sha256']='0'*64
+        cases.append(('patch',changed,False))
+        changed=copy.deepcopy(receipt); changed['patches'][0]['path']='different.patch'
+        cases.append(('patch-path',changed,False))
+        changed=copy.deepcopy(receipt); changed['patches'][0]['dependency']='different'
+        cases.append(('patch-destination',changed,False))
+        for index, patch in enumerate(receipt['patches']):
+            if 'dependency' not in patch:
+                continue
+            changed=copy.deepcopy(receipt); changed['patches'][index]['dependency']='different'
+            cases.append(('dependency-patch-destination',changed,False))
+            changed=copy.deepcopy(receipt); del changed['patches'][index]['dependency']
+            cases.append(('dependency-patch-destination-missing',changed,False))
+            break
+    if receipt.get('dependencies'):
+        name=next(iter(receipt['dependencies']))
+        for field in ('revision','repository','source_archive_sha256'):
+            changed=copy.deepcopy(receipt); changed['dependencies'][name][field]='wrong'
+            cases.append(('dependency-'+field,changed,False))
+        changed=copy.deepcopy(receipt); del changed['dependencies'][name]
+        cases.append(('dependency-missing',changed,False))
+    for label, value, accept in cases:
+        (fixture/'build-receipt.json').write_text(json.dumps(value))
+        command=['cmake','-S',str(project),'-B',str(base/label),'-DPORT_ROOT='+str(root)]
+        command += ['-DNIGHTSHADE_ENABLE_'+name.upper()+'='+('ON' if name==core else 'OFF') for name in pins]
+        command += ['-DNIGHTSHADE_'+core.upper()+'_BUILD='+str(fixture)]
+        result=subprocess.run(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+        if (result.returncode==0)!=accept:
+            raise AssertionError(label+'\n'+result.stdout)
+        print('PASS:',label,'accepted' if accept else 'rejected')
+print('PASS: native inclusion accepts the real artifact chain and rejects altered receipts without changing source/build inputs')

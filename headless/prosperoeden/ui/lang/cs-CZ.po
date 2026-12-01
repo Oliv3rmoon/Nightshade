@@ -2849,3 +2849,146 @@ msgstr "Zatím žádné oblíbené. Přidej je v Rychlých nastaveních."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Zobrazí hru v Knihovně mezi oblíbenými."
+
+msgid "All systems"
+msgstr "Všechny systémy"
+
+msgid "Choose a system"
+msgstr "Vyberte systém"
+
+msgid "Experimental"
+msgstr "Experimentální"
+
+msgid "Remove from favorites"
+msgstr "Odebrat z oblíbených"
+
+msgid "Add to favorites"
+msgstr "Přidat do oblíbených"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Automatický obal obnoven."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Zpět / zrušit"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Požadavek na zrušení přijat. Čeká se na dokončení operace s obalem..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Vyber místní obrázek pro tuto hru, prohlédni si náhled nebo obnov automatický obal."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Vyber umístění"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Vybrat obrázek"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "OBAL HRY"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Obal hry"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "AKTUÁLNÍ AUTOMATICKÝ OBAL"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "AKTUÁLNÍ VLASTNÍ OBAL"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Vlastní obal uložen. Původní obrázek zůstal zachován."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Dokončuje se předchozí operace s obalem. Zkus to znovu."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Dosažen limit složky. V menší složce se zobrazí všechny obrázky."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "OBRÁZEK"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Obrázek se nepodařilo otevřít"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "NÁHLED OBRÁZKU"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Umístění"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Zatím bez obalu"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Nejsou tu žádné složky ani podporované obrázky."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Otevřít / náhled"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Nejprve otevři obrázek a prohlédni si náhled."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Otevři obrázek, zkontroluj náhled a zvol Použít obrázek. Nejvýše 16 MiB / 16 megapixelů."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - bez deformace"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Jen náhled. Obal uložíš volbou Použít obrázek."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Načítá se složka..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Obnovuje se automatický obal..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Ukládá se obal..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Další volbou Automaticky obnovíš obal získaný ze hry nebo uložený vedle ní."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Obal se nepodařilo změnit. Zkus to znovu."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Složku s obaly se nepodařilo načíst."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Tato hra už používá automatický obal."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Použít obrázek"

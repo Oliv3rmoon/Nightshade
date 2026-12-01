@@ -14,6 +14,7 @@
 #include <optional>
 #include "../../../multiplayer.h"
 #include "../../../multiplayer_directory.h"
+#include "../../../systems/catalog.h"
 
 namespace pe::ui
 {
@@ -203,7 +204,15 @@ struct Game
     // it first, when one of them sends its games so (sources.json "stream": true); empty when it
     // is downloaded first. play_file (launch_commit.hpp) tells what playing it starts.
     std::string stream;
+    Nightshade::Systems::System system = Nightshade::Systems::System::switch1;
+    // A game can be browsed and favorited while its engine or required files are missing.
+    // Launch rechecks this through Services rather than trusting the scan's snapshot.
+    std::string launch_problem;
 };
+
+struct CoverEntry { std::string name, path; bool directory = false; };
+struct CoverFolder { std::vector<CoverEntry> entries; std::string error; bool limited = false; };
+struct CoverChange { bool ok = false; std::string path, error; bool custom = false; };
 
 // A download source: a place on the network with Switch games (headless/remote/remote.h).
 struct SourceInfo
@@ -704,6 +713,13 @@ class Services
         const std::vector<std::string> folders = wallpaper_folders();
         return folders.empty() || name.empty() ? std::string{} : folders.front() + "/" + name;
     }
+    virtual std::vector<CoverEntry> cover_locations(const Game&) { return {}; }
+    virtual CoverFolder cover_folder(const std::string&, const std::atomic<bool>&) { return {{}, "Cover browsing is unavailable.", false}; }
+    virtual CoverChange cover_selection(const std::string&) { return {}; }
+    // An empty source restores the automatic cover. The source image is read only.
+    virtual CoverChange change_cover(const std::string&, const std::string&, const std::atomic<bool>&) {
+        return {false, {}, "Cover changes are unavailable.", false};
+    }
 
     // ---- game files ----
     // The subfolder names of a folder; false when it cannot be opened.
@@ -958,6 +974,9 @@ class Services
     virtual std::vector<std::string> favorites() { return {}; }
     virtual bool set_favorite(const std::string& /*file*/, bool /*favorite*/) { return false; }
     virtual bool can_launch_game() { return true; }
+    virtual std::string game_launch_problem(const std::string&) { return {}; }
+    // Settings need an available file/core, but must remain reachable without launch firmware.
+    virtual std::string system_settings_problem(const std::string& file) { return game_launch_problem(file); }
     // Safe Launch: the next start of this game (title ID) runs once with conservative settings and
     // its mods and cheats off; nothing saved changes (settings_store.h, SafeLaunch). 0 takes it back.
     virtual void arm_safe_launch(std::uint64_t title_id)

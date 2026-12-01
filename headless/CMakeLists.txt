@@ -3795,6 +3795,9 @@ endif()
                 "${EDEN_PORT_DIR}/multiplayer_directory.cpp"
                 "${launcher_dir}/frontend.cpp"
                 "${launcher_dir}/eden_services.cpp"
+                "${EDEN_PORT_DIR}/systems/catalog.cpp"
+                "${EDEN_PORT_DIR}/systems/retro_session.cpp"
+                "${EDEN_PORT_DIR}/systems/native_session.cpp"
                 "${launcher_dir}/pe/audio/mixer.cpp"
                 "${launcher_dir}/pe/audio/sounds.cpp"
                 "${launcher_dir}/pe/audio/wav.cpp"
@@ -3813,6 +3816,7 @@ endif()
                 "${launcher_dir}/pe/ui/backup.cpp"
                 "${launcher_dir}/pe/ui/browse.cpp"
                 "${launcher_dir}/pe/ui/community.cpp"
+                "${launcher_dir}/pe/ui/cover_art.cpp"
                 "${launcher_dir}/pe/ui/game_options.cpp"
                 "${launcher_dir}/pe/ui/profiles.cpp"
                 "${launcher_dir}/pe/ui/remote.cpp"
@@ -3828,6 +3832,7 @@ endif()
                 "${launcher_dir}/pe/ui/settings.cpp"
                 "${launcher_dir}/pe/ui/shell.cpp"
                 "${launcher_dir}/pe/ui/showcase.cpp"
+                "${launcher_dir}/pe/ui/systems.cpp"
                 "${launcher_dir}/pe/ui/textures.cpp"
                 "${launcher_dir}/pe/ui/theme.cpp"
                 "${launcher_dir}/pe/ui/theme_kit.cpp"
@@ -3849,6 +3854,7 @@ endif()
                 COMPILE_OPTIONS "-w;-include;${launcher_lua_dir}/runtime_api.hpp")
             target_include_directories(eden-headless PRIVATE "${launcher_lua_dir}")
             target_sources(eden-headless PRIVATE ${launcher_sources} ${launcher_lua_sources})
+            include("${EDEN_PORT_DIR}/systems/cores.cmake")
             # Download sources and their queue (remote/remote.h), with their backends (remote/source.h,
             # backends.h), the console's FTP server that writes the files (remote/ftp.h) and a source's
             # game read where it lies (remote/stream_file.h, opened for its session by

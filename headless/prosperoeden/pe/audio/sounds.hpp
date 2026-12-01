@@ -41,12 +41,20 @@ const char *cue_name(Cue cue);
 // Recorded cues: "<name>_NN.wav" (NN from 01) in one folder, 48 kHz PCM. Each
 // play takes the next variation with a slight pitch change, so repeated moves
 // do not sound mechanical. A cue without a recording plays a short synthesized tone.
+// Moving through the menu (focus, page, slider, toggle, open, back) restarts the cue: when it
+// plays again, the one still playing fades out over 5 ms (Mixer::kReleaseFrames) as the new one
+// starts, so one plays at a time plus the one fading. The other cues play in full and overlap
+// when repeated faster than they last. play_frame plays each cue once per frame; play() and
+// sounds put straight on the mixer (Mixer::play_clip, as launcher packs do) are not deduplicated,
+// and the latter do not restart.
 class SoundBank
 {
   public:
     // Returns the number of files loaded; errors name the rejected ones.
     int load(const std::string &directory, std::vector<std::string> *errors = nullptr);
     void play(Mixer &mixer, Cue cue);
+    // One frame's cues (Launcher::take_cues): each cue plays once however often it was asked for.
+    void play_frame(Mixer &mixer, const std::vector<Cue> &cues);
     bool has_recording(Cue cue) const
     {
         return cue < Cue::count && !sets_[static_cast<std::size_t>(cue)].empty();

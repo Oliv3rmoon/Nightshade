@@ -1,0 +1,32 @@
+--- a/GLideN64/src/DepthBuffer.cpp
++++ b/GLideN64/src/DepthBuffer.cpp
+@@ -1,4 +1,6 @@
+-#if defined(OS_MAC_OS_X) || defined(OS_IOS)
++#if defined(__FreeBSD__) || defined(NIGHTSHADE_PS5)
++#include <stdlib.h>
++#elif defined(OS_MAC_OS_X) || defined(OS_IOS)
+ #include <malloc/malloc.h>
+ #else
+ #include <malloc.h>
+--- a/GLideN64/src/PaletteTexture.h
++++ b/GLideN64/src/PaletteTexture.h
+@@ -1,7 +1,7 @@
+ #pragma once
+ #include <memory>
+ 
+-#if defined(IOS) || defined(OSX)
++#if defined(IOS) || defined(OSX) || defined(__FreeBSD__) || defined(NIGHTSHADE_PS5)
+ #include <stdlib.h>
+ #else
+ #include <malloc.h>
+--- a/GLideN64/src/GLideNHQ/TxUtil.cpp
++++ b/GLideN64/src/GLideNHQ/TxUtil.cpp
+@@ -35,7 +35,7 @@
+ #include <stdlib.h>
+ #elif defined (OS_LINUX)
+ #include <unistd.h>
+-#include <malloc.h>
++#include <stdlib.h>
+ #endif
+ 
+ #define XXH_INLINE_ALL

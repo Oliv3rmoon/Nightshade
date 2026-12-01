@@ -1,0 +1,402 @@
+// SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Every engine flag on: a planned system must stay unavailable even in a full build.
+#define NIGHTSHADE_CORE_MUPEN64PLUS_NEXT 1
+#define NIGHTSHADE_CORE_MELONDSDS 1
+#define NIGHTSHADE_CORE_MGBA 1
+#define NIGHTSHADE_CORE_FCEUMM 1
+#define NIGHTSHADE_CORE_BSNES 1
+#include "catalog.h"
+#include "config.h"
+#include "native_session.h"
+#include <algorithm>
+#include <cassert>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <set>
+#include <sstream>
+
+namespace fs = std::filesystem;
+using namespace Nightshade::Systems;
+// Enum values and picker order are pinned: a reorder or insertion fails to compile.
+constexpr System kSystemOrder[]{System::switch1, System::switch2, System::wiiu, System::n3ds, System::nds,
+    System::gamecube, System::wii, System::nes, System::fds, System::vs, System::snes, System::satellaview,
+    System::n64, System::gb, System::gbc, System::gba, System::sgb, System::virtualboy, System::pokemini,
+    System::gamewatch, System::ique, System::ps2, System::ps3};
+constexpr Engine kEngineOrder[]{Engine::eden, Engine::cemu, Engine::azahar, Engine::melonds, Engine::dolphin,
+    Engine::libretro, Engine::pcsx2, Engine::rpcs3};
+template <typename T, std::size_t N> constexpr bool Sequential(const T (&values)[N]) {
+    for (std::size_t i = 0; i < N; ++i) if (static_cast<std::size_t>(values[i]) != i) return false;
+    return true;
+}
+constexpr bool CatalogOrder() {
+    for (std::size_t i = 0; i < kSystems.size(); ++i) if (kSystems[i].system != kSystemOrder[i]) return false;
+    return true;
+}
+static_assert(Sequential(kSystemOrder) && Sequential(kEngineOrder));
+static_assert(std::size(kSystemOrder) == kSystems.size() && CatalogOrder());
+static void Put(const fs::path& path, const std::string& contents = "test fixture") {
+    fs::create_directories(path.parent_path());
+    std::ofstream output(path, std::ios::binary);
+    output << contents;
+    assert(output.good());
+}
+// Every entry and its bytes, to prove a scan leaves a game folder untouched.
+static std::map<std::string, std::string> Tree(const fs::path& root) {
+    std::map<std::string, std::string> result;
+    for (const auto& entry : fs::recursive_directory_iterator(root)) {
+        std::ostringstream bytes;
+        if (entry.is_regular_file()) bytes << std::ifstream(entry.path(), std::ios::binary).rdbuf();
+        result[fs::relative(entry.path(), root).generic_string()] = (entry.is_directory() ? "dir:" : "file:") + bytes.str();
+    }
+    return result;
+}
+// Planned systems are listed with an honest status and refused at launch. The library's
+// reason comes from EdenServices::system_settings_problem: a resolvable game whose engine
+// NativeCoreIncluded rejects gets "<short name> engine is not included ...".
+static void PlannedSystems(const fs::path& base) {
+    const auto& ps2 = Describe(System::ps2);
+    assert(ps2.system == System::ps2 && ps2.id == "ps2" && ps2.name == "PlayStation 2" && ps2.short_name == "PS2");
+    // Not flagged experimental: like Wii U or GameCube, NativeCoreIncluded decides readiness.
+    assert(ps2.engine == Engine::pcsx2 && ps2.core == "pcsx2" && !ps2.experimental);
+    const auto& ps3 = Describe(System::ps3);
+    assert(ps3.system == System::ps3 && ps3.id == "ps3" && ps3.name == "PlayStation 3" && ps3.short_name == "PS3");
+    assert(ps3.engine == Engine::rpcs3 && ps3.core == "rpcs3" && !ps3.experimental);
+    for (const auto& d : kSystems) {
+        assert((d.engine == Engine::pcsx2) == (d.system == System::ps2));
+        assert((d.engine == Engine::rpcs3) == (d.system == System::ps3));
+    }
+    // Existing systems keep their IDs and picker positions (the launcher walkthrough selects
+    // Game Boy by position); the planned systems are appended.
+    const std::vector<std::string_view> existing{"switch", "switch2", "wiiu", "3ds", "ds", "gamecube", "wii", "nes",
+        "fds", "vs", "snes", "satellaview", "n64", "gb", "gbc", "gba", "sgb", "virtualboy", "pokemini", "gamewatch", "ique"};
+    for (std::size_t i = 0; i < existing.size(); ++i) assert(kSystems[i].id == existing[i]);
+    assert(kSystems[21].system == System::ps2 && kSystems[22].system == System::ps3);
+    // Even with every engine compiled in, only the integrated systems can start.
+    const std::set<System> runnable{System::n64, System::nds, System::gb, System::gbc, System::gba,
+                                    System::nes, System::fds, System::snes};
+    for (const auto& d : kSystems) assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
+    assert(NativeSetupProblem(System::ps2, base.string()).empty() && NativeSetupProblem(System::ps3, base.string()).empty());
+
+    // Each PCSX2 disc format is a PS2 game, and is never a PS2 game under another system's root.
+    // .iso was already GameCube/Wii and is also a PS3 disc image; nothing else accepts these.
+    const std::vector<std::string> formats{"iso", "chd", "cso", "zso", "gz", "bin", "img", "mdf", "nrg"};
+    for (const auto& extension : formats) {
+        for (const auto& d : kSystems) {
+            const bool expected = d.system == System::ps2 ||
+                (extension == "iso" && (d.system == System::gamecube || d.system == System::wii || d.system == System::ps3));
+            assert(Accepts(d.system, "Game." + extension) == expected);
+        }
+        std::string upper = extension;
+        for (char& c : upper) c -= 'a' - 'A';
+        assert(Accepts(System::ps2, "GAME." + upper));
+    }
+    // Single-file images only: a .cue or .mds companion is not a second game.
+    for (const char* companion : {"Game.cue", "Game.mds", "Game.ccd", "Game.sub", "Game.m3u", "Game.iso.part"})
+        assert(!Accepts(System::ps2, companion));
+    assert(Accepts(System::ps3, "Game.iso"));
+    for (const char* part : {"PARAM.SFO", "EBOOT.BIN", "PS3_DISC.SFB", "Game.bin", "Game.chd", "Game.pkg"})
+        assert(!Accepts(System::ps3, part));
+
+    const fs::path sony = base / "sony";
+    for (const char* folder : {"ps2", "gamecube", "nes"}) {
+        for (const auto& extension : formats) Put(sony / folder / ("Title " + extension + "." + extension));
+        Put(sony / folder / "Title bin.cue", "FILE \"Title bin.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n");
+        Put(sony / folder / "Title mdf.mds");
+    }
+    const std::vector<Root> discs{{System::ps2, "usb", (sony / "ps2").string()},
+                                  {System::gamecube, "usb", (sony / "gamecube").string()},
+                                  {System::nes, "usb", (sony / "nes").string()}};
+    const auto disc_scan = Scan(discs);
+    assert(disc_scan.issues.empty() && disc_scan.games.size() == formats.size() + 1);
+    std::set<std::string> found;
+    for (const auto& game : disc_scan.games) {
+        assert(game.system != System::nes); // a foreign root never lists a PS2 image
+        if (game.system == System::gamecube) { assert(game.format == "ISO" && game.name == "Title iso"); continue; }
+        assert(game.system == System::ps2 && !game.folder && game.bytes == 12);
+        found.insert(game.format);
+        const auto resolved = Resolve(game.key, discs);
+        assert(resolved && resolved->path == game.path && resolved->system == System::ps2);
+        assert(!NativeCoreIncluded(resolved->system));
+        assert(std::string(Describe(resolved->system).short_name) + " engine is not included in this development build yet." ==
+               "PS2 engine is not included in this development build yet.");
+    }
+    assert((found == std::set<std::string>{"ISO", "CHD", "CSO", "ZSO", "GZ", "BIN", "IMG", "MDF", "NRG"}));
+
+    // PS3: a disc image, a disc-layout folder and an installed-layout folder are one game each.
+    const fs::path ps3_root = sony / "ps3";
+    Put(ps3_root / "Disc Game/PS3_DISC.SFB");
+    Put(ps3_root / "Disc Game/PS3_GAME/PARAM.SFO");
+    Put(ps3_root / "Disc Game/PS3_GAME/ICON0.PNG");
+    Put(ps3_root / "Disc Game/PS3_GAME/USRDIR/EBOOT.BIN");
+    Put(ps3_root / "Disc Game/PS3_GAME/USRDIR/movies/intro.iso"); // inside a game: never a game itself
+    Put(ps3_root / "BLUS00000/PARAM.SFO");
+    Put(ps3_root / "BLUS00000/ICON0.PNG");
+    Put(ps3_root / "BLUS00000/USRDIR/EBOOT.BIN");
+    Put(ps3_root / "BLUS00000/cover.png");
+    Put(ps3_root / "Image.iso");
+    // Not games: a stray PARAM.SFO, an installed layout without its EBOOT.BIN, an EBOOT.BIN
+    // without PARAM.SFO, and a PS3_GAME folder without PARAM.SFO.
+    Put(ps3_root / "Stray/PARAM.SFO");
+    Put(ps3_root / "Partial/PARAM.SFO");
+    fs::create_directories(ps3_root / "Partial/USRDIR");
+    Put(ps3_root / "NoSfo/USRDIR/EBOOT.BIN");
+    Put(ps3_root / "EmptyDisc/PS3_GAME/USRDIR/EBOOT.BIN");
+    Put(ps3_root / "Misplaced/PS3_GAME");                     // a file, not the disc folder
+    Put(ps3_root / "Misplaced/PARAM.SFO");
+    // Links are never followed: a linked PS3_GAME folder or PARAM.SFO does not make a game.
+    const fs::path elsewhere = sony / "outside-ps3";
+    Put(elsewhere / "PS3_GAME/PARAM.SFO");
+    Put(elsewhere / "PS3_GAME/USRDIR/EBOOT.BIN");
+    Put(elsewhere / "PARAM.SFO");
+    fs::create_directories(ps3_root / "LinkedDisc");
+    fs::create_directory_symlink(elsewhere / "PS3_GAME", ps3_root / "LinkedDisc/PS3_GAME");
+    Put(ps3_root / "LinkedSfo/USRDIR/EBOOT.BIN");
+    fs::create_symlink(elsewhere / "PARAM.SFO", ps3_root / "LinkedSfo/PARAM.SFO");
+    Put(ps3_root / "LinkedDiscSfo/PS3_GAME/USRDIR/EBOOT.BIN");
+    fs::create_symlink(elsewhere / "PARAM.SFO", ps3_root / "LinkedDiscSfo/PS3_GAME/PARAM.SFO");
+    const auto before = Tree(ps3_root);
+    const std::vector<Root> ps3_roots{{System::ps3, "internal", ps3_root.string()}};
+    const auto ps3_scan = Scan(ps3_roots);
+    assert(ps3_scan.issues.empty() && ps3_scan.games.size() == 3);
+    assert(Tree(ps3_root) == before);
+    std::map<std::string, const Game*> by_name;
+    for (const auto& game : ps3_scan.games) {
+        assert(game.system == System::ps3 && by_name.emplace(game.name, &game).second);
+        const auto resolved = Resolve(game.key, ps3_roots);
+        assert(resolved && resolved->path == game.path && resolved->folder == game.folder);
+        const auto identity = ParseKey(game.key);
+        assert(identity && identity->system == System::ps3 && Key(*identity) == game.key);
+        assert(!NativeCoreIncluded(resolved->system));
+        assert(std::string(Describe(resolved->system).short_name) + " engine is not included in this development build yet." ==
+               "PS3 engine is not included in this development build yet.");
+    }
+    assert(by_name.count("Disc Game") && by_name["Disc Game"]->folder && by_name["Disc Game"]->format == "Folder");
+    assert(by_name.count("BLUS00000") && by_name["BLUS00000"]->folder && by_name["BLUS00000"]->cover == (fs::canonical(ps3_root) / "BLUS00000/cover.png").string());
+    assert(by_name.count("Image") && !by_name["Image"]->folder && by_name["Image"]->format == "ISO");
+    for (const char* stray : {"Stray", "Partial", "NoSfo", "EmptyDisc", "Misplaced", "LinkedDisc", "LinkedSfo",
+                              "LinkedDiscSfo", "LinkedDiscSfo/PS3_GAME"})
+        assert(!Resolve(Key({System::ps3, "internal", stray}), ps3_roots));
+    // A disc dump's own PS3_GAME folder is not a second, installed-layout identity, and a root
+    // pointed at the disc folder itself lists nothing from inside it.
+    assert(!Resolve(Key({System::ps3, "internal", "Disc Game/PS3_GAME"}), ps3_roots));
+    const std::vector<Root> disc_root{{System::ps3, "disc", (ps3_root / "Disc Game").string()}};
+    assert(!Resolve(Key({System::ps3, "disc", "PS3_GAME"}), disc_root));
+    const auto disc_only = Scan(disc_root);
+    assert(disc_only.issues.empty() && disc_only.games.empty());
+    // The same folders under a PS2 root are never PS2 folder games; folder detection is per system.
+    const std::vector<Root> foreign{{System::ps2, "usb", ps3_root.string()}};
+    const auto foreign_scan = Scan(foreign);
+    assert(std::none_of(foreign_scan.games.begin(), foreign_scan.games.end(), [](const Game& g) { return g.folder; }));
+
+    // An unlisted PS3 folder with PARAM.SFO (DLC, game data) is not walked, so it cannot use up the
+    // scan budget shared with every other root or list a file from inside it.
+    const fs::path budget = base / "budget";
+    Put(budget / "ps3/DLC Pack/PARAM.SFO");
+    Put(budget / "ps3/DLC Pack/bonus.iso");
+    for (int i = 0; i < 300; ++i) Put(budget / "ps3/DLC Pack" / ("data" + std::to_string(i) + ".edat"));
+    Put(budget / "nes/Game.nes");
+    ScanOptions small;
+    small.max_entries = 200;
+    const auto budgeted = Scan({{System::ps3, "internal", (budget / "ps3").string()},
+                                {System::nes, "usb", (budget / "nes").string()}}, small);
+    assert(budgeted.issues.empty() && budgeted.games.size() == 1 && budgeted.games[0].system == System::nes);
+
+    // PS3 folder names match exactly, as for Wii U and Switch 2. Only a case-sensitive volume can show it.
+    Put(base / "case/probe");
+    if (!fs::exists(base / "case/PROBE")) {
+        const fs::path cased = base / "case/ps3";
+        Put(cased / "lower disc/ps3_game/param.sfo");
+        Put(cased / "lower disc/ps3_game/usrdir/eboot.bin");
+        Put(cased / "lower installed/param.sfo");
+        Put(cased / "lower installed/usrdir/eboot.bin");
+        Put(cased / "Upper/PARAM.SFO");
+        Put(cased / "Upper/USRDIR/EBOOT.BIN");
+        const auto cased_scan = Scan({{System::ps3, "internal", cased.string()}});
+        assert(cased_scan.issues.empty() && cased_scan.games.size() == 1 && cased_scan.games[0].name == "Upper");
+        std::cout << "checked: PS3 folder names are case-sensitive on a case-sensitive volume\n";
+    } else {
+        std::cout << "SKIP: PS3 folder-name case check (temporary folder is on a case-insensitive volume)\n";
+    }
+
+    const auto configured = ParseConfiguration(R"({"version":1,"roots":[{"system":"ps3","id":"usb","path":"/mnt/usb0/PS3"}]})", base.string());
+    assert(configured.error.empty() && configured.roots.size() == 22);
+    assert(std::count_if(configured.roots.begin(), configured.roots.end(), [](const auto& r) { return r.system == System::ps3 && r.id == "usb"; }) == 1);
+    assert(std::count_if(configured.roots.begin(), configured.roots.end(), [](const auto& r) { return r.system == System::ps2 && r.id == "default"; }) == 1);
+}
+static void AdditionalCatalogFormats(const fs::path& base) {
+    const auto optical = base / "optical";
+    const std::vector<Root> discs{{System::gamecube, "usb", optical.string()},
+                                  {System::wii, "usb", optical.string()}};
+    std::string gc(32, '\0'), wii(32, '\0');
+    gc.replace(0x1c, 4, "\xc2\x33\x9f\x3d", 4);
+    wii.replace(0x18, 4, "\x5d\x1c\x9e\xa3", 4);
+    Put(optical / "Cube.ISO", gc);
+    Put(optical / "Wii.iso", wii);
+    std::string rvz(0x58, '\0');
+    rvz.replace(0, 4, "RVZ\x01", 4);
+    Put(optical / "Wii.rvz", rvz + wii);
+    Put(optical / "Unprobed.gcz", "Compressed container");
+    auto scanned = Scan(discs);
+    assert(scanned.issues.empty() && scanned.games.size() == 5);
+    for (const auto& [system, file] : std::vector<std::pair<System, std::string>>{
+             {System::gamecube, "Cube.ISO"}, {System::gamecube, "Unprobed.gcz"},
+             {System::wii, "Wii.iso"}, {System::wii, "Wii.rvz"}, {System::wii, "Unprobed.gcz"}}) {
+        const auto key = Key({system, "usb", file});
+        assert(std::any_of(scanned.games.begin(), scanned.games.end(), [&](const auto& game) { return game.key == key; }));
+        assert(Resolve(key, discs));
+    }
+    assert(!Resolve(Key({System::wii, "usb", "Cube.ISO"}), discs));
+    assert(!Resolve(Key({System::gamecube, "usb", "Wii.rvz"}), discs));
+
+    const auto wiiu = base / "wiiu-casing";
+    Put(wiiu / "Mixed/cOdE/game.rpx");
+    Put(wiiu / "Mixed/Content/data.bin");
+    Put(wiiu / "Mixed/META/META.XML");
+    const std::vector<Root> wiiu_roots{{System::wiiu, "usb", wiiu.string()}};
+    scanned = Scan(wiiu_roots);
+    assert(scanned.issues.empty() && scanned.games.size() == 1 && scanned.games[0].folder);
+    assert(Resolve(Key({System::wiiu, "usb", "Mixed"}), wiiu_roots)->folder);
+    fs::create_directories(wiiu / "Linked");
+    fs::create_directory_symlink(wiiu / "Mixed/cOdE", wiiu / "Linked/Code");
+    Put(wiiu / "Linked/Content/data.bin");
+    Put(wiiu / "Linked/Meta/meta.xml");
+    assert(!Resolve(Key({System::wiiu, "usb", "Linked"}), wiiu_roots));
+
+    const auto switch2 = base / "switch2-nup";
+    Put(switch2 / "Game.NUP");
+    Put(switch2 / "Update.nsp");
+    Put(switch2 / "Game.nup.part");
+    const std::vector<Root> nx2_roots{{System::switch2, "usb", switch2.string()}};
+    scanned = Scan(nx2_roots);
+    assert(scanned.issues.empty() && scanned.games.size() == 1 && scanned.games[0].format == "NUP");
+    assert(Resolve(scanned.games[0].key, nx2_roots));
+    assert(!NativeCoreIncluded(System::switch2));
+
+    const auto roms = base / "frontend-collection";
+    Put(roms / "ES-DE/gamelist.xml", "<gameList/>");
+    Put(roms / "ES-DE/Keep.nes");
+    Put(roms / "ES-DE/MaNuAls/Ignore.nes");
+    Put(roms / "ES-DE/Downloaded_Media/Ignore.nes");
+    Put(roms / "Personal/Images/Keep.nes");
+    for (int i = 0; i < 50; ++i) Put(roms / "ES-DE/Videos" / (std::to_string(i) + ".mp4"));
+    const std::vector<Root> rom_roots{{System::nes, "usb", roms.string()}};
+    ScanOptions options;
+    options.max_entries = 20;
+    scanned = Scan(rom_roots, options);
+    assert(scanned.issues.empty() && scanned.games.size() == 2);
+    // A user who deliberately chooses a directory as their games root can still scan it.
+    scanned = Scan({{System::nes, "explicit", (roms / "ES-DE/MaNuAls").string()}});
+    assert(scanned.issues.empty() && scanned.games.size() == 1);
+}
+
+int main(int argc, char** argv) {
+    assert(argc == 2);
+    const fs::path base = argv[1];
+    std::set<std::string_view> ids;
+    for (const auto& system : kSystems) {
+        assert(ids.insert(system.id).second);
+        assert(Find(system.id) == &system);
+        assert(Describe(system.system).id == system.id);
+    }
+    assert(ids.size() == 23 && DefaultRoots(base.string()).size() == 22);
+    assert(!Accepts(System::nes, "Game.nes.backup"));
+    assert(Accepts(System::nes, "GAME.NES"));
+    assert(!Accepts(System::nes, "Game.zip")); // archive import is a separate feature
+    assert(!Accepts(System::switch2, "Game.nsp"));
+    assert(!Accepts(System::nds, "game.cia"));
+
+    const std::vector<Root> roots{{System::nes, "usb", (base / "nes").string()},
+                                  {System::gb, "usb", (base / "gb").string()},
+                                  {System::sgb, "usb", (base / "gb").string()},
+                                  {System::wiiu, "internal", (base / "wiiu").string()},
+                                  {System::switch2, "internal", (base / "switch2").string()}};
+    Put(base / "nes/Collection/Same.NES");
+    Put(base / "nes/Collection/Same.png");
+    Put(base / "nes/.hidden.nes");
+    Put(base / "nes/readme.txt");
+    Put(base / "gb/Same.gb");
+    Put(base / "wiiu/Adventure/code/game.rpx");
+    Put(base / "wiiu/Adventure/content/data.bin");
+    Put(base / "wiiu/Adventure/meta/meta.xml");
+    Put(base / "switch2/Adventure/exefs/main");
+    Put(base / "switch2/Adventure/romfs/data.bin");
+    auto scan = Scan(roots);
+    assert(scan.issues.empty() && scan.games.size() == 5);
+    std::set<std::string> keys;
+    for (const auto& game : scan.games) {
+        assert(keys.insert(game.key).second);
+        const auto identity = ParseKey(game.key);
+        assert(identity && Key(*identity) == game.key);
+        assert(Resolve(game.key, roots)->path == game.path);
+    }
+    const auto nes = std::find_if(scan.games.begin(), scan.games.end(), [](const auto& g) { return g.system == System::nes; });
+    assert(nes != scan.games.end() && !nes->cover.empty() && nes->format == "NES");
+    const std::string cartridge = nes->key;
+    // Game roots can move without losing favorites/settings. Media absent at launch is an error.
+    fs::rename(base / "nes", base / "moved");
+    assert(!Resolve(cartridge, roots));
+    auto moved = roots;
+    moved[0].path = (base / "moved").string();
+    assert(Resolve(cartridge, moved));
+    assert(Scan(moved).games.size() == 5);
+    fs::rename(base / "moved", base / "nes");
+
+    // Neither a link outside the root, a link to a file, nor a recursion loop is a game.
+    Put(base / "outside/Secret.nes");
+    fs::create_directory_symlink(base / "outside", base / "nes/external");
+    fs::create_directory_symlink(base / "nes", base / "nes/loop");
+    fs::create_symlink(base / "outside/Secret.nes", base / "nes/linked.nes");
+    assert(Scan(roots).games.size() == 5);
+    assert(!Resolve(Key({System::nes, "usb", "external/Secret.nes"}), roots));
+    assert(!Resolve(Key({System::nes, "usb", "linked.nes"}), roots));
+    fs::remove(base / "nes/Collection/Same.NES");
+    fs::create_symlink(base / "outside/Secret.nes", base / "nes/Collection/Same.NES");
+    assert(!Resolve(cartridge, roots)); // replacement after the UI scan
+
+    for (const std::string& relative : std::vector<std::string>{"../outside/Secret.nes", "/absolute.nes", "a/../b.nes", "a//b.nes", "a/./b.nes", "a\\b.nes", std::string("a\0.nes", 6)})
+        assert(Key({System::nes, "usb", relative}).empty());
+    for (const char* bad : {"nightshade-system:missing:usb:file.nes", "nightshade-system:nes:../usb:file.nes", "nightshade-system:nes:usb:../file.nes", "nightshade-system:nes", "file.nes"})
+        assert(!ParseKey(bad));
+    assert(ParseKey(Key({System::nes, "usb", "日本語: test.nes"})));
+    auto duplicate = roots;
+    duplicate.push_back(roots[1]);
+    assert(!Resolve(Key({System::gb, "usb", "Same.gb"}), duplicate));
+    auto duplicates = Scan(duplicate);
+    assert(std::any_of(duplicates.issues.begin(), duplicates.issues.end(), [](const auto& i) { return i.problem == Problem::duplicate_root; }));
+    auto overlapping = roots;
+    overlapping.push_back({System::gb, "alias", (base / "gb").string()});
+    assert(Scan(overlapping).games.size() == 4); // overlap deduplicates only within a system
+
+    ScanOptions options;
+    options.max_games = 1;
+    auto bounded = Scan(roots, options);
+    assert(bounded.games.size() == 1 && !bounded.issues.empty());
+    options.max_entries = 0;
+    assert(Scan(roots, options).games.empty());
+    std::atomic<bool> stop{true};
+    options.stop = &stop;
+    auto cancelled = Scan(roots, options);
+    assert(cancelled.games.empty() && cancelled.issues.size() == 1 && cancelled.issues[0].problem == Problem::cancelled);
+    Put(base / "gb/nested/deeper/Other.gb");
+    options = {};
+    options.max_depth = 0;
+    auto shallow = Scan({roots[1]}, options);
+    assert(shallow.games.size() == 1 && shallow.issues.size() == 1);
+
+    const auto configuration = ParseConfiguration(R"({"version":1,"roots":[{"system":"nes","id":"usb","path":"/mnt/usb0/Nintendo/NES"}]})", base.string());
+    assert(configuration.error.empty() && configuration.roots.size() == 22);
+    assert(std::count_if(configuration.roots.begin(), configuration.roots.end(), [](const auto& r) { return r.system == System::nes; }) == 1);
+    for (const char* malformed : {"{}", "[]", "null", "{", R"({"version":2,"roots":[]})", R"({"version":1,"roots":[{"system":"nes","id":7,"path":"/tmp"}]})", R"({"version":1,"roots":[{"system":"nes","id":"usb","path":"/tmp/../roms"}]})", R"({"version":1,"roots":[{"system":"switch","id":"usb","path":"/tmp/roms"}]})"}) {
+        const auto invalid = ParseConfiguration(malformed, base.string());
+        assert(!invalid.error.empty() && invalid.roots.empty());
+    }
+    assert(!ParseConfiguration(std::string(65537, 'x'), base.string()).error.empty());
+    const std::string twice = R"({"version":1,"roots":[{"system":"nes","id":"usb","path":"/one"},{"system":"nes","id":"usb","path":"/two"}]})";
+    assert(!ParseConfiguration(twice, base.string()).error.empty());
+    PlannedSystems(base);
+    AdditionalCatalogFormats(base);
+    std::cout << "PASS: 23-system catalog, mixed library, folder dumps, stable identities, media removal, symlink replacement, limits, cancellation, strict configuration, planned PS2/PS3 listing, disc classification, Wii U casing, Switch 2 NUP listing, media pruning and launch refusal\n";
+}

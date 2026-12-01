@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "fake_services.hpp"
+#include "../../cover_art.h"
 
 #include "pe/core/strings.hpp"
 
@@ -148,6 +149,7 @@ constexpr int kLanguageRegions[] = {1, 2, 2, 1, 2, 2, 2, 1, 2, 1, 2, 2, 2, 0, 5,
 
 FakeServices::FakeServices(const std::string &covers_directory)
 {
+    cover_test_root = covers_directory + "/cover-test";
     wallpapers_directory_ = covers_directory + "/wallpapers";
     int index = 0;
     for (const Sample &sample : kSamples)
@@ -216,6 +218,47 @@ FakeServices::FakeServices(const std::string &covers_directory)
     }
     std::sort(games_.begin(), games_.end(),
               [](const ui::Game &a, const ui::Game &b) { return a.name < b.name; });
+    std::filesystem::create_directories(cover_test_root + "/images");
+    std::filesystem::copy_file(games_[0].cover, cover_test_root + "/images/01-custom.tga", std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::copy_file(games_[1].cover, cover_test_root + "/images/02-alternative.tga", std::filesystem::copy_options::overwrite_existing);
+}
+
+void FakeServices::decorate_covers(std::vector<ui::Game>& games) {
+    for (auto& game : games) game.cover = Nightshade::CoverArt::Display(cover_test_root + "/manual", game.file, game.cover);
+}
+std::vector<ui::CoverEntry> FakeServices::cover_locations(const ui::Game&) {
+    return {{"Game folder", cover_test_root + "/images", true}};
+}
+ui::CoverFolder FakeServices::cover_folder(const std::string& folder, const std::atomic<bool>& stop) {
+    ui::CoverFolder result;
+    result.entries.push_back({"Parent folder", std::filesystem::path(folder).parent_path().string(), true});
+    std::error_code error;
+    std::size_t visited = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
+        if (stop.load()) { result.entries.clear(); result.error = "Folder scan cancelled."; return result; }
+        if (++visited > 2048 || result.entries.size() >= 256) { result.limited = true; break; }
+        if (entry.is_symlink(error)) continue;
+        if (entry.is_directory(error) || (entry.is_regular_file(error) && Nightshade::CoverArt::ImageName(entry.path().filename().string())))
+            result.entries.push_back({entry.path().filename().string(), entry.path().string(), entry.is_directory(error)});
+    }
+    if (error) result.error = "The cover folder is unavailable.";
+    std::sort(result.entries.begin()+1, result.entries.end(), [](const auto& a, const auto& b) {
+        return a.directory != b.directory ? a.directory > b.directory : a.name < b.name;
+    });
+    return result;
+}
+ui::CoverChange FakeServices::cover_selection(const std::string& file) {
+    const auto selected = Nightshade::CoverArt::Current(cover_test_root + "/manual", file);
+    return {selected.error.empty(), selected.path, selected.error, selected.custom};
+}
+ui::CoverChange FakeServices::change_cover(const std::string& file, const std::string& source, const std::atomic<bool>& stop) {
+    const auto result = Nightshade::CoverArt::Set(cover_test_root + "/manual", file, source, stop);
+    auto path = result.selection.path;
+    if (result.ok && !result.selection.custom) {
+        for (const auto& game : games_) if (game.file == file) path = game.cover;
+        for (const auto& game : extra_games) if (game.file == file) path = game.cover;
+    }
+    return {result.ok, path, result.selection.error, result.selection.custom};
 }
 
 ui::Home FakeServices::home()
@@ -265,7 +308,7 @@ ui::Home FakeServices::home()
         home.last_title = last.name;
         home.last_caption = last.language_note;
         home.last_caption_warning = true;
-        home.last_cover = last.cover;
+        home.last_cover = Nightshade::CoverArt::Display(cover_test_root + "/manual", last.file, last.cover);
         home.last_title_id = last.title_id;
         home.last_addons = last.addons;
         home.last_language = last.language;
@@ -273,7 +316,7 @@ ui::Home FakeServices::home()
         {
             const ui::Game &game = find(name);
             if (game_exists(game.file))
-                home.recents.push_back({game.file, game.name, game.cover});
+                home.recents.push_back({game.file, game.name, Nightshade::CoverArt::Display(cover_test_root + "/manual", game.file, game.cover)});
         }
     }
     home.system_status = fill(tr("{0} games installed"), {std::to_string(games_.size())}) + "  /  " +

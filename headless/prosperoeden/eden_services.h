@@ -36,6 +36,8 @@ public:
     std::vector<pe::ui::Game> games() override;
     std::string game_path(const std::string& file) override;
     bool game_exists(const std::string& file) override;
+    std::string game_launch_problem(const std::string& file) override;
+    std::string system_settings_problem(const std::string& file) override;
     bool take_update(pe::ui::UpdateOffer* offer) override;
     std::string update_source() override;
     bool start_update() override;
@@ -78,6 +80,10 @@ public:
     std::vector<std::string> wallpapers() override;
     std::vector<std::string> wallpaper_folders() override;
     std::string wallpaper_file(const std::string& name) override;
+    std::vector<pe::ui::CoverEntry> cover_locations(const pe::ui::Game& game) override;
+    pe::ui::CoverFolder cover_folder(const std::string& folder, const std::atomic<bool>& stop) override;
+    pe::ui::CoverChange cover_selection(const std::string& file) override;
+    pe::ui::CoverChange change_cover(const std::string& file, const std::string& source, const std::atomic<bool>& stop) override;
 
     bool folders(const std::string& directory, std::vector<std::string>* names) override;
     pe::ui::FolderInfo folder_info(const std::string& directory) override;
@@ -152,6 +158,8 @@ public:
     bool can_launch_game() override;
     void arm_safe_launch(std::uint64_t title_id) override;
 private:
+    std::vector<Nightshade::Systems::Root> system_roots_;
+    std::string systems_error_;
     // Post-processing: the presets as the menu lists them, and a name's place among them.
     // The presets for the general settings and the game whose settings were read last (title_id,
     // kept for the next calls without one).

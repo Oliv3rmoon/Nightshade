@@ -2849,3 +2849,146 @@ msgstr "Обраного ще немає. Додайте гру у швидки�
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Показує гру в розділі «Обране» бібліотеки."
+
+msgid "All systems"
+msgstr "Усі системи"
+
+msgid "Choose a system"
+msgstr "Виберіть систему"
+
+msgid "Experimental"
+msgstr "Експериментально"
+
+msgid "Remove from favorites"
+msgstr "Вилучити з обраного"
+
+msgid "Add to favorites"
+msgstr "Додати до обраного"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Автоматичну обкладинку відновлено."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Назад / скасувати"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Запит на скасування отримано. Очікування завершення зміни обкладинки..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Виберіть локальне зображення для цієї гри й перегляньте його або відновіть автоматичну обкладинку."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Виберіть розташування"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Вибрати зображення"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "ОБКЛАДИНКА"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Обкладинка"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "ПОТОЧНА АВТОМАТИЧНА ОБКЛАДИНКА"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "ПОТОЧНА ВЛАСНА ОБКЛАДИНКА"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Власну обкладинку збережено. Початкове зображення залишилося без змін."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Завершується попередня зміна обкладинки. Спробуйте ще раз."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Досягнуто ліміту папки. Виберіть папку з меншою кількістю файлів, щоб побачити всі зображення."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "ЗОБРАЖЕННЯ"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Не вдалося відкрити зображення"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "ПОПЕРЕДНІЙ ПЕРЕГЛЯД"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Розташування"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Обкладинки ще немає"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Тут немає папок або підтримуваних зображень."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Відкрити / переглянути"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Спочатку відкрийте зображення для попереднього перегляду."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Відкрийте зображення, перевірте його й виберіть «Застосувати». До 16 МіБ / 16 мегапікселів."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - масштабування без спотворення"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Лише попередній перегляд. Щоб зберегти цю обкладинку, виберіть «Застосувати»."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Читання папки..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Відновлення автоматичної обкладинки..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Збереження обкладинки..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Знову виберіть «Автоматично», щоб відновити обкладинку з гри або із супровідного файлу."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Не вдалося змінити обкладинку. Спробуйте ще раз."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Не вдалося прочитати папку з обкладинками."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Ця гра вже використовує автоматичну обкладинку."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Застосувати"

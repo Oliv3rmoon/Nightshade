@@ -8,7 +8,7 @@ namespace pe::ui {
 // nothing, and it is downloaded first.
 inline std::string play_file(const Game& game) { return game.remote ? game.stream : game.file; }
 inline bool launch_available(Services& services, const std::string& file) {
-    return services.game_exists(file) && services.can_launch_game();
+    return services.game_exists(file) && services.can_launch_game() && services.game_launch_problem(file).empty();
 }
 // Both launchers resolve paths through the same backend and register play exactly once.
 inline std::string commit_launch(Services& services, const std::string& file) {

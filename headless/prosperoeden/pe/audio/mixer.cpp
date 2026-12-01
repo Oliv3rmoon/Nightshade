@@ -16,6 +16,12 @@ namespace
 constexpr double kTwoPi = 6.283185307179586;
 // Per-sample smoothing toward target gains (about 5 ms), avoiding zipper noise.
 constexpr float kGainSmoothing = 0.004f;
+// A voice taken mid-fade: its last level decays with a kReleaseFrames time constant, so it moves
+// no faster than a fade does.
+constexpr float kResidualDecay = 1.0f - 1.0f / static_cast<float>(Mixer::kReleaseFrames);
+// Past this the residual is not something a voice played (a voice with a bad gain or clip):
+// it is dropped rather than left to hold the mix at the limiter's ceiling.
+constexpr float kResidualLimit = 8.0f;
 
 void pan_gains(float pan, float *left, float *right)
 {
@@ -120,17 +126,46 @@ std::uint64_t Mixer::stop_all_fenced()
     return post(command) ? command.fence : 0;
 }
 
-Mixer::Voice &Mixer::allocate_voice()
+Mixer::Voice &Mixer::allocate_voice(const PlayParams &params)
 {
-    Voice *oldest = &voices_[0];
+    // The same retrigger key fades out; of the rest, at most kVoices - 1 keep sounding beside
+    // the new one, the oldest fading out to make room.
+    std::size_t sounding = 0;
+    Voice *oldest = nullptr;
+    for (Voice &voice : voices_)
+    {
+        if (!voice.active || voice.release > 0)
+            continue;
+        if (params.retrigger != 0 && voice.params.retrigger == params.retrigger)
+        {
+            voice.release = kReleaseFrames;
+            continue;
+        }
+        ++sounding;
+        if (oldest == nullptr || voice.age < oldest->age)
+            oldest = &voice;
+    }
+    if (sounding >= kVoices && oldest != nullptr)
+        oldest->release = kReleaseFrames;
+
+    // A free slot; else, as at most kVoices sound, a fading one: the nearest its end.
+    Voice *slot = nullptr;
     for (Voice &voice : voices_)
     {
         if (!voice.active)
             return voice;
-        if (voice.age < oldest->age)
-            oldest = &voice;
+        if (voice.release > 0 && (slot == nullptr || voice.release < slot->release))
+            slot = &voice;
     }
-    return *oldest; // steal the oldest voice
+    if (slot == nullptr)
+        slot = oldest != nullptr ? oldest : &voices_[0];
+    // Its waveform stops here; what it last played decays from that level instead of jumping.
+    if (std::isfinite(slot->out_left) && std::isfinite(slot->out_right))
+    {
+        residual_left_ += slot->out_left;
+        residual_right_ += slot->out_right;
+    }
+    return *slot;
 }
 
 void Mixer::apply(const Command &command)
@@ -140,7 +175,7 @@ void Mixer::apply(const Command &command)
     case CommandType::clip:
     case CommandType::tone:
     {
-        Voice &voice = allocate_voice();
+        Voice &voice = allocate_voice(command.params);
         voice = Voice{};
         voice.active = true;
         voice.is_tone = command.type == CommandType::tone;
@@ -161,6 +196,7 @@ void Mixer::apply(const Command &command)
     case CommandType::stop_all:
         for (Voice &voice : voices_)
             voice.active = false;
+        residual_left_ = residual_right_ = 0.0f;
         if (command.fence) fence_done_.store(command.fence, std::memory_order_release);
         break;
     case CommandType::stream_swap:
@@ -307,10 +343,29 @@ void Mixer::render_chunk(std::int16_t *out, int frames)
                 r = a[1] + (b[1] - a[1]) * fraction;
                 voice.position += voice.params.pitch;
             }
-            const float gain =
-                voice.params.gain * bus_gain_[static_cast<std::size_t>(voice.params.bus)];
-            left += l * gain * voice.left;
-            right += r * gain * voice.right;
+            float gain = voice.params.gain * bus_gain_[static_cast<std::size_t>(voice.params.bus)];
+            if (voice.release > 0)
+            {
+                // A straight ramp to silence; the voice ends after its last step.
+                gain *= static_cast<float>(voice.release) / static_cast<float>(kReleaseFrames);
+                if (--voice.release == 0)
+                    voice.active = false;
+            }
+            voice.out_left = l * gain * voice.left;
+            voice.out_right = r * gain * voice.right;
+            left += voice.out_left;
+            right += voice.out_right;
+        }
+        if (residual_left_ != 0.0f || residual_right_ != 0.0f)
+        {
+            left += residual_left_;
+            right += residual_right_;
+            residual_left_ *= kResidualDecay;
+            residual_right_ *= kResidualDecay;
+            const float size = std::fabs(residual_left_) + std::fabs(residual_right_);
+            // Below 1e-6 it is silent; NaN, infinity or past the limit it is not a voice's level.
+            if (!(size >= 1e-6f && size <= kResidualLimit))
+                residual_left_ = residual_right_ = 0.0f;
         }
         const float music = bus_gain_[static_cast<std::size_t>(Bus::music)];
         for (std::size_t s = 0; s < kStreams; ++s)

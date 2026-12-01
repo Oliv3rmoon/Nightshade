@@ -2849,3 +2849,146 @@ msgstr "还没有收藏。可在快速设置中添加。"
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "在游戏库的收藏中显示此游戏。"
+
+msgid "All systems"
+msgstr "所有系统"
+
+msgid "Choose a system"
+msgstr "选择系统"
+
+msgid "Experimental"
+msgstr "实验性"
+
+msgid "Remove from favorites"
+msgstr "从收藏中移除"
+
+msgid "Add to favorites"
+msgstr "添加到收藏"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "已恢复自动封面。"
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "返回 / 取消"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "已请求取消。正在等待封面操作完成……"
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "为此游戏选择本地图片、预览图片或恢复自动封面。"
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "选择位置"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "选择图片"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "封面"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "封面"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "当前自动封面"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "当前自定义封面"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "已保存自定义封面。原始图片已保留。"
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "正在完成上一次封面操作。请重试。"
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "已达到文件夹扫描上限。请选择项目较少的文件夹以查看所有图片。"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "图片"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "无法打开图片"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "图片预览"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "位置"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "暂无封面"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "此处没有文件夹或受支持的图片。"
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "打开 / 预览"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "请先打开一张图片预览。"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "打开图片并检查预览，然后选择“使用图片”。上限为 16 MiB / 1600 万像素。"
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - 按原比例显示"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "此处仅供预览。选择“使用图片”即可保存此封面。"
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "正在读取文件夹……"
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "正在恢复自动封面……"
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "正在保存封面……"
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "再次选择“自动”可恢复从游戏提取的封面或与游戏文件放在一起的封面。"
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "无法更换封面。请重试。"
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "无法读取封面文件夹。"
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "此游戏已使用自动封面。"
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "使用图片"

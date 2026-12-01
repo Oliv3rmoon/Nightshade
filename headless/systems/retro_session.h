@@ -1,0 +1,156 @@
+// SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "libretro/libretro.h"
+#include "retro_files.h"
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <map>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace Nightshade::Retro {
+// The same host drives statically linked PS5 cores and dynamically loaded host-test cores.
+// Binding is explicit: never probe arbitrary .so files from a game's directory.
+struct Api {
+    decltype(&retro_api_version) api_version{};
+    decltype(&retro_init) init{};
+    decltype(&retro_deinit) deinit{};
+    decltype(&retro_set_environment) set_environment{};
+    decltype(&retro_set_video_refresh) set_video_refresh{};
+    decltype(&retro_set_audio_sample) set_audio_sample{};
+    decltype(&retro_set_audio_sample_batch) set_audio_sample_batch{};
+    decltype(&retro_set_input_poll) set_input_poll{};
+    decltype(&retro_set_input_state) set_input_state{};
+    decltype(&retro_get_system_info) get_system_info{};
+    decltype(&retro_get_system_av_info) get_system_av_info{};
+    decltype(&retro_set_controller_port_device) set_controller_port_device{};
+    decltype(&retro_load_game) load_game{};
+    decltype(&retro_unload_game) unload_game{};
+    decltype(&retro_run) run{};
+    decltype(&retro_reset) reset{};
+    decltype(&retro_serialize_size) serialize_size{};
+    decltype(&retro_serialize) serialize{};
+    decltype(&retro_unserialize) unserialize{};
+    decltype(&retro_get_memory_data) get_memory_data{};
+    decltype(&retro_get_memory_size) get_memory_size{};
+    void (*save_files)(){}; // explicit pinned-core extension; never discovered from game media
+    bool Complete() const;
+};
+struct Frame {
+    const void* pixels = nullptr;
+    unsigned width = 0, height = 0;
+    std::size_t pitch = 0;
+    retro_pixel_format format = RETRO_PIXEL_FORMAT_0RGB1555;
+};
+class Host {
+public:
+    virtual ~Host() = default;
+    virtual void Video(const Frame&) = 0;
+    virtual void Audio(std::span<const std::int16_t> interleaved, double sample_rate) = 0;
+    virtual void PollInput() = 0;
+    virtual std::int16_t Input(unsigned port, unsigned device, unsigned index, unsigned id) = 0;
+    virtual bool Rumble(unsigned, retro_rumble_effect, std::uint16_t) { return false; }
+    virtual void Message(const std::string&) {}
+    virtual void Notification(const std::string& text) { Message(text); }
+    // Hardware rendering is opt-in. Open leaves the core context current; Enter/
+    // Leave bracket core calls, preserving the frontend's independent GL state.
+    virtual bool SupportsHardware(const retro_hw_render_callback&) { return false; }
+    virtual bool OpenHardware(const retro_hw_render_callback&, const retro_game_geometry&) { return false; }
+    virtual bool EnterHardware() { return false; }
+    virtual bool LeaveHardware() { return false; }
+    virtual void CloseHardware() {}
+    virtual std::uintptr_t HardwareFramebuffer() { return 0; }
+    virtual retro_proc_address_t HardwareProcAddress(const char*) { return nullptr; }
+    virtual void HardwareVideo(unsigned, unsigned, bool) {}
+};
+struct Launch {
+    std::string game_path;
+    std::string game_key;
+    std::string core_id;
+    std::string core_revision; // state compatibility includes the exact source/build revision
+    std::string system_directory;
+    std::string save_directory; // already isolated by system and player profile
+    std::map<std::string, std::string> options;
+    std::string settings_directory{}; // separate per-system/player configuration, not game media
+};
+struct CoreOptionValue { std::string value, label; };
+struct CoreOption {
+    std::string key, label, description, category, default_value, selected, next_launch;
+    std::vector<CoreOptionValue> values;
+    bool visible = true;
+};
+class Session {
+public:
+    explicit Session(Host& host) : host_(host) {}
+    ~Session();
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+    bool Open(const Api& api, const Launch& launch);
+    // Read core option metadata without loading media, running frames or opening saves.
+    // The core is deinitialized before returning; SaveOption/ResetOptions remain usable.
+    bool InspectOptions(const Api& api, const Launch& launch);
+    bool Run();
+    bool Close(); // reports a save failure, even though the core is always unloaded
+    bool SaveRam();
+    bool SaveState(unsigned slot);
+    bool LoadState(unsigned slot);
+    bool SetOption(const std::string& key, const std::string& value);
+    std::vector<CoreOption> Options() const;
+    bool SaveOption(const std::string& key, const std::string& value);
+    bool ResetOptions();
+    const std::string& OptionsFile() const { return options_file_; }
+    const std::string& OptionsWarning() const { return options_warning_; }
+    const std::string& Error() const { return error_; }
+    const retro_system_av_info& AV() const { return av_; }
+    bool ShutdownRequested() const { return shutdown_; }
+    const std::string& SaveBase() const { return save_base_; }
+private:
+    bool Prepare(const Api& api, const Launch& launch, bool load_game);
+    bool RegisterOptions(std::vector<CoreOption> options);
+    std::string DefaultOption(const CoreOption& option) const;
+    void LoadOptions();
+    bool WriteOptions(const std::map<std::string, std::string>& values);
+    static bool Environment(unsigned command, void* data);
+    static void Video(const void*, unsigned, unsigned, std::size_t);
+    static std::uintptr_t HardwareFramebuffer();
+    static retro_proc_address_t HardwareProcAddress(const char*);
+    static void AudioSample(std::int16_t, std::int16_t);
+    static std::size_t AudioBatch(const std::int16_t*, std::size_t);
+    static void PollInput();
+    static std::int16_t Input(unsigned, unsigned, unsigned, unsigned);
+    static bool Rumble(unsigned, retro_rumble_effect, std::uint16_t);
+    static void Log(retro_log_level, const char*, ...);
+    bool LoadRam();
+    bool LoadFiles();
+    bool SaveFileCollection();
+    bool Serialize(void*, std::size_t);
+    bool Unserialize(const void*, std::size_t);
+    bool Fail(const std::string& message);
+    bool ValidAV(const retro_system_av_info&) const;
+    Host& host_;
+    Api api_;
+    Launch launch_;
+    retro_system_av_info av_{};
+    retro_hw_render_callback hardware_{};
+    bool hardware_requested_ = false, hardware_open_ = false;
+    retro_pixel_format pixel_format_ = RETRO_PIXEL_FORMAT_0RGB1555;
+    std::vector<std::uint8_t> rom_;
+    std::array<std::uint8_t, 32> game_digest_{}, core_digest_{};
+    std::map<std::string, CoreOption> options_;
+    std::vector<std::string> option_order_;
+    std::map<std::string, std::string> saved_options_;
+    std::string options_file_, options_warning_;
+    bool (*update_option_display_)() = nullptr;
+    bool updating_option_display_ = false;
+    std::string save_base_, error_, core_error_;
+    std::string save_files_directory_;
+    SaveFiles save_files_;
+    std::size_t loaded_battery_bytes_ = 0;
+    bool has_run_ = false;
+    bool initialized_ = false, loaded_ = false, save_allowed_ = false, shutdown_ = false, variables_changed_ = false;
+    static std::atomic<Session*> active_;
+};
+} // namespace Nightshade::Retro

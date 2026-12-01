@@ -389,6 +389,18 @@ class FakeServices : public ui::Services
 
     // Game files the preview takes away from the folder, as a player would by deleting them.
     std::vector<std::string> removed;
+    std::vector<ui::Game> extra_games; // system integration fixtures, empty in the ordinary tour
+    bool system_settings_available = false;
+    unsigned launch_commits = 0;
+    void will_play(const std::string&) override { ++launch_commits; }
+    std::string system_settings_problem(const std::string& file) override {
+        if (!game_exists(file)) return "This game's drive or file is unavailable.";
+        return system_settings_available ? std::string{} : game_launch_problem(file);
+    }
+    std::string game_launch_problem(const std::string& file) override {
+        for (const auto& game : extra_games) if (game.file == file) return game.launch_problem;
+        return {};
+    }
     bool game_exists(const std::string &file) override
     {
         return std::find(removed.begin(), removed.end(), file) == removed.end();
@@ -399,6 +411,8 @@ class FakeServices : public ui::Services
         for (const ui::Game &game : games_)
             if (game_exists(game.file))
                 present.push_back(game);
+        for (const ui::Game &game : extra_games)
+            if (game_exists(game.file)) present.push_back(game);
         if (has_server)
             for (ui::Game game : remote_)
             {
@@ -411,6 +425,7 @@ class FakeServices : public ui::Services
             }
         std::sort(present.begin(), present.end(),
                   [](const ui::Game &a, const ui::Game &b) { return a.name < b.name; });
+        decorate_covers(present);
         return present;
     }
     std::string game_path(const std::string &file) override
@@ -478,6 +493,12 @@ class FakeServices : public ui::Services
     std::string setup_details() override;
     std::string crash_reports_folder() override { return "/data/prosperoeden/logs"; }
     std::vector<std::string> wallpapers() override;
+    std::string cover_test_root;
+    std::vector<ui::CoverEntry> cover_locations(const ui::Game&) override;
+    ui::CoverFolder cover_folder(const std::string&, const std::atomic<bool>&) override;
+    ui::CoverChange cover_selection(const std::string&) override;
+    ui::CoverChange change_cover(const std::string&, const std::string&, const std::atomic<bool>&) override;
+    void decorate_covers(std::vector<ui::Game>& games);
     std::vector<std::string> wallpaper_folders() override
     {
         return {wallpapers_directory_};
@@ -567,7 +588,7 @@ class FakeServices : public ui::Services
     }
     bool load_image(const std::string &path, gfx::Image *image) override
     {
-        return gfx::load_tga(path, image);
+        return gfx::load_cover_image(path, image);
     }
 
     // Two download sources, "Home" with three games and "Office" with two (one of them Home's

@@ -1,0 +1,32 @@
+--- a/cmake/libretro-common.cmake
++++ b/cmake/libretro-common.cmake
+@@ -141,4 +141,12 @@
+     target_include_directories(libretro-common PUBLIC ${zlib_BINARY_DIR})
+ endif ()
+ 
+-set_target_properties(libretro-common PROPERTIES PREFIX "" OUTPUT_NAME "libretro-common")
+\ No newline at end of file
++set_target_properties(libretro-common PROPERTIES PREFIX "" OUTPUT_NAME "libretro-common")
++# Nightshade: the PS5 SDK needs POSIX.1-2001 clock declarations; naming
++# pthreads is unsupported by the console runtime. Keep this adapter local
++# to rthreads.c so other platforms and core synchronization are unchanged.
++if (NIGHTSHADE_PS5)
++    set_source_files_properties(${libretro-common_SOURCE_DIR}/rthreads/rthreads.c PROPERTIES
++        COMPILE_DEFINITIONS "_POSIX_C_SOURCE=200809L"
++        COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/cmake/nightshade-ps5-threads.h")
++endif()
+--- /dev/null
++++ b/cmake/nightshade-ps5-threads.h
+@@ -0,0 +1,12 @@
++/* SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ * PS5 runtime thread naming can hang; all actual thread synchronization
++ * continues through the original libretro-common implementation. */
++#pragma once
++#include <pthread.h>
++static inline void nightshade_ignore_thread_name(pthread_t thread, const char* name)
++{
++    (void)thread;
++    (void)name;
++}
++#define pthread_set_name_np nightshade_ignore_thread_name

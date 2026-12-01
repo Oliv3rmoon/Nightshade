@@ -2849,3 +2849,146 @@ msgstr "Ancora nessun preferito. Aggiungine uno dalle Impostazioni rapide."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Mostra il gioco tra i Preferiti della Raccolta."
+
+msgid "All systems"
+msgstr "Tutti i sistemi"
+
+msgid "Choose a system"
+msgstr "Scegli un sistema"
+
+msgid "Experimental"
+msgstr "Sperimentale"
+
+msgid "Remove from favorites"
+msgstr "Rimuovi dai preferiti"
+
+msgid "Add to favorites"
+msgstr "Aggiungi ai preferiti"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Copertina automatica ripristinata."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Indietro / annulla"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Annullamento richiesto. In attesa che termini la modifica della copertina..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Scegli un’immagine locale per il gioco e visualizza l’anteprima, oppure ripristina la copertina automatica."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Scegli una posizione"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Scegli immagine"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "COPERTINA"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Copertina"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "COPERTINA AUTOMATICA ATTUALE"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "COPERTINA PERSONALIZZATA ATTUALE"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Copertina personalizzata salvata. L’immagine originale è stata conservata."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Completamento della modifica precedente della copertina. Riprova."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Limite della cartella raggiunto. Usa una cartella con meno file per vedere tutte le immagini."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "IMMAGINE"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Impossibile aprire l’immagine"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "ANTEPRIMA DELL’IMMAGINE"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Posizioni"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Nessuna copertina"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Qui non ci sono cartelle o immagini compatibili."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Apri / anteprima"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Apri prima un’immagine per vederne l’anteprima."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Apri un’immagine, controlla l’anteprima e seleziona Usa immagine. Limite: 16 MiB / 16 megapixel."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - adattamento senza deformazioni"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Solo anteprima. Seleziona Usa immagine per salvare questa copertina."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Lettura della cartella..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Ripristino della copertina automatica..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Salvataggio copertina..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Seleziona di nuovo Automatico per ripristinare la copertina estratta dal gioco o quella del file associato."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Impossibile cambiare la copertina. Riprova."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Impossibile leggere la cartella delle copertine."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Questo gioco usa già la copertina automatica."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Usa immagine"

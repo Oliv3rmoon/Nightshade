@@ -2849,3 +2849,146 @@ msgstr "Brak ulubionych. Dodaj je w Szybkich ustawieniach."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Pokazuje grę w Ulubionych w Bibliotece."
+
+msgid "All systems"
+msgstr "Wszystkie systemy"
+
+msgid "Choose a system"
+msgstr "Wybierz system"
+
+msgid "Experimental"
+msgstr "Eksperymentalne"
+
+msgid "Remove from favorites"
+msgstr "Usuń z ulubionych"
+
+msgid "Add to favorites"
+msgstr "Dodaj do ulubionych"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Przywrócono automatyczną okładkę."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Wstecz / anuluj"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Zażądano anulowania. Oczekiwanie na zakończenie operacji na okładce..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Wybierz lokalny obraz dla tej gry, wyświetl podgląd lub przywróć automatyczną okładkę."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Wybierz lokalizację"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Wybierz obraz"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "OKŁADKA GRY"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Okładka gry"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "OBECNA AUTOMATYCZNA OKŁADKA"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "OBECNA WŁASNA OKŁADKA"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Zapisano własną okładkę. Oryginalny obraz pozostał bez zmian."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Trwa kończenie poprzedniej operacji na okładce. Spróbuj ponownie."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Osiągnięto limit folderu. Użyj mniejszego, aby zobaczyć wszystkie obrazy."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "OBRAZ"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Nie udało się otworzyć obrazu"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "PODGLĄD OBRAZU"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Lokalizacje"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Brak okładki"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Nie ma tu folderów ani obsługiwanych obrazów."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Otwórz / podgląd"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Najpierw otwórz obraz, aby wyświetlić podgląd."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Otwórz obraz, sprawdź podgląd i wybierz Użyj obrazu. Maks. 16 MiB / 16 megapikseli."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - bez zniekształceń"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Tylko podgląd. Wybierz Użyj obrazu, aby zapisać okładkę."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Odczytywanie folderu..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Przywracanie automatycznej okładki..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Zapisywanie okładki..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Wybierz ponownie Automatycznie, aby przywrócić okładkę z gry lub pliku obok niej."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Nie udało się zmienić okładki. Spróbuj ponownie."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Nie udało się odczytać folderu z okładkami."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Ta gra korzysta już z automatycznej okładki."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Użyj obrazu"

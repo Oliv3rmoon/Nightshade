@@ -2849,3 +2849,146 @@ msgstr "Chưa có mục yêu thích. Thêm từ Cài đặt nhanh."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Hiển thị trò chơi trong mục Yêu thích của Thư viện."
+
+msgid "All systems"
+msgstr "Tất cả hệ thống"
+
+msgid "Choose a system"
+msgstr "Chọn hệ thống"
+
+msgid "Experimental"
+msgstr "Thử nghiệm"
+
+msgid "Remove from favorites"
+msgstr "Xóa khỏi mục yêu thích"
+
+msgid "Add to favorites"
+msgstr "Thêm vào mục yêu thích"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Đã khôi phục ảnh bìa tự động."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Quay lại / hủy"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Đã yêu cầu hủy. Đang chờ thao tác ảnh bìa hoàn tất..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Chọn ảnh trên thiết bị cho trò chơi này, xem trước hoặc khôi phục ảnh bìa tự động."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Chọn vị trí"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Chọn ảnh"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "ẢNH BÌA"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Ảnh bìa"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "ẢNH BÌA TỰ ĐỘNG HIỆN TẠI"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "ẢNH BÌA TÙY CHỈNH HIỆN TẠI"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Đã lưu ảnh bìa tùy chỉnh. Ảnh gốc vẫn được giữ nguyên."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Đang hoàn tất thao tác ảnh bìa trước đó. Vui lòng thử lại."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Đã đạt giới hạn thư mục. Hãy dùng thư mục ít mục hơn để xem tất cả ảnh."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "ẢNH"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Không thể mở ảnh"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "XEM TRƯỚC ẢNH"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Vị trí"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Chưa có ảnh bìa"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Ở đây không có thư mục hoặc ảnh được hỗ trợ."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Mở / xem trước"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Hãy mở ảnh để xem trước."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Mở ảnh, kiểm tra bản xem trước rồi chọn Dùng ảnh. Tối đa 16 MiB / 16 megapixel."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - vừa khung, giữ nguyên tỷ lệ"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Đây chỉ là bản xem trước. Chọn Dùng ảnh để lưu ảnh bìa này."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Đang đọc thư mục..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Đang khôi phục ảnh bìa tự động..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Đang lưu ảnh bìa..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Chọn Tự động lần nữa để khôi phục ảnh bìa được trích xuất hoặc ảnh nằm cạnh tệp trò chơi."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Không thể thay đổi ảnh bìa. Vui lòng thử lại."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Không thể đọc thư mục ảnh bìa."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Trò chơi này đang dùng ảnh bìa tự động."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Dùng ảnh"

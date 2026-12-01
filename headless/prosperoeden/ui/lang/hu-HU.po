@@ -2849,3 +2849,146 @@ msgstr "Még nincsenek kedvencek. Adj hozzá egyet a Gyorsbeállításokban."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "A játékot a Játéktár Kedvencek szűrőjében mutatja."
+
+msgid "All systems"
+msgstr "Minden rendszer"
+
+msgid "Choose a system"
+msgstr "Válassz rendszert"
+
+msgid "Experimental"
+msgstr "Kísérleti"
+
+msgid "Remove from favorites"
+msgstr "Eltávolítás a kedvencekből"
+
+msgid "Add to favorites"
+msgstr "Hozzáadás a kedvencekhez"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Az automatikus borító visszaállítva."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Vissza / mégse"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Megszakítás kérése elküldve. Várakozás a borítóművelet befejezésére..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Válassz helyi képet a játékhoz, nézd meg az előnézetét, vagy állítsd vissza az automatikus borítót."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Hely kiválasztása"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Kép kiválasztása"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "BORÍTÓ"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Borító"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "JELENLEGI AUTOMATIKUS BORÍTÓ"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "JELENLEGI EGYÉNI BORÍTÓ"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Az egyéni borító mentve. Az eredeti kép megmaradt."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Az előző borítóművelet még fut. Próbáld újra."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Elérted a mappakorlátot. Kisebb mappában minden kép megjelenik."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "KÉP"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "A kép nem nyitható meg"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "KÉPELŐNÉZET"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Helyek"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Még nincs borító"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Itt nincs mappa vagy támogatott kép."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Megnyitás / előnézet"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Az előnézethez előbb nyiss meg egy képet."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Nyiss meg egy képet, ellenőrizd az előnézetet, majd válaszd a Kép használata lehetőséget. Legfeljebb 16 MiB / 16 megapixel."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - torzítás nélkül"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Csak előnézet. A mentéshez válaszd a Kép használata lehetőséget."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Mappa beolvasása..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Automatikus borító visszaállítása..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Borító mentése..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Válaszd újra az Automatikus lehetőséget a játékból kinyert vagy a mellette tárolt borító visszaállításához."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Nem sikerült módosítani a borítót. Próbáld újra."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "A borítók mappája nem olvasható."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "A játék már az automatikus borítót használja."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Kép használata"

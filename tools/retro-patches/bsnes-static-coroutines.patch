@@ -1,0 +1,66 @@
+--- a/libco/amd64.c
++++ b/libco/amd64.c
+@@ -10,10 +10,12 @@
+ static thread_local cothread_t co_active_handle = 0;
+ static void (*co_swap)(cothread_t, cothread_t) = 0;
+ 
+-#ifdef LIBCO_MPROTECT
+-  alignas(4096)
+-#else
+-  section(text)
++#if !defined(LIBCO_STATIC_TEXT)
++  #ifdef LIBCO_MPROTECT
++    alignas(4096)
++  #else
++    section(text)
++  #endif
+ #endif
+ #ifdef _WIN32
+   /* ABI: Win64 */
+@@ -76,6 +78,38 @@
+   }
+ #else
+   /* ABI: SystemV */
++  #ifdef LIBCO_STATIC_TEXT
++  /* Nightshade, 2026-11-07: emit the existing System V swap as executable
++     code at link time. PS5 must not depend on making a data page executable. */
++  extern void co_swap_function(cothread_t, cothread_t);
++  __asm__(
++    ".pushsection .text.libco_swap,\"ax\",@progbits\n"
++    ".p2align 4\n"
++    ".globl co_swap_function\n"
++    ".hidden co_swap_function\n"
++    ".type co_swap_function,@function\n"
++    "co_swap_function:\n"
++    "mov %rsp,(%rsi)\n"
++    "mov (%rdi),%rsp\n"
++    "pop %rax\n"
++    "mov %rbp,8(%rsi)\n"
++    "mov %rbx,16(%rsi)\n"
++    "mov %r12,24(%rsi)\n"
++    "mov %r13,32(%rsi)\n"
++    "mov %r14,40(%rsi)\n"
++    "mov %r15,48(%rsi)\n"
++    "mov 8(%rdi),%rbp\n"
++    "mov 16(%rdi),%rbx\n"
++    "mov 24(%rdi),%r12\n"
++    "mov 32(%rdi),%r13\n"
++    "mov 40(%rdi),%r14\n"
++    "mov 48(%rdi),%r15\n"
++    "jmp *%rax\n"
++    ".size co_swap_function,.-co_swap_function\n"
++    ".popsection\n"
++  );
++  static void co_init(void) {}
++  #else
+   static const unsigned char co_swap_function[4096] = {
+     0x48, 0x89, 0x26,        /* mov [rsi],rsp    */
+     0x48, 0x8b, 0x27,        /* mov rsp,[rdi]    */
+@@ -108,6 +142,7 @@
+     mprotect((void*)base, size, PROT_READ | PROT_EXEC);
+     #endif
+   }
++  #endif /* LIBCO_STATIC_TEXT */
+ #endif
+ 
+ static void crash() {

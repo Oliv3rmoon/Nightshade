@@ -9,8 +9,11 @@
 #define PAD_SAMPLE_SIZE 120U
 #define PAD_SAMPLE_CAPACITY 64
 #define PAD_BUTTON_INTERCEPTED UINT32_C(0x80000000)
-#define STICK_LOW 64U
-#define STICK_HIGH 192U
+/* Left stick offsets from its centre, out of 128. A direction begins at STICK_PRESS (the mark the
+   launcher has always used) and is held until the offset drops below STICK_RELEASE. The gap between
+   the two marks soaks up sensor noise and small hand movement, so one push is one step. */
+#define STICK_PRESS 65
+#define STICK_RELEASE 40
 #define STICK_REPEAT_DELAY_MS UINT64_C(350)
 #define STICK_REPEAT_MS UINT64_C(110)
 #define MAX_PLAYERS 4U
@@ -94,18 +97,39 @@ static bool is_direction(radio_input_key_t key)
         key == RADIO_INPUT_LEFT || key == RADIO_INPUT_RIGHT;
 }
 
-static int stick_direction(uint8_t x, uint8_t y)
+/* The direction the stick at (x, y) gives, while `held` (-1: none) is the one it gave last. */
+static int stick_direction(uint8_t x, uint8_t y, int held)
 {
     const int horizontal = (int)x - 128;
     const int vertical = (int)y - 128;
     const int horizontal_size = horizontal < 0 ? -horizontal : horizontal;
     const int vertical_size = vertical < 0 ? -vertical : vertical;
-    if(horizontal_size < 64 && vertical_size < 64) return -1;
+    if(held >= 0) {
+        /* How far out the stick still is toward the held direction, and along the other axis. */
+        const bool held_horizontal = held == RADIO_INPUT_LEFT || held == RADIO_INPUT_RIGHT;
+        const int toward = held == RADIO_INPUT_LEFT ? -horizontal : held == RADIO_INPUT_RIGHT ? horizontal :
+            held == RADIO_INPUT_UP ? -vertical : vertical;
+        const int across = held_horizontal ? vertical_size : horizontal_size;
+        /* It stays until the stick comes back inside the release mark, or the other axis is out
+           twice as far: a push near the diagonal keeps the one direction it started as. */
+        if(toward >= STICK_RELEASE && across <= 2 * toward) return held;
+    }
+    if(horizontal_size < STICK_PRESS && vertical_size < STICK_PRESS) return -1;
+    /* Only the stronger axis counts. */
     if(horizontal_size > vertical_size)
-        return x < STICK_LOW ? RADIO_INPUT_LEFT :
-            x > STICK_HIGH ? RADIO_INPUT_RIGHT : -1;
-    return y < STICK_LOW ? RADIO_INPUT_UP :
-        y > STICK_HIGH ? RADIO_INPUT_DOWN : -1;
+        return horizontal < 0 ? RADIO_INPUT_LEFT : RADIO_INPUT_RIGHT;
+    return vertical < 0 ? RADIO_INPUT_UP : RADIO_INPUT_DOWN;
+}
+
+/* Whether a held key repeats at `now`. Repeats fall on a fixed grid anchored at the key's press:
+   press + STICK_REPEAT_DELAY_MS, then every STICK_REPEAT_MS. `repeat_at` is the next grid point;
+   a poll that arrives after several grid points sends a single repeat and moves `repeat_at` to the
+   first grid point still ahead, so frame timing never moves the grid. */
+static bool repeat_due(uint64_t * repeat_at, uint64_t now)
+{
+    if(now < *repeat_at) return false;
+    *repeat_at += ((now - *repeat_at) / STICK_REPEAT_MS + 1U) * STICK_REPEAT_MS;
+    return true;
 }
 
 static void queue_push(radio_input_key_t key, bool pressed)
@@ -152,7 +176,7 @@ static void process_sample(const unsigned char * sample)
     }
     button_state = current;
 
-    int current_analog = neutral ? -1 : stick_direction(sample[4], sample[5]);
+    int current_analog = neutral ? -1 : stick_direction(sample[4], sample[5], analog_key);
     if(current_analog != analog_key) {
         if(analog_key >= 0) queue_push((radio_input_key_t)analog_key, false);
         analog_key = current_analog;
@@ -282,27 +306,13 @@ void radio_input_poll(void)
     const int count = scePadRead(pad_handle, samples, PAD_SAMPLE_CAPACITY);
     for(int i = 0; i < count; ++i) process_sample(samples[i]);
     poll_players();
-    if(analog_key >= 0) {
-        const uint64_t now = monotonic_milliseconds();
-        if(now >= analog_repeat_at) {
-            queue_push((radio_input_key_t)analog_key, true);
-            analog_repeat_at = now + STICK_REPEAT_MS;
-        }
-    }
-    if(shoulder_key >= 0) {
-        const uint64_t now = monotonic_milliseconds();
-        if(now >= shoulder_repeat_at) {
-            queue_push((radio_input_key_t)shoulder_key, true);
-            shoulder_repeat_at = now + STICK_REPEAT_MS;
-        }
-    }
-    if(dpad_key >= 0) {
-        const uint64_t now = monotonic_milliseconds();
-        if(now >= dpad_repeat_at) {
-            queue_push((radio_input_key_t)dpad_key, true);
-            dpad_repeat_at = now + STICK_REPEAT_MS;
-        }
-    }
+    const uint64_t now = monotonic_milliseconds();
+    if(analog_key >= 0 && repeat_due(&analog_repeat_at, now))
+        queue_push((radio_input_key_t)analog_key, true);
+    if(shoulder_key >= 0 && repeat_due(&shoulder_repeat_at, now))
+        queue_push((radio_input_key_t)shoulder_key, true);
+    if(dpad_key >= 0 && repeat_due(&dpad_repeat_at, now))
+        queue_push((radio_input_key_t)dpad_key, true);
 }
 
 bool radio_input_next(radio_input_event_t * event)

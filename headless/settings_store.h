@@ -62,6 +62,7 @@
 #include "button_mapping.h"
 #include "storage_paths.h"
 #include "game_files.h"
+#include "systems/catalog.h"
 #include "multiplayer.h"
 
 namespace Eden {
@@ -1155,14 +1156,20 @@ inline bool SaveCheatOff(uint64_t title_id, std::string_view key, bool off, cons
     return Settings::Write(document, file);
 }
 
+// History accepts typed system identities, while file access still requires ValidRomPath.
+inline bool ValidHistoryKey(std::string_view name) {
+    const auto identity = Nightshade::Systems::ParseKey(name);
+    return (identity && identity->system != Nightshade::Systems::System::switch1) || ValidRomPath(name);
+}
+
 inline std::string LoadLastGame(const std::string& file = SettingsFile()) {
     const Settings::Json document = Settings::Load(file);
     const std::string name = Settings::String(document, Settings::Json::json_pointer("/library/last_game"));
-    return ValidRomPath(name) ? name : std::string{};
+    return ValidHistoryKey(name) ? name : std::string{};
 }
 
 inline bool SaveLastGame(std::string_view name, const std::string& file = SettingsFile()) {
-    if (!ValidRomPath(name)) return false;
+    if (!ValidHistoryKey(name)) return false;
     Settings::Json document = Settings::Load(file);
     document["version"] = 1;
     document["library"]["last_game"] = std::string(name);
@@ -1178,14 +1185,14 @@ inline std::vector<std::string> LoadRecentGames(const std::string& file = Settin
     for (const auto& entry : document.at(at)) {
         if (!entry.is_string()) continue;
         const std::string name = entry.get<std::string>();
-        if (recent.size() < 8 && ValidRomPath(name) && std::find(recent.begin(), recent.end(), name) == recent.end())
+        if (recent.size() < 8 && ValidHistoryKey(name) && std::find(recent.begin(), recent.end(), name) == recent.end())
             recent.push_back(name);
     }
     return recent;
 }
 
 inline bool SaveRecentGame(std::string_view name, const std::string& file = SettingsFile()) {
-    if (!ValidRomPath(name)) return false;
+    if (!ValidHistoryKey(name)) return false;
     auto recent = LoadRecentGames(file);
     recent.erase(std::remove(recent.begin(), recent.end(), name), recent.end());
     recent.insert(recent.begin(), std::string(name));

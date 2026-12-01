@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "cores": {
+    "fceumm": {
+      "repository": "https://github.com/libretro/libretro-fceumm.git",
+      "revision": "e0f3086a8104f8fbbe49a2615b10401504a9533f",
+      "license": "GPL-2.0-or-later",
+      "license_file": "Copying",
+      "systems": [
+        "nes",
+        "fds",
+        "vs"
+      ],
+      "target": "fceumm_libretro",
+      "build_system": "make",
+      "makefile": "Makefile.libretro",
+      "static_extra_sources": [
+        "src/drivers/libretro/libretro-common/compat/compat_posix_string.c",
+        "src/drivers/libretro/libretro-common/compat/compat_snprintf.c",
+        "src/drivers/libretro/libretro-common/compat/compat_strcasestr.c",
+        "src/drivers/libretro/libretro-common/compat/compat_strl.c",
+        "src/drivers/libretro/libretro-common/compat/fopen_utf8.c",
+        "src/drivers/libretro/libretro-common/encodings/encoding_utf.c",
+        "src/drivers/libretro/libretro-common/file/file_path.c",
+        "src/drivers/libretro/libretro-common/file/file_path_io.c",
+        "src/drivers/libretro/libretro-common/streams/file_stream.c",
+        "src/drivers/libretro/libretro-common/streams/file_stream_transforms.c",
+        "src/drivers/libretro/libretro-common/string/stdstring.c",
+        "src/drivers/libretro/libretro-common/time/rtime.c",
+        "src/drivers/libretro/libretro-common/vfs/vfs_implementation.c"
+      ],
+      "make_options": {
+        "HAVE_HDPACK": "0",
+        "WANT_32BPP": "1"
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/fceumm-save-lifetime.patch",
+          "sha256": "008a40b03f743e1e6070ba32730355093ae7911ef02a51df9b28f45712177e6b"
+        }
+      ]
+    },
+    "mgba": {
+      "repository": "https://github.com/libretro/mgba.git",
+      "revision": "7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6",
+      "license": "MPL-2.0",
+      "license_file": "LICENSE",
+      "systems": [
+        "gb",
+        "gbc",
+        "gba"
+      ],
+      "target": "mgba_libretro",
+      "ps5_configure": {
+        "USE_PTHREADS": "OFF",
+        "HAVE_POPCOUNT32": "OFF",
+        "HAVE_PTHREAD_SETNAME_NP": "OFF",
+        "HAVE_PTHREAD_SET_NAME_NP": "OFF"
+      },
+      "configure": {
+        "BUILD_LIBRETRO": "ON",
+        "BUILD_QT": "OFF",
+        "BUILD_SDL": "OFF",
+        "BUILD_SHARED": "OFF",
+        "BUILD_STATIC": "OFF",
+        "DISABLE_DEPS": "ON",
+        "ENABLE_DEBUGGERS": "OFF",
+        "ENABLE_SCRIPTING": "OFF",
+        "USE_FFMPEG": "OFF",
+        "USE_LZMA": "OFF",
+        "CMAKE_BUILD_TYPE": "Release"
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/mgba-ps5-config.patch",
+          "sha256": "788cd9f1dbcef2a359b03c4241f33517afb1bff15d9bb8f6b9c45eb501d62e9d"
+        },
+        {
+          "path": "tools/retro-patches/mgba-ps5-memory.patch",
+          "sha256": "8e81376e2ad412ef0a1d5201c27b2cb70827c18646351e3d87f0bb1a5c60cb56"
+        }
+      ]
+    },
+    "bsnes": {
+      "repository": "https://github.com/libretro/bsnes-libretro.git",
+      "revision": "b51612a74c4ff4b91aa55eb094940d9d848e0e96",
+      "license": "GPL-3.0-or-later",
+      "license_file": "LICENSE.txt",
+      "systems": [
+        "snes",
+        "satellaview",
+        "sgb"
+      ],
+      "target": "bsnes_libretro",
+      "build_system": "make",
+      "makefile": "Makefile",
+      "make_options": {},
+      "ps5_compile_options": {
+        "C": [
+          "-DLIBCO_STATIC_TEXT=1"
+        ],
+        "CXX": [
+          "-frtti",
+          "-DLIBCO_STATIC_TEXT=1"
+        ]
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/bsnes-static-coroutines.patch",
+          "sha256": "5a1cce1e05dbd2358612680c950942ec8915580924009dcfbe03e45d00af7d9c"
+        },
+        {
+          "path": "tools/retro-patches/bsnes-frontend-saves.patch",
+          "sha256": "5bd1aa20a047d58a9b266d3cce77b4d6ea0039daef667ebc899ba754435ae9e2"
+        },
+        {
+          "path": "tools/retro-patches/bsnes-owned-lifetimes.patch",
+          "sha256": "7aed79c9467c70a3aada66e36aa5a1d5bbe508af55166f88bac586cf173f8f17"
+        }
+      ]
+    },
+    "melondsds": {
+      "repository": "https://github.com/JesseTG/melonds-ds.git",
+      "revision": "f394adbacb5722ee97c1b37c8064da9a25818310",
+      "license": "GPL-3.0-or-later",
+      "license_file": "LICENSE",
+      "systems": [
+        "ds"
+      ],
+      "target": "melondsds_libretro",
+      "configure": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ENABLE_JIT": "ON",
+        "ENABLE_OPENGL": "OFF",
+        "ENABLE_COMPUTE_RENDERER": "OFF",
+        "ENABLE_NETWORKING": "ON",
+        "ENABLE_DYNAMIC": "OFF",
+        "ENABLE_LTO": "OFF",
+        "ENABLE_LTO_RELEASE": "OFF",
+        "BUILD_TESTING": "OFF",
+        "ENABLE_THREADED_RENDERER": "ON",
+        "NIGHTSHADE_JIT_ALIASES": "ON",
+        "NIGHTSHADE_NO_FASTMEM": "ON"
+      },
+      "dependencies": {
+        "melonds": {
+          "repository": "https://github.com/JesseTG/melonDS.git",
+          "revision": "16f127dbb587a73371827ce79689c5d237c4b59b"
+        },
+        "libretro-common": {
+          "repository": "https://github.com/libretro/libretro-common.git",
+          "revision": "fa8a1b572a444fcb552007019f8caf68281108aa"
+        },
+        "embed-binaries": {
+          "repository": "https://github.com/andoalon/embed-binaries.git",
+          "revision": "078b62beba97e8192c99bfb16d5e17220cfc7598"
+        },
+        "glm": {
+          "repository": "https://github.com/g-truc/glm.git",
+          "revision": "6f14f4792a0cde5d0cf2c910506724d61cb95834"
+        },
+        "libslirp": {
+          "repository": "https://github.com/JesseTG/libslirp-mirror.git",
+          "revision": "e61dbd459c8c06607b3a84694489427e8ec60f17"
+        },
+        "pntr": {
+          "repository": "https://github.com/robloach/pntr.git",
+          "revision": "a47fe167703b0ac3bfad00785b20b0dce6712509"
+        },
+        "fmt": {
+          "repository": "https://github.com/fmtlib/fmt.git",
+          "revision": "1be298e1bd68957e4cd352e1f676f00e07dcfb57"
+        },
+        "yamc": {
+          "repository": "https://github.com/yohhoy/yamc.git",
+          "revision": "4e015a7e8eb0d61c34e6928676c8c78881a72d73"
+        },
+        "span-lite": {
+          "repository": "https://github.com/martinmoene/span-lite.git",
+          "revision": "f63fe2974943b5f555b928b10d910e457fbb93d4"
+        },
+        "date": {
+          "repository": "https://github.com/HowardHinnant/date.git",
+          "revision": "179a6b921ccd6179b5b04dce812a89f71a51b4df"
+        },
+        "zlib": {
+          "repository": "https://github.com/madler/zlib.git",
+          "revision": "da607da739fa6047df13e66a2af6b8bec7c2a498"
+        }
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/melondsds-static-library.patch",
+          "sha256": "014d41b52b6850a065610f78b71cea21a241e091c0d87419f6f61a4d6593626f"
+        },
+        {
+          "path": "tools/retro-patches/melondsds-optional-pcap.patch",
+          "sha256": "caed2435d241f379d0327fc1f55b7f73b733c9e28c0f2c9c818d3128b858a6ce"
+        },
+        {
+          "path": "tools/retro-patches/melondsds-ps5-threads.patch",
+          "sha256": "033b218394bc1954bbccd4dc1dd9892687753adaae6b183537ecae625e8954c7"
+        },
+        {
+          "path": "tools/retro-patches/melonds-jit-aliases.patch",
+          "sha256": "d589e06e8f9db0c447f738585b9f39adee9b0bd277dd97c10d0c58fac2f8b92e",
+          "dependency": "melonds"
+        },
+        {
+          "path": "tools/retro-patches/melondsds-jit-memory-options.patch",
+          "sha256": "b958d3f1d565d1a4ba46cb064b9c51291739ec66a2196e0720535b7e3d0c11b0"
+        }
+      ],
+      "static_link_libraries": [
+        "libretro-common.a",
+        "libcore.a",
+        "libglm.a",
+        "libfmt.a",
+        "libslirp.a",
+        "libteakra.a",
+        "libz.a"
+      ],
+      "ps5_configure": {
+        "NIGHTSHADE_PS5": "ON",
+        "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -frtti"
+      }
+    },
+    "mupen64plus_next": {
+      "repository": "https://github.com/libretro/mupen64plus-libretro-nx.git",
+      "revision": "15bada85906593376e8fd697f1b0b3af3a20f512",
+      "license": "GPL-2.0-or-later",
+      "license_file": "LICENSE",
+      "systems": [
+        "n64"
+      ],
+      "target": "mupen64plus_next_libretro",
+      "build_system": "make",
+      "makefile": "Makefile",
+      "make_options": {
+        "LLE": "0",
+        "HAVE_PARALLEL_RSP": "0",
+        "HAVE_PARALLEL_RDP": "0",
+        "HAVE_THR_AL": "0"
+      },
+      "ps5_make_options": {
+        "ARCH": "x86_64",
+        "WITH_DYNAREC": "x86_64",
+        "NIGHTSHADE_NO_COMMON": "1"
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/mupen64plus-next-desktop-depth-fetch.patch",
+          "sha256": "9025a6babb80f96bac71c36664a9c32112d54e88da5cd6e21e02227924cafb25"
+        },
+        {
+          "path": "tools/retro-patches/mupen64plus-next-session-lifetime.patch",
+          "sha256": "c00cf03579103383e000e0cd2e824424d74cba05f85abb3dcc12129121e6ccd5"
+        },
+        {
+          "path": "tools/retro-patches/mupen64plus-next-bsd-headers.patch",
+          "sha256": "b59e8063acdffb91ed438b3491d86129c10271c493ded622975ea2d67610072b"
+        },
+        {
+          "path": "tools/retro-patches/mupen64plus-next-no-common.patch",
+          "sha256": "8978fbaedbe96b9d08c127e61021d56784aa302a720a8e37b8b55cef18dad7b3"
+        }
+      ]
+    }
+  }
+}

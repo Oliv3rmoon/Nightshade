@@ -2849,3 +2849,146 @@ msgstr "Nog geen favorieten. Voeg er een toe via Snelle instellingen."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Toont de game bij Favorieten in de Bibliotheek."
+
+msgid "All systems"
+msgstr "Alle systemen"
+
+msgid "Choose a system"
+msgstr "Kies een systeem"
+
+msgid "Experimental"
+msgstr "Experimenteel"
+
+msgid "Remove from favorites"
+msgstr "Verwijderen uit favorieten"
+
+msgid "Add to favorites"
+msgstr "Toevoegen aan favorieten"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Automatische hoes hersteld."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Terug / annuleren"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Annulering aangevraagd. De hoesbewerking wordt nog afgerond..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Kies een lokale afbeelding voor deze game, bekijk een voorbeeld of herstel de automatische hoes."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Kies een locatie"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Afbeelding kiezen"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "GAMEHOES"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Gamehoes"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "HUIDIGE AUTOMATISCHE HOES"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "HUIDIGE AANGEPASTE HOES"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Aangepaste hoes opgeslagen. De originele afbeelding is behouden."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "De vorige hoesbewerking wordt afgerond. Probeer het opnieuw."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Maplimiet bereikt. Gebruik een kleinere map om alle afbeeldingen te zien."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "AFBEELDING"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "De afbeelding kon niet worden geopend"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "AFBEELDINGSVOORBEELD"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Locaties"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Nog geen hoes"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Geen mappen of ondersteunde afbeeldingen hier."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Openen / voorbeeld"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Open eerst een afbeelding om een voorbeeld te bekijken."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Open een afbeelding, bekijk het voorbeeld en kies Afbeelding gebruiken. Maximaal 16 MiB / 16 megapixels."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - zonder vervorming"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Alleen een voorbeeld. Kies Afbeelding gebruiken om de hoes op te slaan."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Map wordt gelezen..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Automatische hoes wordt hersteld..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Hoes wordt opgeslagen..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Kies opnieuw Automatisch om de hoes uit de game of uit het naastliggende bestand te herstellen."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "De hoes kon niet worden gewijzigd. Probeer het opnieuw."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "De map met hoezen kon niet worden gelezen."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Deze game gebruikt al de automatische hoes."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Afbeelding gebruiken"

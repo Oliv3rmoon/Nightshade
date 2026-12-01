@@ -16,3 +16,9 @@ if [[ ! -e $object || $source -nt $object || $root/headless/remote/http.h -nt $o
     "$cc" -O2 -DREMOTE_HTTP_HOST=1 -c "$source" -o "$object"
 fi
 objects+=("$object")
+source="$root/headless/update_check/self_update_sha256.c"
+object="$build/obj/cover_art_sha256.o"
+if [[ ! -e $object || $source -nt $object || $root/headless/update_check/self_update_sha256.h -nt $object ]]; then
+    "$cc" -O2 -c "$source" -o "$object"
+fi
+objects+=("$object")

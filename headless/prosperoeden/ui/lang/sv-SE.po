@@ -2849,3 +2849,146 @@ msgstr "Inga favoriter ännu. Lägg till en från Snabbinställningar."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Visar spelet under Favoriter i Biblioteket."
+
+msgid "All systems"
+msgstr "Alla system"
+
+msgid "Choose a system"
+msgstr "Välj ett system"
+
+msgid "Experimental"
+msgstr "Experimentellt"
+
+msgid "Remove from favorites"
+msgstr "Ta bort från favoriter"
+
+msgid "Add to favorites"
+msgstr "Lägg till i favoriter"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Det automatiska omslaget har återställts."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Tillbaka / avbryt"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Avbrott begärt. Väntar på att omslagsåtgärden ska slutföras..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Välj en lokal bild för spelet, förhandsvisa den eller återställ det automatiska omslaget."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Välj en plats"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Välj bild"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "SPELOMSLAG"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Spelomslag"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "NUVARANDE AUTOMATISKT OMSLAG"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "NUVARANDE ANPASSAT OMSLAG"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Anpassat omslag sparat. Originalbilden finns kvar."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Den föregående omslagsåtgärden slutförs. Försök igen."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Mappgränsen har nåtts. Använd en mindre mapp för att se alla bilder."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "BILD"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Det gick inte att öppna bilden"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "FÖRHANDSVISNING AV BILD"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Platser"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Inget omslag ännu"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Inga mappar eller bilder som stöds här."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Öppna / förhandsvisa"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Öppna först en bild för att förhandsvisa den."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Öppna en bild, granska förhandsvisningen och välj Använd bild. Högst 16 MiB / 16 megapixlar."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - utan förvrängning"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Endast förhandsvisning. Välj Använd bild för att spara omslaget."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Läser mappen..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Återställer automatiskt omslag..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Sparar omslag..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Välj Automatiskt igen för att återställa omslaget från spelet eller från filen bredvid det."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Det gick inte att ändra omslaget. Försök igen."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Det gick inte att läsa mappen med omslag."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Spelet använder redan sitt automatiska omslag."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Använd bild"

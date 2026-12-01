@@ -145,6 +145,14 @@ python3 -B "$root/tools/check-video-profiles.py"
 # The community's invite in About and on the first start's card: its QR code read as a phone would.
 python3 -B "$root/tools/check-community.py"
 python3 -B "$root/tools/check-backup.py"
+# The launcher's pad navigation (one step per push, a steady repeat) and its sound mixer (ticks that
+# restart with a fade, no clicks when a voice makes room), each built and run on their own.
+python3 -B "$root/tools/check-radio-input.py"
+python3 -B "$root/tools/check-mixer.py"
+# The package's program image: its size measured, and its budget and malformed files refused.
+python3 -B "$root/tools/check-image-size.py"
+# A core built with common symbols is refused before and after it is combined and isolated.
+python3 -B "$root/tools/check-retro-common-symbols.py"
 "$scratch/build/bin/eden-profiles-check"
 "$scratch/build/bin/eden-save-sync-check"
 "$scratch/build/bin/eden-mods-check"

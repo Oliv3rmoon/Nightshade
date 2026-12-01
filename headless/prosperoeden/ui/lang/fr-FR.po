@@ -2849,3 +2849,146 @@ msgstr "Aucun favori pour l'instant. Ajoutez-en un depuis les Paramètres rapide
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Affiche le jeu dans les Favoris de la Bibliothèque."
+
+msgid "All systems"
+msgstr "Tous les systèmes"
+
+msgid "Choose a system"
+msgstr "Choisir un système"
+
+msgid "Experimental"
+msgstr "Expérimental"
+
+msgid "Remove from favorites"
+msgstr "Retirer des favoris"
+
+msgid "Add to favorites"
+msgstr "Ajouter aux favoris"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "La jaquette automatique a été restaurée."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Retour / annuler"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Annulation demandée. Attente de la fin du changement de jaquette..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Choisissez une image locale pour ce jeu et affichez son aperçu, ou restaurez sa jaquette automatique."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Choisissez un emplacement"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Choisir une image"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "JAQUETTE"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Jaquette"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "JAQUETTE AUTOMATIQUE ACTUELLE"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "JAQUETTE PERSONNALISÉE ACTUELLE"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "La jaquette personnalisée a été enregistrée. L’image d’origine a été conservée."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Le changement de jaquette précédent se termine. Réessayez."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Limite du dossier atteinte. Utilisez un dossier plus petit pour voir toutes les images."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "IMAGE"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Impossible d’ouvrir l’image"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "APERÇU DE L’IMAGE"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Emplacements"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Pas encore de jaquette"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Aucun dossier ou image compatible ici."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Ouvrir / aperçu"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Ouvrez d’abord une image pour en afficher l’aperçu."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Ouvrez une image, vérifiez l’aperçu, puis sélectionnez Utiliser l’image. Maximum : 16 Mio / 16 mégapixels."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - ajustement sans déformation"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Aperçu uniquement. Sélectionnez Utiliser l’image pour enregistrer cette jaquette."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Lecture du dossier..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Restauration de la jaquette automatique..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Sauvegarde en cours..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Sélectionnez à nouveau Automatique pour restaurer la jaquette extraite du jeu ou celle du fichier associé."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Impossible de modifier la jaquette. Réessayez."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Impossible de lire le dossier de jaquettes."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Ce jeu utilise déjà sa jaquette automatique."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Utiliser l’image"

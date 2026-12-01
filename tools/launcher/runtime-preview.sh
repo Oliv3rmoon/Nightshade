@@ -17,11 +17,15 @@ harfbuzz=${harfbuzz%/harfbuzz.cc}
 kit=$(python3 -B "$root/tools/deps.py" path ui-kit)/src
 
 # nlohmann/json (pe/ui/runtime_loading.hpp): the copy in the Eden source `make prepare` unpacks.
-json=$(ls -d "$(cat "$root/.local/headless-cache" 2>/dev/null)"/source/.cache/cpm/nlohmann_json/*/single_include \
-    2>/dev/null | head -1)
-[[ -n $json ]] || { echo "nlohmann/json not found: run make prepare first" >&2; exit 1; }
+json=${JSON_INCLUDE:-}
+if [[ -z $json ]]; then
+    json=$(ls -d "$(cat "$root/.local/headless-cache" 2>/dev/null)"/source/.cache/cpm/nlohmann_json/*/single_include \
+        2>/dev/null | head -1 || true)
+fi
+[[ -f $json/nlohmann/json.hpp ]] || { echo "nlohmann/json not found: set JSON_INCLUDE or run make prepare first" >&2; exit 1; }
 
 sources=("$source_dir"/host/*.cpp "$source_dir"/pe/core/*.cpp "$source_dir"/pe/gfx/*.cpp "$source_dir"/pe/ui/*.cpp
+    "$root/headless/systems/catalog.cpp"
     "$kit/ui/theme.cpp")
 objects=()
 pids=()
@@ -30,8 +34,8 @@ for source in "${sources[@]}"; do
     object="$build/obj/${relative//\//_}.o"
     objects+=("$object")
     # Rebuild when the source or any launcher header is newer than the object.
-    if [[ ! -e $object || $source -nt $object ]] ||
-        [[ $relative != pe/gfx/harfbuzz.cpp && -n $(find "$source_dir/pe" "$source_dir/host" \( -name '*.hpp' -o -name '*.inc' \) -newer "$object" -print -quit) ]]; then
+    if [[ ! -e $object || $source -nt $object || $root/headless/cover_art.h -nt $object ]] ||
+        [[ $relative != pe/gfx/harfbuzz.cpp && -n $(find "$source_dir/pe" "$source_dir/host" "$root/headless/systems" \( -name '*.hpp' -o -name '*.h' -o -name '*.inc' \) -newer "$object" -print -quit) ]]; then
         # HarfBuzz is not ours to tidy: its warnings are off.
         warnings=(-Wall -Wextra -DPE_RUNTIME_PREVIEW=1)
         [[ $relative == pe/gfx/harfbuzz.cpp ]] && warnings=(-w)

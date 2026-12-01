@@ -3,7 +3,61 @@
 ProsperoEden is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). It
 builds on the following projects, each under its own license.
 
+## Launcher and catalog adaptations
+
+- **[PlayTendoh](https://github.com/premohq/PlayTendoh)** by premohq and
+  contributors, GPL-3.0-or-later. The following adaptations use source from
+  [404d32e20a9d418aecf64cfe1038e067ba2bb421](https://github.com/premohq/PlayTendoh/commit/404d32e20a9d418aecf64cfe1038e067ba2bb421):
+  - `port/app/media_folders.h` in `headless/systems/frontend_media.h`.
+  - The disc header probe from `port/retro/library.cpp` in
+    `headless/systems/optical_disc.h`.
+  - Case-insensitive Wii U folder lookup from
+    `patches/cemu/0053-PS5-a-game-whose-Code-Content-and-Meta-have-capitals.patch`
+    in `headless/systems/catalog.cpp`.
+  - Accessibility rules from `port/app/menu_access.h` and
+    `port/app/menu_canvas.h` in `headless/systems/pause_menu_access.h` and
+    `headless/systems/native_session.cpp`.
+  The adaptations are distributed under GPL-3.0-or-later with the notice in
+  [LICENSE](LICENSE).
+
 ## Emulator
+
+- **[melonDS DS](https://github.com/JesseTG/melonds-ds)** by Jesse Talavera-Greenberg
+  and contributors, and **[melonDS](https://github.com/melonDS-emu/melonDS)** by the
+  melonDS team, GPL-3.0-or-later. The experimental DS adapter pins the frontend
+  and eleven dependencies, including its melonDS fork, in
+  `tools/retro-cores.json`. Retain their complete notices, the core's generated
+  `melondsds-LICENSE.txt`, and the upstream bundled FreeBIOS, Dolphin, FatFs,
+  Teakra, tiny-AES, libslirp, libretro-common, GLM, fmt, pntr, yamc, span-lite,
+  date, zlib, embed-binaries, stb and font notices. The matching source must
+  include every pinned dependency archive and the Nightshade patches/build
+  recipes. Native inclusion is opt-in; host tests and cross-compilation do not
+  establish compatibility or performance on a PS5.
+- **[bsnes](https://github.com/libretro/bsnes-libretro)**, copyright 2004-2020
+  byuu and contributors, GPL-3.0-or-later. The experimental SNES backend uses the
+  exact revision and Nightshade patches recorded in `tools/retro-cores.json`.
+  Preserve `LICENSE.txt`, `GPLv3.txt`, and all bundled notices, including the ISC
+  notices for libco/nall and the Expat license for the bundled SameBoy core
+  (copyright 2015-2025 Lior Halphon, `bsnes/gb/LICENSE`). Include the unmodified
+  source archive, patches and build recipes in its matching source distribution.
+  This adapter currently enables SNES only; the bundled SGB implementation is not
+  exposed as a supported Nightshade system.
+- **[FCEUmm](https://github.com/libretro/libretro-fceumm)**, based on FCE Ultra by
+  Bero and Xodnizel, maintained by the FCEUmm/libretro contributors, GPL-2.0-or-later.
+  The experimental NES/FDS backend uses the source pinned in `tools/retro-cores.json`
+  with the recorded Nightshade save-lifetime patch in `tools/retro-patches`.
+  Retain `Copying`, the source copyright headers, the NES NTSC filter's LGPL notice,
+  and the bundled libretro-common notices in the matching source/build distribution.
+- **[libretro API](https://github.com/libretro/libretro-common)** header, copyright
+  2010-2024 The RetroArch team, MIT-style license included in
+  `third_party/libretro/libretro.h`. Its exact source is recorded beside it.
+- **[mGBA](https://github.com/libretro/mgba)** by endrift and contributors,
+  MPL-2.0, is the direct upstream input for the in-development Game Boy, Game Boy
+  Color and Game Boy Advance backend. Its source revision is pinned in
+  `tools/retro-cores.json`. Keep its `LICENSE` and bundled dependencies' notices
+  with any build that includes it, and include the matching core source/build
+  inputs in the release source bundle. Native inclusion remains opt-in while
+  hardware qualification is incomplete.
 
 - **[Eden](https://github.com/eden-emulator/mirror)**, GPL-3.0-or-later. The emulator core, built
   from the commit pinned in `UPSTREAM.json`, together with the dependencies Eden

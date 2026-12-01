@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 #include <utility>
+#include <unordered_map>
 
 namespace pe::ui
 {
@@ -80,6 +81,9 @@ class Launcher
     {
         return selected_game_;
     }
+    bool system_settings_requested() const { return system_settings_requested_; }
+    bool cover_art_open() const { return modal_ == Modal::cover_art; }
+    bool cover_art_busy() const { return cover_browse_task_.valid() || cover_change_task_.valid(); }
     // Where the home screen's focus is in a theme with the game panel and the grid (Nightshade's,
     // Slate's): on the recent games' column between them. For the preview's walk to the grid.
     bool home_recents_focused() const
@@ -164,6 +168,9 @@ class Launcher
         backup,       // Settings > Diagnostics > Back up to USB: the app's data to a USB drive (backup.cpp)
         quick,        // a game's Quick settings: Play, Start in safe mode, its common video settings (quick.cpp)
         community,    // the community's Discord server, named once at a start of the app (community.cpp)
+        systems,      // filter the unified library by console
+        system_game,  // details and actions for a game outside the Switch backend
+        cover_art,    // local custom cover browser and preview
     };
     // The update dialog's steps: the offer, installing, stopping it, closing for the helper to
     // finish, and a failure.
@@ -283,6 +290,11 @@ class Launcher
     void draw_library(Canvas &c);
     void refresh_selected_game();
     void press_game(Key key);
+    void open_cover_art(const Game& game);
+    void browse_cover_art(const std::string& directory);
+    void press_cover_art(Key key);
+    void draw_cover_art(Canvas& c, float opened);
+    void poll_cover_art();
     // A game's settings as a page of three parts: its kinds of setting at the left, the one chosen
     // in the middle (`middle` draws it), what it means at the right.
     void draw_game_page(Canvas &c, float open);
@@ -503,6 +515,12 @@ class Launcher
     void draw_showcase_home(Canvas &c);
     // The Library's games as the filter and the search leave them (indexes into games_).
     void filter_library();
+    void open_systems();
+    void press_systems(Key key);
+    void draw_systems(Canvas& c, float opened);
+    void open_system_game(int index);
+    void press_system_game(Key key);
+    void draw_system_game(Canvas& c, float opened);
     // Where the Library's selection is in its grid, and the grid's scroll and highlight with it.
     void sync_showcase_grid(bool snap);
     // The games the home row and the Library's grid have the focus on, by file, before the list of
@@ -608,6 +626,17 @@ class Launcher
 
     // launching a game
     std::string selected_game_;
+    Modal cover_return_ = Modal::none;
+    Game cover_game_;
+    std::vector<CoverEntry> cover_entries_;
+    std::string cover_directory_, cover_preview_, cover_notice_;
+    int cover_row_ = 0;
+    bool cover_custom_ = false, cover_reset_armed_ = false;
+    std::atomic<bool> cover_stop_{false};
+    std::future<CoverFolder> cover_browse_task_;
+    std::future<CoverChange> cover_change_task_;
+    std::unordered_map<std::string, std::string> cover_changes_;
+    bool system_settings_requested_ = false;
     std::string launch_title_;
     std::string launch_cover_;
     bool launch_safe_ = false; // the game starting runs in safe mode
@@ -817,6 +846,10 @@ class Launcher
     std::vector<int> library_view_;    // the Library's games as filtered and searched (indexes into games_)
     int library_pos_ = 0;              // the selection's place in it
     int library_filter_ = 0;           // 0 every game, 1 recently played, 2 favorites
+    int library_system_ = 0;           // 0 all systems, otherwise kSystems index + 1
+    int system_choice_ = 0;
+    int system_game_ = -1;
+    int system_game_action_ = 0;
     int library_header_ = -1;          // the focus on the search (0) or a filter (1-3); -1 on the grid
     std::string library_search_;       // what the search keeps (empty: every game)
     std::vector<std::string> favorites_; // the games' files marked as favorites (Services::favorites)

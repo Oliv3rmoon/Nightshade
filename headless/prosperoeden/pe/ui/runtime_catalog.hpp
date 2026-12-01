@@ -53,6 +53,9 @@ public:
                               static_cast<unsigned long long>(game.title_id));
                 row["title_id"] = title;
                 row["handle"] = game.file;
+                row["system"] = Nightshade::Systems::Describe(game.system).id;
+                row["system_name"] = Nightshade::Systems::Describe(game.system).name;
+                row["launch_problem"] = game.launch_problem;
                 row.erase("cover");
                 rows.push_back(std::move(row));
             }

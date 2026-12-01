@@ -17,6 +17,7 @@ extern "C"
 
 namespace pe::ps5
 {
+static_assert(audio::Mixer::kReleaseFrames <= AudioOut::kGrainFrames, "a voice's fade-out (pe/audio/mixer.hpp) must end within one grain");
 
 namespace
 {
