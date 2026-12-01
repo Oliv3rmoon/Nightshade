@@ -20,7 +20,8 @@ main = (root / "headless/main.cpp").read_text(encoding="utf-8")
 # The real loading and gameplay emergency shortcuts remain available until
 # the renderer and engine can both prove safe suspension acknowledgments.
 assert "if (pad->TakeReturnToMenu() || asked) {" in main
-assert "if (pad->TakeReturnToMenu() || room_lost) {" in main
+assert "bool leave = pad->TakeReturnToMenu();" in main
+assert "if (leave || room_lost) {" in main
 assert "system.Pause();" not in main
 with tempfile.TemporaryDirectory(prefix="nightshade-switch-pause-") as temporary:
     binary = Path(temporary) / "check"

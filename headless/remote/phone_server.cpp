@@ -4,6 +4,7 @@
 
 #include "phone_store.h"
 #include "service_origin.h"
+#include "../recent_frames.h"
 #include "../systems/directory_fd.h"
 #include "../systems/file_stamp.h"
 
@@ -18,9 +19,13 @@
 #include <openssl/rand.h>
 
 #include <arpa/inet.h>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <charconv>
+#include <cstring>
+#include <filesystem>
+#include <iterator>
 #include <fcntl.h>
 #include <stdexcept>
 #include <string_view>
@@ -31,6 +36,7 @@ namespace Nightshade::PhoneTransfer {
 namespace {
 constexpr const char* kSessionPath = "/v1/session";
 constexpr std::string_view kRoute = "/v1/transfer/";
+constexpr std::size_t kMaxFrames = 8;
 using Http = httplib::Server;
 using Json = nlohmann::json;
 
@@ -40,24 +46,104 @@ void Reply(httplib::Response& response, const Result& result) {
                               {"message", result.message}}.dump(), "application/json");
 }
 
-std::string LoadPage(const std::string& directory, const char* name) {
+std::string ReadRegular(const std::string& directory, const char* name, std::size_t limit, bool single_link) {
     int error = 0;
     const int folder = Systems::OpenDirectoryNoLinks(directory, error, Systems::DirectoryRootAliases::darwin_temporary);
-    if (folder < 0) throw std::runtime_error("The transfer page folder is unavailable.");
+    if (folder < 0) return {};
     struct Close { int fd; ~Close() { if (fd >= 0) ::close(fd); } } location{folder};
     const Close file{::openat(folder, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)};
     struct stat status{};
     if (file.fd < 0 || ::fstat(file.fd, &status) != 0 || !S_ISREG(status.st_mode) ||
-        status.st_size < 1 || status.st_size > (64 << 10))
-        throw std::runtime_error("A transfer page file is unavailable.");
+        (single_link && status.st_nlink != 1) || status.st_size < 1 ||
+        static_cast<std::uintmax_t>(status.st_size) > limit) return {};
     std::string content(static_cast<std::size_t>(status.st_size), '\0');
     for (std::size_t position = 0; position < content.size();) {
         const auto count = ::read(file.fd, content.data() + position, content.size() - position);
         if (count < 0 && errno == EINTR) continue;
-        if (count <= 0) throw std::runtime_error("A transfer page file could not be read.");
+        if (count <= 0) return {};
         position += static_cast<std::size_t>(count);
     }
     return content;
+}
+
+std::string LoadPage(const std::string& directory, const char* name) {
+    auto content = ReadRegular(directory, name, 64u << 10, false);
+    if (content.empty()) throw std::runtime_error("A transfer page file is unavailable.");
+    return content;
+}
+
+std::string ReadExport(const std::string& filename, std::size_t limit) {
+    if (filename.empty()) return {};
+    const std::filesystem::path path(filename);
+    return ReadRegular(path.parent_path().string(), path.filename().c_str(), limit, true);
+}
+
+std::string ExportFrame(const std::string& filename) {
+    using namespace RecentFrames;
+    constexpr unsigned char tga_header[18]{0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        kWidth & 255, kWidth >> 8, kHeight & 255, kHeight >> 8, 24, 0x20};
+    const auto image = ReadExport(filename, kImageBytes);
+    if (image.size() != kImageBytes || std::memcmp(image.data(), tga_header, sizeof(tga_header)) != 0) return {};
+
+    // Both formats store BGR triples. A negative BMP height preserves the TGA's top-first rows.
+    static_assert(kWidth * 3 % 4 == 0);
+    unsigned char header[54]{'B', 'M'};
+    constexpr auto pixel_bytes = kImageBytes - sizeof(tga_header);
+    const auto put = [&](unsigned at, std::uint32_t value) {
+        for (unsigned i = 0; i < 4; ++i) header[at + i] = static_cast<unsigned char>(value >> (8 * i));
+    };
+    put(2, sizeof(header) + pixel_bytes);
+    put(10, sizeof(header));
+    put(14, 40);
+    put(18, kWidth);
+    put(22, 0u - kHeight);
+    header[26] = 1;
+    header[28] = 24;
+    put(34, pixel_bytes);
+    std::string output(reinterpret_cast<const char*>(header), sizeof(header));
+    output.append(image, sizeof(tga_header), pixel_bytes);
+    return output;
+}
+
+std::string ExportMilestones(const std::string& filename) {
+    constexpr std::string_view milestones[]{"session_start", "GPU_PROBE_COMPLETE", "core_constructed",
+        "core_initialized", "game_loaded", "nro_loaded", "cpu_manager_ready", "shortcut_return_to_menu",
+        "guest_exit_callback", "guest_fault", "stream_lost", "game_capture_shutdown", "game_observation_complete",
+        "core_shutdown", "core_destroyed", "HEADLESS_COMPLETE"};
+    constexpr std::string_view mark = "\tPASS";
+    const auto log = ReadExport(filename, 64u << 10);
+    std::string selected;
+    std::string_view remaining = log;
+    for (auto end = remaining.find('\n'); end != remaining.npos; end = remaining.find('\n')) {
+        const auto line = remaining.substr(0, end);
+        remaining.remove_prefix(end + 1);
+        if (!line.ends_with(mark)) continue;
+        const auto milestone = line.substr(0, line.size() - mark.size());
+        if (std::find(std::begin(milestones), std::end(milestones), milestone) != std::end(milestones)) {
+            selected.append(line);
+            selected.push_back('\n');
+        }
+    }
+    return selected;
+}
+
+struct Download {
+    std::string label, filename, content_type, body;
+};
+
+std::vector<Download> CaptureDownloads(const ServerConfig& config) {
+    std::vector<Download> downloads;
+    for (std::size_t i = 0; i < config.recent_frames.size() && i < kMaxFrames; ++i) {
+        auto body = ExportFrame(config.recent_frames[i]);
+        if (body.empty()) continue;
+        const auto number = std::to_string(downloads.size() + 1);
+        downloads.push_back({"Screenshot " + number, "nightshade-screenshot-" + number + ".bmp",
+                             "image/bmp", std::move(body)});
+    }
+    if (auto log = ExportMilestones(config.milestones_file); !log.empty()) {
+        downloads.push_back({"Run log", "nightshade-run.tsv", "text/tab-separated-values; charset=utf-8", std::move(log)});
+    }
+    return downloads;
 }
 
 bool LocalAddress(const std::string& text) {
@@ -85,7 +171,7 @@ bool HeaderIs(const httplib::Request& request, const char* name, std::string_vie
     return request.get_header_value_count(name) == 1 && request.get_header_value(name) == value;
 }
 
-std::string Extensions(const Systems::Descriptor& system) {
+std::string Session(const Systems::Descriptor& system, const std::vector<Download>& downloads) {
     auto labels = Json::array();
     auto remaining = system.extensions;
     while (!remaining.empty()) {
@@ -95,8 +181,11 @@ std::string Extensions(const Systems::Descriptor& system) {
         labels.push_back("." + std::string(remaining.substr(0, end)));
         remaining.remove_prefix(end);
     }
-    return Json{{"system", system.name}, {"extensions", std::move(labels)},
-                {"max_bytes", kMaxGame}, {"chunk_bytes", kChunkBytes}}.dump();
+    auto files = Json::array();
+    for (std::size_t i = 0; i < downloads.size(); ++i)
+        files.push_back({{"id", i}, {"label", downloads[i].label}, {"name", downloads[i].filename}});
+    return Json{{"system", system.name}, {"extensions", std::move(labels)}, {"max_bytes", kMaxGame},
+                {"chunk_bytes", kChunkBytes}, {"downloads", std::move(files)}}.dump();
 }
 } // namespace
 
@@ -137,6 +226,7 @@ struct Server::Impl {
         index = LoadPage(config.page_directory, "index.html");
         script = LoadPage(config.page_directory, "transfer.js");
         style = LoadPage(config.page_directory, "transfer.css");
+        if (tls) downloads = CaptureDownloads(config);
         ConfigureRoutes();
         int port = config.port;
         if (port == 0) port = network->bind_to_any_port(config.address);
@@ -190,7 +280,17 @@ struct Server::Impl {
             response.set_content(style, "text/css; charset=utf-8");
         });
         network->Get(kSessionPath, [this](const httplib::Request&, httplib::Response& response) {
-            response.set_content(Extensions(system), "application/json");
+            response.set_content(Session(system, downloads), "application/json");
+        });
+        network->Get("/v1/download/([0-9])", [this](const httplib::Request& request, httplib::Response& response) {
+            const auto index = static_cast<std::size_t>(*request.matches[1].first - '0');
+            if (index >= downloads.size()) {
+                Reply(response, {404, 0, false, "This download is unavailable."});
+                return;
+            }
+            const auto& file = downloads[index];
+            response.set_header("Content-Disposition", "attachment; filename=\"" + file.filename + "\"");
+            response.set_content(file.body, file.content_type);
         });
         const std::string prefix = std::string(kRoute) + "([a-f0-9]{32})";
         network->Get(prefix, [this](const httplib::Request& request, httplib::Response& response) {
@@ -255,6 +355,7 @@ struct Server::Impl {
     std::unique_ptr<Http> network;
     std::string authority, origin, authorization;
     std::string index, script, style;
+    std::vector<Download> downloads;
 };
 
 Server::Server(const ServerConfig& config) : impl_(std::make_unique<Impl>(config)) {}

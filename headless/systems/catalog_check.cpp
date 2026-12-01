@@ -21,6 +21,8 @@
 #include "catalog.h"
 #include "config.h"
 #include "homebrew_ps2.h"
+#include "homebrew_vita.h"
+#include "homebrew_vita_folder.h"
 #include "native_firmware.h"
 #include "native_session.h"
 #include "vita_catalog_fixture.h"
@@ -1320,9 +1322,79 @@ static void VitaCatalog(const fs::path& base) {
     assert(!Resolve(Key({System::psvita, "default", "Linked metadata"}), roots));
     assert(!Resolve(Key({System::psvita, "default", "Invalid Identity.vpk"}), roots));
     assert(Tree(root) == before);
+    using HomebrewVita::HasLaunchableArchive;
+    assert(HasLaunchableArchive(archive->path));
+    assert(HasLaunchableArchive(fallback->path));
+    const auto check = fs::canonical(base) / "vita-launch.vpk";
+    Put(check, VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", sfo},
+                        {"assets/", ""}, {"assets/empty.txt", ""}, {"assets/data.txt", "sample"}}));
+    assert(HasLaunchableArchive(check));
+    for (const auto& name : {"SCE_SYS/PACKAGE/sample", "SCE_PFS/sample", "usb:sample", "EBOOT.BIN"}) {
+        Put(check, VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", sfo}, {name, "sample"}}));
+        assert(!HasLaunchableArchive(check));
+    }
+    Put(check, VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", sfo},
+                        {"assets", "file"}, {"assets/data.txt", "sample"}}));
+    assert(!HasLaunchableArchive(check));
+    auto corrupted = VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", sfo},
+                              {"assets/readme.txt", "unique resource text"}}, 0);
+    const auto at = corrupted.find("unique resource text");
+    assert(at != std::string::npos);
+    corrupted[at] = 'U';
+    Put(check, corrupted);
+    assert(!HasLaunchableArchive(check));
     Put(root / "Nested/Package.VPK", "Changed since scan");
     assert(!Resolve(archive->key, roots));
     std::cout << "PASS: in-development PS Vita catalog, bounded VPK and folder recognition, SFO title and filename fallback, read-only and no launch\n";
+}
+
+static void VitaUnpackedPackage(const fs::path& temporary) {
+    using namespace Nightshade::Systems::HomebrewVita;
+    using namespace Nightshade::Systems::Test;
+    const auto base = fs::canonical(temporary);
+    const auto folder = base / "vita-unpacked";
+    Put(folder / "eboot.bin", std::string(kVitaBoot));
+    Put(folder / "sce_sys/param.sfo", SampleVitaSfo());
+    Put(folder / "assets/nested/test.txt", "Original homebrew resource");
+    Put(folder / "assets/empty.txt", "");
+    fs::create_directories(folder / "assets/empty-folder");
+    assert(NativeMediaProblem(System::psvita, folder.string(), true).empty());
+    assert(NativeMediaProblem(System::psvita, folder.string()) == kVitaMediaProblem);
+
+    const auto original = Tree(folder);
+    std::vector<std::uint8_t> bytes, repeated;
+    assert(FolderPackage(bytes).Write(folder) && FolderPackage(repeated).Write(folder) && bytes == repeated);
+    const auto stage = base / "vita-stage.vpk";
+    Put(stage, {reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    assert(HasLaunchableArchive(stage) && ReadArchiveTitle(stage) == "Paper Comet II");
+    mz_zip_archive zip{};
+    assert(mz_zip_reader_init_mem(&zip, bytes.data(), bytes.size(), 0));
+    const auto entry = mz_zip_reader_locate_file(&zip, "assets/nested/test.txt", nullptr, MZ_ZIP_FLAG_CASE_SENSITIVE);
+    constexpr std::string_view expected = "Original homebrew resource";
+    std::string content(expected.size(), '\0');
+    assert(entry >= 0 && mz_zip_reader_extract_to_mem(&zip, entry, content.data(), content.size(), 0));
+    assert(content == expected && mz_zip_reader_locate_file(&zip, "assets/empty-folder/", nullptr, 0) >= 0);
+    assert(mz_zip_reader_end(&zip) && Tree(folder) == original);
+
+    const auto outside = base / "vita-unpacked-outside.txt";
+    Put(outside, "outside the selected application");
+    const auto invalid = [&](std::string_view relative, const auto& create) {
+        const auto path = folder / relative;
+        create(path);
+        assert(!FolderPackage(bytes).Write(folder));
+        fs::remove_all(path);
+    };
+    invalid("assets/link.txt", [&](const auto& path) { fs::create_symlink(outside, path); });
+    invalid("assets/hardlink", [&](const auto& path) { fs::create_hard_link(outside, path); });
+    invalid("assets/named-pipe", [](const auto& path) { assert(::mkfifo(path.c_str(), 0600) == 0); });
+    invalid("assets/C:relative", [](const auto& path) { Put(path); });
+    invalid("sce_sys/Package", [](const auto& path) { fs::create_directory(path); });
+    invalid("SCE_PFS", [](const auto& path) { fs::create_directory(path); });
+    invalid("assets/large.bin", [](const auto& path) { Put(path); fs::resize_file(path, kMaxUnpackedBytes + 1); });
+    if (!fs::exists(folder / "assets/EMPTY.txt"))
+        invalid("assets/EMPTY.txt", [](const auto& path) { Put(path); });
+    assert(Tree(folder) == original);
+    std::cout << "PASS: deterministic unpacked Vita VPK, nested resources, bounded members, and link rejection\n";
 }
 
 int main(int argc, char** argv) {
@@ -1437,6 +1509,7 @@ int main(int argc, char** argv) {
     PlannedSystems(base);
     Ps2HomebrewCatalog(base);
     VitaCatalog(base);
+    VitaUnpackedPackage(base);
     DeferredCatalogSystems(base / "deferred");
     PlayStationCatalog(base / "playstation");
     PcEngineCatalog(base / "pcengine");

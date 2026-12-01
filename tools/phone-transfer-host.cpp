@@ -8,9 +8,14 @@
 
 int main(int argc, char** argv) {
     using namespace Nightshade;
+    std::string fixtures;
+    if (argc >= 8 && std::string_view(argv[argc - 2]) == "--download-fixtures") {
+        fixtures = argv[argc - 1];
+        argc -= 2;
+    }
     if (argc != 6 && argc != 9) {
         std::cerr << "Usage: phone-transfer-host <system> <game folder> <page folder> <listen IPv4> <port|0>"
-                     " [<hostname> <certificate> <private key>]\n";
+                     " [<hostname> <certificate> <private key>] [--download-fixtures <folder>]\n";
         return 2;
     }
     const auto* system = Systems::Find(argv[1]);
@@ -32,6 +37,10 @@ int main(int argc, char** argv) {
         config.hostname = argv[6];
         config.certificate = argv[7];
         config.private_key = argv[8];
+    }
+    if (!fixtures.empty()) {
+        config.milestones_file = fixtures + "/result.tsv";
+        config.recent_frames.push_back(fixtures + "/frame.tga");
     }
     try {
         PhoneTransfer::Server server(config);

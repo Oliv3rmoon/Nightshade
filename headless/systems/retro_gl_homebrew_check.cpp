@@ -44,6 +44,8 @@ struct Diagnostic {
 };
 constexpr Diagnostic vita{"vita3k", "5ca83a84", "nightshade-system:psvita:test:ripple-lights.vpk", ".vpk",
                           960, 544, RETRO_DEVICE_ID_JOYPAD_B, {30, 88, 189}, {239, 184, 32}};
+constexpr Diagnostic vita_audio{"vita3k", "5ca83a84", "nightshade-system:psvita:test:pulse-beacon.vpk", ".vpk",
+                                960, 544, RETRO_DEVICE_ID_JOYPAD_B, {59, 99, 197}, {237, 215, 99}};
 constexpr Diagnostic wiiu{"cemu", "58c6bf77", "nightshade-system:wiiu:test:prism-crossing.rpx", ".rpx",
                           1280, 720, RETRO_DEVICE_ID_JOYPAD_A, {35, 108, 210}, {244, 153, 50}};
 constexpr Diagnostic gamecube{"dolphin", "09b3ef04d0", "nightshade-system:gamecube:test:lumen-ferry.dol", ".dol",
@@ -60,9 +62,18 @@ struct TestHost final : Host {
     bool booted_expected_dolphin_mode = false;
     std::atomic<bool> ran_vita_interpreter = false;
     unsigned frames = 0, polls = 0, idle = 0, pressed = 0, released = 0;
+    unsigned audio_frames = 0;
+    bool audio_contiguous = true;
 
     void Video(const Frame& frame) override { assert(!frame.pixels); }
-    void Audio(std::span<const std::int16_t>, double) override {}
+    void Audio(std::span<const std::int16_t> samples, double sample_rate) override {
+        if (&fixture != &vita_audio) return;
+        assert(sample_rate == 48000 && samples.size() % 2 == 0);
+        for (std::size_t i = 0; i < samples.size(); i += 2) {
+            const int phase = static_cast<int>(audio_frames++ % 127);
+            audio_contiguous &= samples[i] == -6000 + phase * 64 && samples[i + 1] == 6000 - phase * 32;
+        }
+    }
     void Message(const std::string& text) override {
         if (fixture.core == "dolphin") {
             const auto mode = &fixture == &wii ? "Starting core = Wii mode" : "Starting core = GameCube mode";
@@ -136,11 +147,14 @@ std::string Read(const fs::path& path) {
 int main(int argc, char** argv) {
     assert(argc == 5 || argc == 6);
     const std::string_view core(argv[4]);
+    const bool check_vita_audio = core == "vita3k-audio";
     const bool expect_vita_interpreter = argc == 6;
-    assert(!expect_vita_interpreter || (core == vita.core && std::string_view(argv[5]) == "--expect-vita-interpreter"));
+    assert(!expect_vita_interpreter || ((core == vita.core || check_vita_audio) &&
+        std::string_view(argv[5]) == "--expect-vita-interpreter"));
     const bool wii_dol = core == "wii";
-    const auto& fixture = core == vita.core ? vita : core == wiiu.core ? wiiu : wii_dol ? wii : gamecube;
-    assert(wii_dol || fixture.core == core);
+    const auto& fixture = check_vita_audio ? vita_audio : core == vita.core ? vita :
+        core == wiiu.core ? wiiu : wii_dol ? wii : gamecube;
+    assert(wii_dol || check_vita_audio || fixture.core == core);
     const fs::path base = argv[2], original = argv[3];
     const auto original_bytes = Read(original);
     const auto bios = base / "bios";
@@ -225,7 +239,8 @@ int main(int argc, char** argv) {
     // both expected color bands is enough to activate or release the controller.
     const unsigned observations = fixture.second_idle_color ? 1 : 2;
     const unsigned max_frames = wii_dol ? 600 : 240;
-    for (unsigned tick = 0; tick < max_frames && !host.released; ++tick) {
+    const unsigned required_audio = check_vita_audio ? 4096 : 0;
+    for (unsigned tick = 0; tick < max_frames && (!host.released || host.audio_frames < required_audio); ++tick) {
         host.button_pressed = host.idle >= observations && host.pressed < observations;
         assert(session.Run());
         check_frontend();
@@ -234,6 +249,10 @@ int main(int argc, char** argv) {
     std::cerr << core << " hardware frames=" << host.frames << " idle=" << host.idle << " pressed=" << host.pressed
               << " released=" << host.released << " polls=" << host.polls << '\n';
     assert(host.idle >= observations && host.pressed >= observations && host.released && host.polls);
+    if (check_vita_audio) {
+        std::cerr << core << " audio frames=" << host.audio_frames << " contiguous=" << host.audio_contiguous << '\n';
+        assert(host.audio_frames >= required_audio && host.audio_contiguous);
+    }
     if (fixture.core == "dolphin") assert(host.booted_expected_dolphin_mode);
     if (expect_vita_interpreter) {
         if (!host.ran_vita_interpreter) {

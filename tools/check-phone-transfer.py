@@ -12,6 +12,7 @@ from pathlib import Path
 import select
 import socket
 import ssl
+import struct
 import subprocess
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
@@ -20,8 +21,10 @@ CHUNK = 1 << 20
 
 
 @contextmanager
-def receiver(executable, game_directory, page, tls=(), *, system="nes"):
+def receiver(executable, game_directory, page, tls=(), *, system="nes", exports=None):
     command = [executable, system, game_directory, page, "127.0.0.1", "0", *tls]
+    if exports is not None:
+        command.extend(("--download-fixtures", exports))
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as server:
         try:
             if not select.select([server.stdout], [], [], 10)[0]:
@@ -97,6 +100,29 @@ def check_vita(executable, game_directory, page, fixture):
     print(f"PASS: Vita receiver accepted the original VPK and verified its {len(data)} bytes.")
 
 
+def check_downloads(request, export_folder, pixels):
+    assert request("GET", "/v1/session")[1]["downloads"] == [
+        {"id": 0, "label": "Screenshot 1", "name": "nightshade-screenshot-1.bmp"},
+        {"id": 1, "label": "Run log", "name": "nightshade-run.tsv"},
+    ]
+    assert request("GET", "/v1/download/0", authenticated=False)[0] == 401
+    assert request("GET", "/v1/download/0", headers={"Origin": "https://example.invalid"})[0] == 403
+    assert request("GET", "/v1/download/2")[0] == 404
+
+    # A paired browser sees the original snapshot after the files on disk change.
+    (export_folder / "frame.tga").write_bytes(b"new session")
+    (export_folder / "result.tsv").write_text("game_loaded\tPASS\n")
+    status, bitmap, headers = request("GET", "/v1/download/0", raw=True)
+    assert status == 200 and bitmap[:2] == b"BM"
+    assert struct.unpack_from("<ii", bitmap, 18) == (320, -180) and bitmap[54:] == pixels
+    assert headers["Content-Type"] == "image/bmp"
+    assert headers["Content-Disposition"] == 'attachment; filename="nightshade-screenshot-1.bmp"'
+    assert headers["Cache-Control"] == "no-store"
+    status, log, headers = request("GET", "/v1/download/1", raw=True)
+    assert status == 200 and log == b"session_start\tPASS\ncore_shutdown\tPASS\n"
+    assert headers["Content-Disposition"] == 'attachment; filename="nightshade-run.tsv"'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("receiver", type=Path)
@@ -109,8 +135,14 @@ def main():
         work = Path(temporary)
         games = work / "games"
         games.mkdir()
+        exports = work / "exports"
+        exports.mkdir()
+        pixels = bytes(range(256)) * (320 * 180 * 3 // 256)
+        frame = b"\0\0\x02" + bytes(9) + struct.pack("<HHBB", 320, 180, 24, 0x20) + pixels
+        (exports / "frame.tga").write_bytes(frame)
+        (exports / "result.tsv").write_text("session_start\tPASS\nExample synthetic private line\tPASS\ncore_shutdown\tPASS\n")
         destination = games / "Original Fixture.nes"
-        with receiver(args.receiver.resolve(), games, page) as address:
+        with receiver(args.receiver.resolve(), games, page, exports=exports) as address:
             request = client(address)
             status, page_body, headers = request("GET", "/", raw=True, authenticated=False)
             assert status == 200 and b"Send a game" in page_body
@@ -120,6 +152,8 @@ def main():
             assert request("GET", "/v1/session", headers={"Host": "example.invalid"})[0] == 403
             assert request("GET", "/v1/session", headers={"Origin": "https://example.invalid"})[0] == 403
             assert request("GET", "/v1/session")[1]["chunk_bytes"] == CHUNK
+            assert request("GET", "/v1/session")[1]["downloads"] == []
+            assert request("GET", "/v1/download/0")[0] == 404
             assert begin(request, path, "bad.bin", original)[0] == 422
             assert begin(request, path, "../bad.nes", original)[0] in {400, 422}
             assert begin(request, path, destination.name, original)[1]["offset"] == 0
@@ -168,7 +202,9 @@ def main():
         subprocess.run([os.environ.get("OPENSSL", "openssl"), "req", "-x509", "-newkey", "rsa:2048", "-nodes",
                         "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
                         "-keyout", key, "-out", cert], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        with receiver(args.receiver.resolve(), games, page, ("127.0.0.1", cert, key)) as address:
+        tls = ("127.0.0.1", cert, key)
+        trust = ssl.create_default_context(cafile=str(cert))
+        with receiver(args.receiver.resolve(), games, page, tls, exports=exports) as address:
             assert address.scheme == "https"
             try:
                 client(address)("GET", "/v1/session")
@@ -176,11 +212,23 @@ def main():
                 pass
             else:
                 raise AssertionError("A connection without trust in the test certificate was accepted.")
-            request = client(address, ssl.create_default_context(cafile=str(cert)))
+            request = client(address, trust)
             assert request("GET", "/v1/session")[0] == 200
             assert request("GET", path)[1]["complete"]
+            check_downloads(request, exports, pixels)
+            expired = address.fragment
+
+        (work / "outside.tga").write_bytes(frame)
+        (exports / "frame.tga").unlink()
+        (exports / "frame.tga").symlink_to(work / "outside.tga")
+        os.link(exports / "result.tsv", work / "outside.tsv")
+        with receiver(args.receiver.resolve(), games, page, tls, exports=exports) as address:
+            request = client(address, trust)
+            assert request("GET", "/v1/session", authenticated=False, headers={"Authorization": "Bearer " + expired})[0] == 401
+            assert request("GET", "/v1/session")[1]["downloads"] == []
         print("PASS: real HTTP/TLS, pairing and origin, chunk bounds, dropped connection and restarted receiver, "
               "verified delivery, duplicate finish, and existing-file preservation.")
+        print("PASS: paired HTTPS screenshot and run log downloads, immutable snapshots, and linked-file rejection.")
         if args.vita_vpk is not None:
             vita_games = work / "psvita" / "games"
             vita_games.mkdir(parents=True)

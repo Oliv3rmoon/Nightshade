@@ -123,6 +123,17 @@ index 9d59746..d47e234 100644
 +#else
 @@ -444,0 +445 @@ bool init_paths(Root &root_paths) {
 +#endif
+diff --git a/vita3k/audio/src/impl/libretro_audio.cpp b/vita3k/audio/src/impl/libretro_audio.cpp
+--- a/vita3k/audio/src/impl/libretro_audio.cpp
++++ b/vita3k/audio/src/impl/libretro_audio.cpp
+@@ -72 +72,3 @@
+-        return port.nb_buffers_ready * port.len < max_queued || port.stopping.load();
++        // Short guest buffers can fill every slot well before the time limit.
++        return port.stopping.load() || (port.nb_buffers_ready * port.len < max_queued
++            && port.nb_buffers_ready < static_cast<int>(port.audio_buffers.size()));
+@@ -74 +76 @@
+-    if (port.nb_buffers_ready >= static_cast<int>(port.audio_buffers.size()))
++    if (port.stopping.load())
 diff --git a/vita3k/cpu/CMakeLists.txt b/vita3k/cpu/CMakeLists.txt
 index ac23b7e..266d445 100644
 --- a/vita3k/cpu/CMakeLists.txt

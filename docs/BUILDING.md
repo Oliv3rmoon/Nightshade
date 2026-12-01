@@ -62,6 +62,12 @@ dependencies, run `tools/build-headless-native.sh --graphics` with that setting.
 The application checks write access to its own data directory and records the
 result in the boot trace. The output is a native validation ELF.
 
+For the experimental Switch pause menu, build with
+`NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU=ON tools/build-headless-native.sh --graphics`.
+In local solo OpenGL gameplay, Touchpad + L1 opens Resume and Return to Library.
+The menu waits for the guest and renderer before taking over the display. The
+Vulkan and streamed gameplay paths use their existing input handling.
+
 The native link resolves optional, unimplemented Mesa entrypoints to zero while keeping
 required SDK module imports. With LLD 21 or newer, `tools/link-headless-native.sh` selects
 `-z nodynamic-undefined-weak`: those versions otherwise retain optional imports when SDK
@@ -464,13 +470,20 @@ uses its verified `source.tar`, build receipt, static object and SDK link probe.
 Include the matching source and build inputs with a distributed build that
 includes this adapter.
 
-### PlayStation Vita homebrew host assessment
+### PlayStation Vita homebrew
 
 The Linux x86_64 assessment runs the original Ripple Lights application through
 the Nightshade libretro session. It checks the 960×544 OpenGL frame, Cross input,
 cleanup, and preservation of the frontend's graphics state. Ripple Lights needs
 no Vita firmware. The opt-in Vita3K adapter passed the PS5 SDK build and link
 checks. Console playback remains in development.
+
+The optional adapter opens compatible homebrew VPKs and unpacked application
+folders from the PlayStation Vita Library. Both forms require `eboot.bin` and
+`sce_sys/param.sfo`. Regular assets can live in subfolders. The adapter stages
+its own copy for each run and removes that copy at exit. The VPK limit is 8 MiB
+with up to 32 MiB of uncompressed contents. Persistent game saves and save
+states are unavailable in this adapter.
 
 Build the diagnostic with [VitaSDK](https://docs.vitasdk.org/) and CMake.
 
@@ -557,6 +570,30 @@ mkdir -p build
 bash tools/wiiu-diagnostic/check-cemu-sdk.sh "$CEMU_ARCHIVE" "$BOOST_ARCHIVE" \
   "$VULKAN_HEADERS_ARCHIVE" "$PACBREW_PREFIX" "$PS5_PAYLOAD_SDK" \
   "$PS5_APPLICATION_PIE" build/wiiu-cemu-sdk
+```
+
+The Cemu Vulkan diagnostic compiles the real renderer and links its VideoOut
+surface entry point with Nightshade's isolated Belladonna archive. The Linux
+run uses the same Cemu Vulkan command tables with Mesa's software driver to
+verify every pixel in a 32 × 24 RGBA image after a GPU clear and readback.
+Console video and the complete standalone Wii U engine still require testing.
+
+Use the same Linux compiler, SDK and pacbrew prefix, plus Mesa's Linux Vulkan
+driver (`libvulkan_lvp.so`). Keep the six pinned source archives in one folder
+with the names listed in `check-cemu-vulkan-sdk.sh`. The extra renderer inputs
+are [ImGui](https://codeload.github.com/ocornut/imgui/tar.gz/f65bcf481ab34cd07d3909aab1479f409fa79f2f),
+[glslang](https://codeload.github.com/KhronosGroup/glslang/tar.gz/1062752a891c95b2bfeed9e356562d88f9df84ac),
+and [pugixml](https://github.com/zeux/pugixml/releases/download/v1.15/pugixml-1.15.tar.gz).
+
+`RADV_TOOLS` is the pinned `mihawk-vulkan-review` checkout and `RADV_SDK` is
+its SDK build with `libps5platform.a`. `ISOLATED_RADV` contains
+`libvulkan_radeon.ps5.a` and its isolation manifest. `PS5_GL_SDK` points to
+the frozen OpenGL SDK's `sdk` folder for the AGC interface.
+
+```sh
+bash tools/wiiu-diagnostic/check-cemu-vulkan-sdk.sh "$CEMU_SOURCE_ARCHIVES" \
+  "$PACBREW_PREFIX" "$PS5_PAYLOAD_SDK" "$PS5_APPLICATION_PIE" \
+  "$RADV_TOOLS" "$RADV_SDK" "$ISOLATED_RADV" "$PS5_GL_SDK" build/wiiu-cemu-vulkan
 ```
 
 ### GameCube and Wii homebrew host assessment

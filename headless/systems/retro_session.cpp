@@ -12,6 +12,7 @@
 #include "homebrew_ps2.h"
 #include "homebrew_psp.h"
 #include "homebrew_vita.h"
+#include "homebrew_vita_folder.h"
 #include "homebrew_wiiu.h"
 #include "rom_archive.h"
 #include "../update_check/self_update_sha256.h"
@@ -355,6 +356,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool psp = launch.core_id == "ppsspp";
     const bool homebrew3ds = launch.core_id == "azahar";
     const bool homebrew_vita = launch.core_id == "vita3k";
+    std::error_code vita_folder_error;
+    const bool vita_folder = homebrew_vita &&
+        std::filesystem::is_directory(std::filesystem::symlink_status(launch.game_path, vita_folder_error));
     const bool homebrew_wiiu = launch.core_id == "cemu";
     const bool homebrew_dol = launch.core_id == "dolphin";
     const bool homebrew_ps2 = launch.core_id == "play";
@@ -367,7 +371,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
                        LowerExtension(std::filesystem::path(launch.game_path)) != ".3dsx"))
         return Fail(std::string(Systems::kHomebrew3dsMediaProblem));
     if (homebrew_vita && (system != Systems::System::psvita ||
-                         LowerExtension(std::filesystem::path(launch.game_path)) != ".vpk"))
+                         (!vita_folder && LowerExtension(std::filesystem::path(launch.game_path)) != ".vpk")))
         return Fail(std::string(Systems::kVitaMediaProblem));
     const auto wiiu_extension = homebrew_wiiu ? LowerExtension(launch.game_path) : std::string{};
     const bool wiiu_bundle = wiiu_extension == ".wuhb";
@@ -483,6 +487,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         if (genesis) rom_limit = kBlastEmMaxCartridge;
         if (dreamcast) rom_limit = 16u << 20;
         if (staged_homebrew) rom_limit = 8u << 20;
+        if (homebrew_vita) rom_limit = Systems::HomebrewVita::kMaxPackageBytes;
         if (homebrew_dol) rom_limit = Systems::HomebrewDol::kMaxDolBytes;
         if (homebrew_ps2) rom_limit = Systems::HomebrewPs2::kMaxElfBytes;
         const auto extension = LowerExtension(game_path);
@@ -498,7 +503,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         }
         if ((read_regular_file || pc_engine || sega_cd || saturn) &&
             ((!homebrew_ps2 && Systems::Describe(system).core != launch.core_id) ||
-             !Systems::Accepts(system, game_path.filename().string()))) {
+             (!vita_folder && !Systems::Accepts(system, game_path.filename().string())))) {
             if (gamewatch) Fail("Choose an MGW simulator from the Game & Watch library.");
             else if (gearsystem) Fail("Choose a Master System or Game Gear cartridge from its matching library.");
             else if (genesis) Fail("Choose a supported cartridge from the Genesis / Mega Drive library.");
@@ -539,6 +544,16 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
                 rom_ = std::move(prepared->image);
             } catch (const std::bad_alloc&) {
                 Fail("There is not enough memory to open this Nintendo 3DS homebrew file.");
+                return failed();
+            }
+        } else if (vita_folder) {
+            try {
+                if (!Systems::HomebrewVita::FolderPackage(rom_).Write(game_path)) {
+                    Fail("The Vita application folder contains unsafe or oversized files, or could not be read.");
+                    return failed();
+                }
+            } catch (const std::bad_alloc&) {
+                Fail("There is not enough memory to open this Vita application folder.");
                 return failed();
             }
         } else if (streamed_disc) {
@@ -716,9 +731,12 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         const auto name = std::string("diagnostic.") + (wiiu_bundle ? "wuhb" : core_extension);
         staged_path = homebrew_work_directory_ + "/" + name;
         if (folder.fd < 0 || !WriteAt(folder.fd, name, rom_) ||
-            (homebrew_vita && !Systems::HomebrewVita::ReadArchiveTitle(staged_path, true)) ||
             (wiiu_bundle && !Systems::HomebrewWiiU::ReadTitle(staged_path, true))) {
             Fail("The homebrew diagnostic could not be staged and verified.");
+            return failed();
+        }
+        if (homebrew_vita && !Systems::HomebrewVita::HasLaunchableArchive(staged_path)) {
+            Fail("The PlayStation Vita homebrew package is invalid or exceeds the supported size.");
             return failed();
         }
         launch_.system_directory = homebrew_work_directory_ + "/system";

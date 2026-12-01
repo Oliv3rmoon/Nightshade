@@ -66,6 +66,20 @@ the publisher key requires a valid raw 64-byte signature for both stable
 and test builds. An absent or invalid signature prevents an update offer.
 The default configuration leaves the key empty for existing release assets.
 
+## Release rollback development
+
+Callers authenticate the archive before passing the staged release and two open
+application-owned directories on one filesystem to the local transaction. Its
+durable manifest records the previous and installed versions, the destination identity, and
+checksums of the managed entries. Rollback restores replaced entries and removes
+entries first introduced by the update. Other files in the app folder stay in
+place. Recovery reverses an interrupted transaction before the commit marker
+and completes the previous-version handoff after that marker.
+
+Run `python3 -B tools/check-release-transaction.py` for the process-interruption
+tests with synthetic installations. The console update and rollback controls
+still need integration and hardware verification.
+
 ## Apps
 
 For Nightshade's Apps (`headless/apps.h`), which install and update other apps from their own

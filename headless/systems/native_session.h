@@ -92,7 +92,7 @@ inline bool NativeCoreIncluded(System system) {
     (void)system;
     return false;
 }
-inline std::string_view NativeMediaProblem(System system, std::string_view game_path) {
+inline std::string_view NativeMediaProblem(System system, std::string_view game_path, bool folder = false) {
     if (system == System::saturn && !game_path.empty() && !IsCdImageExtension(NativeMediaExtension(game_path)))
         return kSaturnMediaProblem;
     if (system == System::dreamcast && !game_path.empty() && NativeMediaExtension(game_path) != ".elf")
@@ -101,13 +101,13 @@ inline std::string_view NativeMediaProblem(System system, std::string_view game_
         return kPspMediaProblem;
     if (system == System::n3ds && !game_path.empty() && NativeMediaExtension(game_path) != ".3dsx")
         return kHomebrew3dsMediaProblem;
-    if (system == System::psvita && !game_path.empty() && NativeMediaExtension(game_path) != ".vpk")
+    if (system == System::psvita && !folder && !game_path.empty() && NativeMediaExtension(game_path) != ".vpk")
         return kVitaMediaProblem;
     return {};
 }
 inline std::string NativeSetupProblem(System system, const std::string& data_directory,
-                                      std::string_view game_path = {}) {
-    if (const auto problem = NativeMediaProblem(system, game_path); !problem.empty()) return std::string(problem);
+                                      std::string_view game_path = {}, bool folder = false) {
+    if (const auto problem = NativeMediaProblem(system, game_path, folder); !problem.empty()) return std::string(problem);
     return NativeFirmwareProblem(system, data_directory, game_path);
 }
 bool HasNativeFrameResume(System system, std::string_view profile_key, std::string_view game_key);

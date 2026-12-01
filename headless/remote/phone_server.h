@@ -5,6 +5,8 @@
 #include "../systems/catalog.h"
 
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace Nightshade::PhoneTransfer {
 
@@ -20,6 +22,8 @@ struct ServerConfig {
     std::string hostname;
     std::string certificate;
     std::string private_key;
+    std::string milestones_file;
+    std::vector<std::string> recent_frames;
 };
 
 class Server {

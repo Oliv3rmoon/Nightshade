@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "switch_pause.h"
+#include "switch_pause_menu.h"
 
 #include <array>
 #include <cassert>
@@ -164,6 +165,40 @@ void WorkerFailureRequestsExit() {
     owner.Acknowledge(Take(owner, Work::drain_renderer), false, start + 3ms);
     assert(owner.State() == Phase::exiting && owner.TakeEmergencyExit());
 }
+
+void MenuTicketAndControllerRelease() {
+    MenuSurface menu;
+    const auto first = menu.Open();
+    const auto first_request = menu.Request();
+    assert(MenuSurface::Ticket(menu.Request()) == first && MenuSurface::Choice(menu.Request()) == Item::resume);
+    menu.Hide();
+    const auto second = menu.Open();
+    const auto second_resume = menu.Request();
+    menu.Report(first_request, MenuSurface::Result::shown);
+    assert(first != second && menu.Shown(second_resume) == MenuSurface::Result::waiting);
+    menu.Report(second_resume, MenuSurface::Result::shown);
+    menu.Select(second, Item::library);
+    assert(menu.Shown(menu.Request()) == MenuSurface::Result::waiting);
+    menu.Report(menu.Request(), MenuSurface::Result::shown);
+    assert(menu.Shown(menu.Request()) == MenuSurface::Result::shown && MenuSurface::Choice(menu.Request()) == Item::library);
+    menu.Hide();
+    assert(!menu.Request());
+
+    MenuInput input;
+    assert(!input.Filter(1));
+    input.Capture(true);
+    assert(input.Filter(1) && !input.TakePressed());
+    assert(input.Filter(0) && input.Filter(2) && input.TakePressed() == 2);
+    assert(input.Filter(2) && !input.TakePressed());
+    input.Capture(false);
+    assert(input.Filter(2) && !input.TakePressed());
+    assert(!input.Filter(0) && !input.Filter(2));
+    MenuInput connected_during_pause;
+    connected_during_pause.Capture(true, true);
+    assert(connected_during_pause.Filter(2) && !connected_during_pause.TakePressed());
+    assert(connected_during_pause.Filter(0) && connected_during_pause.Filter(2) &&
+           connected_during_pause.TakePressed() == 2);
+}
 } // namespace
 
 int main() {
@@ -173,5 +208,6 @@ int main() {
     BoundedTimeouts();
     EmergencyExitAtEveryPhase();
     WorkerFailureRequestsExit();
+    MenuTicketAndControllerRelease();
     std::puts("PASS: Switch owner pause drains producers in order, verifies resume, rejects stale work and delivers one emergency exit");
 }

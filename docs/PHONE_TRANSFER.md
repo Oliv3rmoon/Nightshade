@@ -1,4 +1,4 @@
-# Browser game transfer
+# Browser transfer
 
 Nightshade receives a game into one registered game folder at a time. The
 browser checks the file's SHA-256 in 1 MiB chunks. Nightshade keeps the partial
@@ -26,7 +26,7 @@ Your phone or computer must resolve that hostname to the console's address.
 Open the system picker, enter **Game folders** for the target system, select
 a registered folder (or highlight **Find games** to use the default), and press
 **Triangle / Phone transfer**. The QR code pairs the browser with that transfer
-session. Keep the pairing screen open while sending. **Circle** closes the
+session. Keep the pairing screen open during a transfer. **Circle** closes the
 receiver. The app starts a new pairing session each time.
 
 For a PlayStation Vita homebrew package, select **PS Vita** and send the
@@ -39,10 +39,19 @@ destination's `.nightshade-upload` folder. Choose a filesystem with hard-link
 support so the receiver can publish a verified file without replacing an
 existing game. Partial data stays staged if the filesystem refuses publication.
 
-The receiver serves game uploads on a trusted HTTPS connection. Browser transfers
-for keys and saves, and downloads of saves, screenshots, and logs, are still
-pending. The host receiver and launcher interface have separate tests.
-On-console network and filesystem checks are pending.
+## Downloads
+
+The paired browser offers recent gameplay screenshots for the active profile
+when classic sessions have captured them. Screenshots download as 320×180 BMP
+files. The optional run log lists the stages Nightshade recorded during the
+current run. The list reflects what was available when the pairing screen opened.
+
+Keep the pairing link with the browser you intend to use. Each browser that
+pairs over the trusted HTTPS connection can send a game and download the listed
+files while the pairing screen is open.
+
+Browser transfers for keys and saves are planned. The host receiver and launcher
+interface have separate tests. On-console network and filesystem checks are pending.
 
 ## Host verification
 

@@ -157,6 +157,10 @@ extern "C" unsigned long long eden_dmb_dropped, eden_checkbit_fused;
 #include "stop_limit.h"
 #include "guest_progress.h"
 #include "switch_pause_eden_fixture.h"
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+#include "switch_pause_session.h"
+#include "systems/presentation.h"
+#endif
 namespace Common {
 bool SparseTablesAvailable() noexcept; // src/memory_pages.cpp
 void SetGuestMemoryService(bool on, bool scan, bool dedup) noexcept; // src/guest_memory_service.inc
@@ -878,6 +882,7 @@ int main(int argc, char** argv) {
             Eden::Stall::Progress(name);
 #endif
             std::fprintf(report, "%s\tPASS\n", name);
+            if (report != stdout) std::fflush(report);
 #ifdef PS5_NATIVE
             const auto mono_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -1979,6 +1984,26 @@ int main(int argc, char** argv) {
 #if defined(EDEN_DEV_PROFILE) && defined(PS5_NATIVE)
                 Eden::Stall::Trace("main gpu_start");
 #endif
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+                const bool can_pause = pad && game && window.SupportsPauseMenu() && !streamed &&
+                    rooms.GetSnapshot().phase != Eden::Multiplayer::Phase::Connected && system.GPU().IsAsync() &&
+                    system.Kernel().ApplicationProcess();
+                std::uint32_t pause_select = 0, pause_back = 0;
+                if (can_pause) {
+                    const auto prefs = Eden::PreferencesFor(game_title);
+                    auto& surface = window.PauseMenu();
+                    surface.enabled = true;
+                    surface.title = std::filesystem::path(rom_name).stem().string();
+                    surface.font_path = Eden::AppFile("ui/fonts/montserrat-medium.pefont");
+                    surface.access = {prefs.large_text, prefs.high_contrast, prefs.reduce_motion};
+                    const auto select = prefs.menu_bind[Eden::menu_select];
+                    const auto back = prefs.menu_bind[Eden::menu_back];
+                    pause_select = Nightshade::Retro::PadMask(select);
+                    pause_back = Nightshade::Retro::PadMask(back);
+                    surface.confirm = Nightshade::Retro::PadButtonName(select);
+                    surface.back = Nightshade::Retro::PadButtonName(back);
+                }
+#endif
                 system.GPU().Start();
 #if defined(EDEN_DEV_PROFILE) && defined(PS5_NATIVE)
                 Eden::Stall::Trace("main gpu_started");
@@ -2163,6 +2188,23 @@ int main(int argc, char** argv) {
                 [[maybe_unused]] double session_seconds = 0;  // guest-fault relaunch (PS5 only)
                 std::jthread input_worker;
                 if (pad) input_worker = std::jthread([&](std::stop_token stop) {
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+                    using namespace Eden::SwitchPause;
+                    std::optional<Session> pause;
+                    if (auto* process = can_pause ? system.Kernel().ApplicationProcess() : nullptr) {
+                        try {
+                            pause.emplace(system.CoreTiming(), system.Kernel(), *process, system.GPU());
+                        } catch (...) {
+                            Eden::Report("pause", "Could not start the Switch pause controller");
+                        }
+                    }
+                    auto& pause_menu = window.PauseMenu();
+                    bool pause_active = false, leave_when_resumed = false;
+                    std::uint64_t menu_ticket = 0;
+                    Item menu_item = Item::resume;
+                    Owner::Clock::time_point show_deadline{};
+                    SCOPE_EXIT { pause_menu.Hide(); pad->CaptureMenu(false); };
+#endif
 #ifdef EDEN_DEV_PROFILE
                     // The timed input replay drives the profile's own title (EDEN_DEV_PROFILE_TITLE);
                     // other development titles take runner commands (compat-input.txt).
@@ -2278,7 +2320,58 @@ int main(int argc, char** argv) {
 #ifdef PS5_NATIVE
                         room_lost = rooms.GameConnectionLost();
 #endif
-                        if (pad->TakeReturnToMenu() || room_lost) {
+                        bool leave = pad->TakeReturnToMenu();
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+                        if (pause && !room_lost && (leave || pause_active)) {
+                            const auto now = Owner::Clock::now();
+                            if (!pause_active) {
+                                pause_active = true;
+                                pad->CaptureMenu(true);
+                                pause->Request(Intent::pause);
+                            }
+                            leave = false;
+                            pause->Tick(now);
+                            if (pause->TakeEmergencyExit()) {
+                                Eden::Report("pause", "Switch pause could not safely resume; returning to the library");
+                                leave = true;
+                            } else if (pause->State() == Phase::running) {
+                                pause_menu.Hide();
+                                menu_ticket = 0;
+                                pause_active = false;
+                                pad->CaptureMenu(false);
+                                leave = std::exchange(leave_when_resumed, false);
+                            } else if (pause->State() == Phase::paused) {
+                                if (!menu_ticket) {
+                                    menu_ticket = pause_menu.Open();
+                                    menu_item = Item::resume;
+                                    show_deadline = now + std::chrono::milliseconds(450);
+                                }
+                                const auto buttons = pad->TakeMenuPresses();
+                                const auto shown = pause_menu.Shown(pause_menu.Request());
+                                if (buttons & pause_back) {
+                                    pause_menu.Hide();
+                                    pause->Request(Intent::resume);
+                                } else if (shown == MenuSurface::Result::shown) {
+                                    if (buttons & pause_select) {
+                                        leave_when_resumed = menu_item == Item::library;
+                                        pause_menu.Hide();
+                                        pause->Request(Intent::resume);
+                                    } else if (buttons & (ps5::pad::kButtonUp | ps5::pad::kButtonDown)) {
+                                        menu_item = menu_item == Item::resume ? Item::library : Item::resume;
+                                        pause_menu.Select(menu_ticket, menu_item);
+                                        show_deadline = now + std::chrono::milliseconds(450);
+                                    }
+                                } else if (shown == MenuSurface::Result::failed || now >= show_deadline) {
+                                    Eden::Report("pause", "Switch pause display did not become ready; resuming the game");
+                                    pause_menu.Hide();
+                                    pause->Request(Intent::resume);
+                                }
+                            } else {
+                                (void)pad->TakeMenuPresses();
+                            }
+                        }
+#endif
+                        if (leave || room_lost) {
                             // From here the player is waiting to leave (stop_limit.h).
                             Eden::StopLimit::Begin();
                             std::lock_guard lock(completion->mutex);

@@ -172,6 +172,7 @@ void Pad::OpenSlot(std::size_t player, int user) {
         return;
     }
     slots[player] = {user, handle};
+    slots[player].pause_menu.Capture(menu_captured, true);
     ps5::pad::ControllerInformation info{};
     if (scePadGetControllerInformation(handle, &info) == 0)
         slots[player].touch_width = info.touchpad.resolution_x;
@@ -301,6 +302,18 @@ void Pad::Close() {
     connection_changes = 0;
     if (owns_user_service) { sceUserServiceTerminate(); owns_user_service = false; }
 }
+void Pad::CaptureMenu(bool active) {
+    if (menu_captured == active) return;
+    menu_captured = active;
+    for (auto& slot : slots) {
+        slot.pause_menu.Capture(active);
+        slot.last_buttons = 0;
+        slot.select_held = false;
+        slot.select_pulse = 0;
+        if (active && slot.haptics) slot.haptics->Submit(HapticLevels{});
+    }
+}
+
 bool Pad::Poll() {
     if (GameplayTest::Replaying()) {
         // A recorded session drives the pad instead of the controller (gameplay_test.h). The
@@ -331,7 +344,7 @@ bool Pad::Poll() {
             continue;
         }
         PadEngine::Rumble rumble;
-        if (engine->TakeRumble(player, rumble)) {
+        if (engine->TakeRumble(player, rumble) && !menu_captured) {
             const HapticLevels levels{.large = rumble.large,
                                       .small = rumble.small,
                                       .large_amplitude = rumble.large_amplitude,
@@ -448,6 +461,8 @@ void Pad::Consume(std::size_t player, std::span<const ps5::pad::Data> samples) {
     for (const auto& raw : samples) {
         if (recording) GameplayTest::Record(raw);
         auto sample = is_usable(raw) ? raw : neutral_data(raw.timestamp_us);
+        const bool captured = slot.pause_menu.Filter(sample.buttons);
+        if (captured) sample = neutral_data(raw.timestamp_us);
         const auto pressed = sample.buttons;
         // Latch the click side before checking shortcuts, including simultaneous presses.
         const bool touch = (pressed & kButtonTouchPad) != 0;
@@ -479,7 +494,7 @@ void Pad::Consume(std::size_t player, std::span<const ps5::pad::Data> samples) {
             if (!slot.touch_chord && !slot.select_held) slot.select_pulse = kSelectTapPolls + 1;
             slot.select_held = false;
         }
-        if (!is_usable(raw)) {
+        if (captured || !is_usable(raw)) {
             // A controller that went away neither tapped nor holds anything.
             slot.select_pulse = 0;
             slot.select_held = false;
@@ -568,7 +583,7 @@ void Pad::Consume(std::size_t player, std::span<const ps5::pad::Data> samples) {
         // Motion: acceleration in G and angular velocity in rad/s, mapped to Eden's axes and units
         // the way its SDL driver maps a DualSense.
         auto& last_motion = slots[player].last_motion_us;
-        if (!is_usable(raw)) {
+        if (captured || !is_usable(raw)) {
             // Away (disconnected, or input taken by the system): stop, rather than keep turning.
             if (last_motion) engine->SetMotionAtRest(player);
             last_motion = 0;

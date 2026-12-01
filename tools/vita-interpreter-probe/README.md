@@ -123,6 +123,7 @@ core="$work/core/lib/vita3k_libretro.so"
 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B \
   tools/check-retro-session.py "$core" --core-id vita3k \
   --vita-vpk build/vita-diagnostic/ripple-lights.vpk \
+  --vita-audio-vpk build/vita-diagnostic/pulse-beacon.vpk \
   --vita-interpreter-sha256 "$(sha256sum "$core" | cut -d ' ' -f1)"
 ```
 
@@ -131,6 +132,13 @@ Mesa in surfaceless mode. The tested libretro library used the freestanding
 bridge and contained no Dynarmic backend symbols. The original VPK booted,
 responded to Cross, closed, and reopened with the frontend graphics state
 restored.
+
+The second original fixture, Pulse Beacon, sends 128-frame stereo buffers from
+Vita's audio API. It fills the queue faster than the frontend reads it. The
+checker requires at least 4,096 consecutive bit-exact 48 kHz sample pairs while
+checking the display and Cross input. The bridge now waits for both time budget
+and ring capacity before accepting another buffer. A stop wakes the waiting
+producer and ends its enqueue.
 
 ## Check the statically linked core on Linux
 
@@ -199,7 +207,8 @@ NIGHTSHADE_ENABLE_VITA3K=ON NIGHTSHADE_VITA3K_BUILD="$work/bundle" \
   bash tools/build-headless-native.sh --graphics
 ```
 
-The adapter is limited to original Vita homebrew VPKs and uses Nightshade's
-scoped storage and OpenGL session. The SDK link probe verified all 25 libretro
+The adapter accepts compatible Vita homebrew VPKs and unpacked application
+folders. It stages the selected content in Nightshade's scoped OpenGL session.
+The SDK link probe verified all 25 libretro
 entry points and resolved all runtime imports. Checking launch, controller
 response, video, and return to the library requires a PS5 console.

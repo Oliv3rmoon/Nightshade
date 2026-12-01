@@ -5,6 +5,9 @@
 #include <future>
 #include <functional>
 #include "core/frontend/emu_window.h"
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+#include "switch_pause_menu.h"
+#endif
 
 namespace VideoCore { class RendererBase; }
 namespace Core { class System; }
@@ -19,6 +22,10 @@ public:
 #endif
     void CheckPresentation(Core::Frontend::GraphicsContext& context);
     void SetSystem(Core::System& value) { system = &value; }
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+    bool SupportsPauseMenu() const { return !vulkan; }
+    SwitchPause::MenuSurface& PauseMenu() { return pause_menu; }
+#endif
     std::shared_future<bool> CaptureNextFrame(VideoCore::RendererBase& renderer,
                                             std::function<void()> on_complete);
     bool IsShown() const override { return true; }
@@ -36,5 +43,8 @@ private:
     mutable std::atomic<bool> window_context{};
     EGLSurface surface{EGL_NO_SURFACE};
     Core::System* system{};
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+    mutable SwitchPause::MenuSurface pause_menu;
+#endif
 };
 }
