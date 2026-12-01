@@ -160,6 +160,13 @@ ScanResult Scan(const std::vector<Root>& roots, const ScanOptions& options = {},
 // Re-resolve immediately before launch: removed media and symlinks changed since a scan
 // must not launch a different file. Empty for unknown, ambiguous or inaccessible roots.
 std::optional<Game> Resolve(std::string_view key, const std::vector<Root>& roots);
+struct PreparedHomebrew3ds {
+    Game game;
+    std::vector<std::uint8_t> image;
+};
+// Prepare the exact bytes of a selected plain Nintendo 3DS homebrew program.
+// Keep the returned bytes unchanged when passing them to an emulator.
+std::optional<PreparedHomebrew3ds> PrepareHomebrew3ds(std::string_view key, const std::vector<Root>& roots);
 std::vector<Root> DefaultRoots(const std::string& data);
 
 } // namespace Nightshade::Systems

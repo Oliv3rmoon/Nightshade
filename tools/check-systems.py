@@ -17,7 +17,8 @@ with tempfile.TemporaryDirectory(prefix="nightshade-systems-") as temp:
     executable = Path(temp) / "check-systems"
     command = [os.environ.get("CXX", "c++"), "-std=c++20", "-Wall", "-Wextra", "-Werror", "-g",
                str(root / "headless/systems/catalog.cpp"),
-               str(root / "headless/systems/catalog_check.cpp"), "-o", str(executable)]
+               str(root / "headless/systems/catalog_check.cpp"),
+               str(root / "headless/systems/homebrew_3ds_check.cpp"), "-o", str(executable)]
     # GCC's libstdc++ uses include_next for libc headers; promoting /usr/include to
     # an explicit -isystem path breaks that ordering. It is already searched.
     if include != "/usr/include":

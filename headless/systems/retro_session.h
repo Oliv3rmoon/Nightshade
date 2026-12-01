@@ -99,6 +99,7 @@ struct Launch {
     std::string settings_directory{}; // separate per-system/player configuration, not game media
     std::string save_profile_key{}; // persisted player identity required for snapshot capture
     bool compatibility_report = false;
+    std::optional<Systems::Root> homebrew3ds_root{}; // confirmed library root for the experimental 3DSX core
 };
 // The caller owns the evaluator until the game has closed. The set revision
 // identifies the exact definitions and provider progress format for this game.
@@ -235,6 +236,7 @@ private:
     bool (*update_option_display_)() = nullptr;
     bool updating_option_display_ = false;
     std::string save_base_, error_, core_error_;
+    std::string homebrew3ds_work_directory_;
     std::string save_files_directory_;
     SaveFiles save_files_;
     SaveReadiness save_readiness_ = SaveReadiness::current;

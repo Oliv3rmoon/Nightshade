@@ -139,6 +139,10 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   Preserve `LICENSE.TXT`, the upstream source notices, and each submodule's
   license and notices with an assessment build. Include the matching core and
   dependency archives, patches and build instructions when distributing it.
+- **[Azahar](https://github.com/azahar-emu/azahar)** and the Citra contributors.
+  The Nintendo 3DS development assessment pins its fork, dependencies and patch
+  in `tools/retro-azahar-dev.json`. The source closure retains `license.txt`,
+  individual source notices, and the pinned dependencies' licenses.
 - **[mGBA](https://github.com/libretro/mgba)** by endrift and contributors,
   MPL-2.0, is the direct upstream input for the in-development Game Boy, Game Boy
   Color and Game Boy Advance backend. Its source revision is pinned in

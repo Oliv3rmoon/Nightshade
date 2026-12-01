@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "catalog.h"
+#include "directory_fd.h"
 #include "frontend_media.h"
-#include "homebrew_3ds.h"
+#include "homebrew_3ds_exec.h"
 #include "homebrew_wiiu.h"
 #include "optical_disc.h"
 #include "probe_cache.h"
@@ -354,6 +355,38 @@ std::optional<Game> Resolve(std::string_view key, const std::vector<Root>& roots
         if (error || fs::is_symlink(status)) return {};
     }
     return Inspect(*found, base, identity->relative);
+}
+
+std::optional<PreparedHomebrew3ds> PrepareHomebrew3ds(std::string_view key, const std::vector<Root>& roots) {
+    auto game = Resolve(key, roots);
+    if (!game || game->system != System::n3ds || game->format != "3DSX" ||
+        !game->bytes || game->bytes > kMaxHomebrew3dsFileSize) return {};
+
+    struct File {
+        int fd;
+        ~File() { if (fd >= 0) ::close(fd); }
+    };
+    const fs::path path = game->path;
+    int failure;
+    const File directory{OpenDirectoryNoLinks(path.parent_path().native(), failure)};
+    if (directory.fd < 0) return {};
+    const File file{::openat(directory.fd, path.filename().c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)};
+    struct stat info{};
+    if (file.fd < 0 || ::fstat(file.fd, &info) || !S_ISREG(info.st_mode) || info.st_size < 0 ||
+        static_cast<std::uintmax_t>(info.st_size) != game->bytes) return {};
+
+    std::vector<std::uint8_t> image(static_cast<std::size_t>(info.st_size));
+    for (std::size_t done = 0; done < image.size();) {
+        const auto count = ::read(file.fd, image.data() + done, image.size() - done);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return {};
+        done += static_cast<std::size_t>(count);
+    }
+    struct stat after{};
+    if (::fstat(file.fd, &after) || after.st_size != info.st_size ||
+        after.st_mtime != info.st_mtime || after.st_ctime != info.st_ctime ||
+        !InspectHomebrew3dsExecutable(image)) return {};
+    return PreparedHomebrew3ds{std::move(*game), std::move(image)};
 }
 
 ScanResult Scan(const std::vector<Root>& roots, const ScanOptions& options, ProbeCache* cache) {

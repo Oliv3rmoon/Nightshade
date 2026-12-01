@@ -22,7 +22,8 @@ checks = {"fceumm": "retro_nes_check.cpp", "bsnes": "retro_snes_check.cpp", "mgb
           "melondsds": "retro_ds_check.cpp", "mesen": "retro_vs_check.cpp", "mesens": "retro_satellaview_check.cpp",
           "swanstation": "retro_ps1_check.cpp", "gearsystem": "retro_gearsystem_check.cpp",
           "mednafen_pce": "retro_pce_check.cpp", "gw": "retro_gw_check.cpp", "blastem": "retro_genesis_check.cpp",
-          "geolith": "retro_neogeo_check.cpp", "mednafen_saturn": "retro_saturn_check.cpp", "ppsspp": "retro_psp_check.cpp"}
+          "geolith": "retro_neogeo_check.cpp", "mednafen_saturn": "retro_saturn_check.cpp",
+          "ppsspp": "retro_psp_check.cpp", "azahar": "retro_azahar_check.cpp"}
 parser.add_argument("--core-id", choices=checks, default="mgba")
 parser.add_argument("--host-architecture", choices=["arm64", "x86_64"],
                     help="Compile the macOS session check for this core architecture")
@@ -40,7 +41,7 @@ if args.ds_jit and args.core_id != "melondsds":
     parser.error("--ds-jit requires --core-id melondsds")
 if (args.psp_elf and (args.core_id != "ppsspp" or not args.psp_elf.is_file())) or (args.core_id == "ppsspp" and not args.psp_elf):
     parser.error("--core-id ppsspp requires the original --psp-elf fixture")
-if args.seven_zip and (args.core_id in {"melondsds", "swanstation", "mednafen_saturn", "ppsspp"} or not args.seven_zip.is_file()):
+if args.seven_zip and (args.core_id in {"melondsds", "swanstation", "mednafen_saturn", "ppsspp", "azahar"} or not args.seven_zip.is_file()):
     parser.error("--seven-zip needs an existing archiver executable and a supported cartridge core")
 if args.chdman and (args.core_id not in {"swanstation", "mednafen_pce", "blastem", "mednafen_saturn"} or not args.chdman.is_file()):
     parser.error("--chdman needs an existing executable and a supported CD core")

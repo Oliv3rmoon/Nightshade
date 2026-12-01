@@ -325,6 +325,8 @@ static std::string HomebrewMetadata(std::u16string_view english, std::u16string_
     return fixture;
 }
 
+void CheckHomebrew3dsExecutable(const std::filesystem::path& path);
+
 static void ThreeDsHomebrewTitles(const fs::path& base) {
     const auto folder = base / "3ds-homebrew";
     const std::vector<Root> roots{{System::n3ds, "usb", folder.string()}};
@@ -1269,6 +1271,7 @@ int main(int argc, char** argv) {
     AdditionalCatalogFormats(base);
     ThreeDsHomebrewTitles(base);
     WiiUHomebrewTitles(base);
+    CheckHomebrew3dsExecutable(base / "3ds-executable/Lantern Grove.3DSX");
     ArchiveCatalogFormats(base);
     IncrementalProbes(base);
     std::cout << "PASS: 33-system catalog, stable identities, planned roots and launch gating, mixed library, folder dumps, media removal, symlink replacement, limits, cancellation, strict configuration, disc classification, 3DSX titles, Wii U casing, Switch 2 NUP listing, classic ZIP and 7z routing, media pruning and incremental header probes\n";
