@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from retro_host_archive import archive_objects
 
 root = Path(__file__).resolve().parents[1]
 includes = [os.environ.get("JSON_INCLUDE"), "/usr/include", "/usr/local/include", "/opt/homebrew/include"]
@@ -24,10 +25,11 @@ with tempfile.TemporaryDirectory(prefix="nightshade-game-folders-") as temporary
     subprocess.run([os.environ.get("CC", "cc"), "-std=c11", *instrumentation, "-c",
                     root / "headless/update_check/self_update_sha256.c", "-o", digest], check=True)
     systems = root / "headless/systems"
+    codecs = archive_objects(root, temporary, seven_zip=False)
     for name, dependency in (("discovery", []), ("library_roots", [digest, systems / "discovery.cpp"])):
         executable = work / (name + "-check")
         fixtures = work / (name + "-fixtures")
         fixtures.mkdir()
         subprocess.run([*flags, *instrumentation, systems / "catalog.cpp", systems / (name + ".cpp"),
-                        systems / (name + "_check.cpp"), *dependency, "-o", executable], check=True)
+                        systems / (name + "_check.cpp"), *dependency, *codecs, "-o", executable], check=True)
         subprocess.run([executable, fixtures], check=True, timeout=30)
