@@ -445,6 +445,22 @@ bool FakeServices::folders(const std::string &directory, std::vector<std::string
     return true;
 }
 
+ui::SystemSetup FakeServices::system_setup(System system) {
+    ui::SystemSetup result;
+    result.engine_available = system == System::switch1 || system == System::nes || system == System::gb;
+    if (system == System::switch1) {
+        result.folders.push_back({games_folder() + "/roms", true});
+        result.firmware = setup_details();
+        result.firmware_problem = !setup_ready;
+        return result;
+    }
+    result.folders.push_back({std::string("/data/prosperoeden/systems/") +
+                              std::string(Nightshade::Systems::Describe(system).id) + "/games", false});
+    for (const auto& root : managed_game_folders(system)) result.folders.push_back({root.path, true});
+    if (result.engine_available) result.firmware = tr("No required firmware");
+    return result;
+}
+
 std::vector<Nightshade::Systems::Root> FakeServices::managed_game_folders(System system) {
     const std::lock_guard lock(discovered_folders_lock_);
     auto folders = discovered_folders_;

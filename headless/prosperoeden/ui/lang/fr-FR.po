@@ -300,6 +300,10 @@ msgstr "Dossier des codes de triche"
 msgid "Confirm"
 msgstr "Confirmer"
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr "Émulateur"
+
 #: pe/ui/game_folders.cpp
 msgid "Find games"
 msgstr "Rechercher des jeux"
@@ -316,6 +320,10 @@ msgstr "Dossiers trouvés"
 msgid "Game folders"
 msgstr "Dossiers de jeux"
 
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
+msgstr "Aucun micrologiciel requis"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Limite de recherche atteinte. Les résultats peuvent être incomplets."
@@ -327,6 +335,10 @@ msgstr "Rechercher dans ce dossier"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Ne plus utiliser ce dossier ?"
+
+#: pe/ui/systems.cpp
+msgid "System setup"
+msgstr "Configuration du système"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

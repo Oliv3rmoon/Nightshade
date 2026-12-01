@@ -176,6 +176,7 @@ class Launcher
         quick,        // a game's Quick settings: Play, Start in safe mode, its common video settings (quick.cpp)
         community,    // the community's Discord server, named once at a start of the app (community.cpp)
         systems,      // filter the unified library by console
+        system_setup, // check the selected console's engine, game folders and firmware
         game_folders, // discover and keep additional folders for a console
         system_game,  // details and actions for a game outside the Switch backend
         cover_art,    // local custom cover browser and preview
@@ -535,6 +536,9 @@ class Launcher
     void open_systems();
     void press_systems(Key key);
     void draw_systems(Canvas& c, float opened);
+    void open_system_setup();
+    void press_system_setup(Key key);
+    void draw_system_setup(Canvas& c, float opened);
     void open_system_game(int index);
     void press_system_game(Key key);
     void draw_system_game(Canvas& c, float opened);
@@ -867,6 +871,8 @@ class Launcher
     int library_filter_ = 0;           // 0 every game, 1 recently played, 2 favorites
     int library_system_ = 0;           // 0 all systems, otherwise kSystems index + 1
     int system_choice_ = 0;
+    SystemSetup system_setup_;
+    ListView system_setup_rows_;
     enum class FolderMode { saved, browse, results };
     FolderMode folder_mode_ = FolderMode::saved;
     Nightshade::Systems::System folder_system_ = Nightshade::Systems::System::switch1;

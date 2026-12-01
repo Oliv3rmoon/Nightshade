@@ -38,7 +38,7 @@ while their engines are being integrated.
 
 ### Setup and settings
 
-- **A setup check for every system** - one screen that says what each system still needs and names the exact file and folder. It checks that a key or firmware file is the right one, not just that something is there, and a missing Switch key never holds up another system. *Planned.*
+- **A setup check for every system** - highlight a system in the Library picker and press Square. See whether the engine is included, which game folders are readable, and the key or firmware requirements the build can check. Switch startup checks apply to Switch. *Built and host-tested.*
 - **Folders and defaults for every system** - choose each system's games folder in Settings, and set defaults per system with per-game changes on top that can always be reset. *Planned.* Per-game core settings before launch. *Built.*
 
 ### Playing

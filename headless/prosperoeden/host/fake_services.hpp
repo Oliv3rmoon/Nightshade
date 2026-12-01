@@ -517,6 +517,7 @@ class FakeServices : public ui::Services
         return {wallpapers_directory_};
     }
     bool folders(const std::string &directory, std::vector<std::string> *names) override;
+    ui::SystemSetup system_setup(Nightshade::Systems::System system) override;
     std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System system) override;
     Nightshade::Systems::DiscoveryResult discover_game_folders(
         Nightshade::Systems::System system, const std::string& directory, const std::atomic<bool>& stop) override;

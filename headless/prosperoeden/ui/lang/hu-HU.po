@@ -300,6 +300,10 @@ msgstr "Csalások mappája"
 msgid "Confirm"
 msgstr "Megerősítés"
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr "Emulátor"
+
 #: pe/ui/game_folders.cpp
 msgid "Find games"
 msgstr "Játékok keresése"
@@ -316,6 +320,10 @@ msgstr "Talált mappák"
 msgid "Game folders"
 msgstr "Játékmappák"
 
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
+msgstr "Nem szükséges firmware"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "A keresés elérte a határt. A találatok hiányosak lehetnek."
@@ -327,6 +335,10 @@ msgstr "Keresés ebben a mappában"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Ne használjuk tovább ezt a mappát?"
+
+#: pe/ui/systems.cpp
+msgid "System setup"
+msgstr "Rendszer beállítása"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

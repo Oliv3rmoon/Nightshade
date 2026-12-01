@@ -300,6 +300,10 @@ msgstr "Pasta de batotas"
 msgid "Confirm"
 msgstr "Confirmar"
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr "Emulador"
+
 #: pe/ui/game_folders.cpp
 msgid "Find games"
 msgstr "Pesquisar jogos"
@@ -316,6 +320,10 @@ msgstr "Pastas encontradas"
 msgid "Game folders"
 msgstr "Pastas de jogos"
 
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
+msgstr "Não é necessário firmware"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Limite de pesquisa atingido. Os resultados podem estar incompletos."
@@ -327,6 +335,10 @@ msgstr "Pesquisar nesta pasta"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Deixar de utilizar esta pasta?"
+
+#: pe/ui/systems.cpp
+msgid "System setup"
+msgstr "Configuração do sistema"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

@@ -300,6 +300,10 @@ msgstr "Cheatmap"
 msgid "Confirm"
 msgstr "Bevestigen"
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr "Emulator"
+
 #: pe/ui/game_folders.cpp
 msgid "Find games"
 msgstr "Games zoeken"
@@ -316,6 +320,10 @@ msgstr "Gevonden mappen"
 msgid "Game folders"
 msgstr "Gamemappen"
 
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
+msgstr "Geen firmware vereist"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Zoeklimiet bereikt. De resultaten kunnen onvolledig zijn."
@@ -327,6 +335,10 @@ msgstr "Zoeken in deze map"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Deze map niet meer gebruiken?"
+
+#: pe/ui/systems.cpp
+msgid "System setup"
+msgstr "Systeem instellen"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

@@ -97,6 +97,7 @@ public:
     bool set_files_folder(const std::string& directory) override;
     std::string games_folder() override;
     int filesystem_access() override;
+    pe::ui::SystemSetup system_setup(Nightshade::Systems::System system) override;
     std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System system) override;
     Nightshade::Systems::DiscoveryResult discover_game_folders(
         Nightshade::Systems::System system, const std::string& directory, const std::atomic<bool>& stop) override;

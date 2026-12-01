@@ -288,6 +288,18 @@ msgstr "Cheat"
 msgid "Cheats folder"
 msgstr "Folder cheat"
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr "Emulator"
+
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
+msgstr "Perisian tegar tidak diperlukan"
+
+#: pe/ui/systems.cpp
+msgid "System setup"
+msgstr "Persediaan sistem"
+
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp
 msgid "Unnamed mod"

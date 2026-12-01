@@ -300,6 +300,10 @@ msgstr "Cheat-Ordner"
 msgid "Confirm"
 msgstr "Bestätigen"
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr "Emulator"
+
 #: pe/ui/game_folders.cpp
 msgid "Find games"
 msgstr "Spiele suchen"
@@ -316,6 +320,10 @@ msgstr "Gefundene Ordner"
 msgid "Game folders"
 msgstr "Spieleordner"
 
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
+msgstr "Keine Firmware erforderlich"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Suchlimit erreicht. Die Ergebnisse können unvollständig sein."
@@ -327,6 +335,10 @@ msgstr "Diesen Ordner durchsuchen"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Diesen Ordner nicht mehr verwenden?"
+
+#: pe/ui/systems.cpp
+msgid "System setup"
+msgstr "Systemeinrichtung"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

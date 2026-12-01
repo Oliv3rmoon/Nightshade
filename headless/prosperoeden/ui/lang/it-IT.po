@@ -300,6 +300,10 @@ msgstr "Cartella dei trucchi"
 msgid "Confirm"
 msgstr "Conferma"
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr "Emulatore"
+
 #: pe/ui/game_folders.cpp
 msgid "Find games"
 msgstr "Cerca giochi"
@@ -316,6 +320,10 @@ msgstr "Cartelle trovate"
 msgid "Game folders"
 msgstr "Cartelle dei giochi"
 
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
+msgstr "Nessun firmware richiesto"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Limite di ricerca raggiunto. I risultati potrebbero essere incompleti."
@@ -327,6 +335,10 @@ msgstr "Cerca in questa cartella"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Non usare più questa cartella?"
+
+#: pe/ui/systems.cpp
+msgid "System setup"
+msgstr "Configurazione del sistema"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

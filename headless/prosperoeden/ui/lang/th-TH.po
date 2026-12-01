@@ -288,6 +288,18 @@ msgstr "สูตรโกง"
 msgid "Cheats folder"
 msgstr "โฟลเดอร์​สูตรโกง"
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr "โปรแกรมจำลอง"
+
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
+msgstr "ไม่ต้องใช้เฟิร์มแวร์"
+
+#: pe/ui/systems.cpp
+msgid "System setup"
+msgstr "การตั้งค่าระบบ"
+
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp
 msgid "Unnamed mod"

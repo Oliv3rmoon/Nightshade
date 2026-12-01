@@ -300,6 +300,10 @@ msgstr "Fuskmapp"
 msgid "Confirm"
 msgstr "Bekräfta"
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr "Emulator"
+
 #: pe/ui/game_folders.cpp
 msgid "Find games"
 msgstr "Hitta spel"
@@ -316,6 +320,10 @@ msgstr "Hittade mappar"
 msgid "Game folders"
 msgstr "Spelmappar"
 
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
+msgstr "Ingen fast programvara krävs"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Sökgränsen har nåtts. Resultaten kan vara ofullständiga."
@@ -327,6 +335,10 @@ msgstr "Sök i den här mappen"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Sluta använda den här mappen?"
+
+#: pe/ui/systems.cpp
+msgid "System setup"
+msgstr "Systemkonfiguration"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp
