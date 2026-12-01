@@ -73,7 +73,7 @@ inline constexpr std::array<Descriptor, 34> kSystems{{
     {System::dreamcast, "dreamcast", "Sega Dreamcast", "Dreamcast", Engine::libretro, "|gdi|cdi|chd|elf|", "flycast", Status::development},
     {System::pcengine, "pcengine", "PC Engine / TurboGrafx-16", "PC Engine / TG-16", Engine::libretro, "|pce|tg16|sgx|cue|chd|zip|7z|", "mednafen_pce", Status::development},
     {System::neogeo, "neogeo", "Neo Geo", "Neo Geo", Engine::libretro, "|neo|zip|7z|", "geolith", Status::development},
-    {System::psvita, "psvita", "PlayStation Vita", "PS Vita", Engine::vita3k, "|vpk|", "vita3k"},
+    {System::psvita, "psvita", "PlayStation Vita", "PS Vita", Engine::vita3k, "|vpk|", "vita3k", Status::development},
 }};
 inline constexpr const Descriptor* Find(std::string_view id) {
     for (const auto& descriptor : kSystems) if (descriptor.id == id) return &descriptor;

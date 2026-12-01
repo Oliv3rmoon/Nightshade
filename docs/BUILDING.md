@@ -506,9 +506,11 @@ freestanding x86-64 interpreter linked against the native PS5 SDK.
 
 The optional Vita3K build connects the bridge to the actual CPU interface and
 uses Vita3K's flat guest memory. Host component checks cover thread state,
-service calls, stop requests, and the guest-return sentinel. The complete
-bridge-enabled libretro Session and on-console playback require separate
-qualification.
+service calls, stop requests, and the guest-return sentinel. The bridge-enabled
+Linux x86-64 libretro core booted the original VPK through Nightshade with
+firmware absent. It passed mapped Cross input, framebuffer change, storage
+isolation, close and reopen, and frontend graphics state restoration. Native
+PS5 playback remains in development.
 
 [Reproduce the guest run, bridge checks, and host core build](../tools/vita-interpreter-probe/README.md).
 

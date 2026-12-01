@@ -80,6 +80,12 @@ allocator and permissions while holding Vita3K's memory locks. Page-table
 renderer mappings and shared guest exclusive instructions need separate
 integration. Native PS5 playback still needs a console test.
 
+The CPU factory, interpreter adapter, original allocator, and backing memory
+sources also compiled as PS5 x86-64 objects. Use C++23 and enable RTTI for
+Vita3K logging. The Vita3K source patch selects the PS5 SDK's declared x86
+signal-context field in the backing memory code. The complete native Vita3K
+core still needs linking and runtime validation.
+
 ## Build the opt-in Vita3K host core
 
 Use a disposable Vita3K-libretro checkout at
@@ -90,7 +96,7 @@ configuration continues to select its existing Dynarmic backend.
 
 From the Nightshade repository, set `VITA3K_SRC` to that checkout and
 `INTERPRETER_SRC` to the pinned interpreter checkout. Build the bridge with the
-Rust x86_64 Linux target installed.
+Rust x86_64 Linux target, LLD, and LLVM archiver installed.
 
 ```sh
 probe="$PWD/tools/vita-interpreter-probe"
@@ -100,6 +106,7 @@ python3 -B "$probe/sdk/build_cpu.py" "$INTERPRETER_SRC" "$work/bridge" \
 git -C "$VITA3K_SRC" apply --unidiff-zero "$probe/vita3k/vita3k-runtime.patch"
 cmake -S "$VITA3K_SRC" -B "$work/core" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+  -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
   -DBUILD_LIBRETRO=ON -DVITA3K_ENABLE_NIGHTSHADE_INTERPRETER=ON \
   -DVITA3K_NIGHTSHADE_BRIDGE_ARCHIVE="$work/bridge/libnightshade_vita_sdk_probe.a" \
   -DVITA3K_NIGHTSHADE_BRIDGE_INCLUDE_DIR="$work/bridge"
@@ -119,3 +126,9 @@ EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B \
   --vita-vpk build/vita-diagnostic/ripple-lights.vpk \
   --vita-interpreter-sha256 "$(sha256sum "$core" | cut -d ' ' -f1)"
 ```
+
+The Linux x86-64 replay used an isolated Ubuntu environment with Clang 20 and
+Mesa in surfaceless mode. The tested libretro library used the freestanding
+bridge and contained no Dynarmic backend symbols. The original VPK booted,
+responded to Cross, closed, and reopened with the frontend graphics state
+restored.

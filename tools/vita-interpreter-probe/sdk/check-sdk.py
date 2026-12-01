@@ -22,6 +22,7 @@ def main():
     parser.add_argument("--rust-sysroot", type=Path, help="alternate Rust sysroot with the FreeBSD target libraries")
     parser.add_argument("--clang", default="clang")
     parser.add_argument("--linker", default="ld.lld")
+    parser.add_argument("--archiver", default="llvm-ar")
     parser.add_argument("--nm", default="llvm-nm")
     parser.add_argument("--readelf", default="llvm-readelf")
     parser.add_argument("--offline", action="store_true")
@@ -44,7 +45,8 @@ def main():
         build = Path(temporary)
         prepare(args.interpreter, build)
         shutil.copyfile(ROOT / "driver.c", build / "driver.c")
-        library = build_cpu(build, PS5_TARGET, args.rust_sysroot, args.offline)
+        library = build_cpu(build, PS5_TARGET, args.rust_sysroot, args.offline,
+                            linker=args.linker, archiver=args.archiver)
         driver = build / "driver.o"
         run(args.clang, "--target=x86_64-sie-ps5", "--sysroot", args.sdk.resolve(), "-std=c11",
             "-Wall", "-Wextra", "-Werror", "-fPIC", "-c", build / "driver.c", "-o", driver)

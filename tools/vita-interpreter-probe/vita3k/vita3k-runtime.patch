@@ -654,6 +654,13 @@ index 0000000..de85b9b
 +NightshadeVitaCallbacks make_interpreter_memory_callbacks(MemState &state) noexcept {
 +    return { &state, read_memory, write_memory, guest_page_size, 0 };
 +}
+diff --git a/vita3k/mem/src/mem.cpp b/vita3k/mem/src/mem.cpp
+index cc72fc0..357b570 100644
+--- a/vita3k/mem/src/mem.cpp
++++ b/vita3k/mem/src/mem.cpp
+@@ -662,0 +663,2 @@ static void signal_handler(int sig, siginfo_t *info, void *uct) noexcept {
++#elif defined(__PROSPERO__)
++    const uint64_t err = context->uc_mcontext.mc_err;
 diff --git a/vita3k/mem/tests/interpreter_memory_tests.cpp b/vita3k/mem/tests/interpreter_memory_tests.cpp
 new file mode 100644
 index 0000000..f900339

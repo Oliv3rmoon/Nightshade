@@ -278,6 +278,29 @@ int main() {
     Check(result, NIGHTSHADE_VITA_QUANTUM, 0, 3);
     assert(cpu.gpr[0] == 0x3a && cpu.gpr[15] == kCode + 6 && (cpu.cpsr & 0x0600fc00) == 0);
 
+    // A Thumb guest calls the same ARM SVC/MOV return stub Vita3K installs.
+    memory.plant32(kCode, 0xe802f000); // Thumb BLX to kCode + 8
+    memory.plant32(kCode + 4, 0xdf332037); // Thumb MOVS r0, #0x37; SVC #0x33
+    memory.plant32(kCode + 8, 0xef000000); // ARM SVC #0
+    memory.plant32(kCode + 12, 0xe1a0f00e); // ARM MOV pc, lr
+    cpu = start;
+    cpu.cpsr |= 0x20;
+    assert(nightshade_vita_cpu_run_v2(&cpu, &thread, &callbacks, 8, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_SVC, 0, 2);
+    assert(cpu.gpr[15] == kCode + 12 && cpu.gpr[14] == (kCode + 5) && (cpu.cpsr & 0x20) == 0);
+
+    const auto import_return = cpu;
+    assert(nightshade_vita_cpu_run_v2(&cpu, &thread, &callbacks, 8, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_SVC, 0x33, 3);
+    assert(cpu.gpr[0] == 0x37 && cpu.gpr[15] == kCode + 8 && (cpu.cpsr & 0x20) != 0);
+
+    cpu = import_return;
+    cpu.gpr[14] = kCode + 14;
+    assert(nightshade_vita_cpu_run_v2(&cpu, &thread, &callbacks, 1, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_UNDEFINED, 0, 1);
+    assert(cpu.gpr[15] == kCode + 12 && (cpu.cpsr & 0x20) == 0);
+    std::puts("PASS: ARMv7 MOV pc, lr returns from an ARM service stub to Thumb");
+
     std::puts("PASS: Thumb WFI stops the v2 slice at the following PC and preserves v1 and IT behavior");
     std::puts("PASS: A32 and Thumb Vita thread registers across separate ABI slices");
 
