@@ -405,8 +405,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     player_one_mapping_warning_.clear();
     integer_scaling_ = false;
     screen_filter_ = ScreenFilter::off;
-    time_controls_supported_ = launch.core_id == "fceumm" &&
-        (system == Systems::System::nes || system == Systems::System::fds);
+    using Systems::System;
+    time_controls_supported_ =
+        (launch.core_id == "fceumm" && (system == System::nes || system == System::fds)) ||
+        (launch.core_id == "mgba" && (system == System::gb || system == System::gbc || system == System::gba));
     time_controls_ = rewind_failed_ = false;
     playback_ = Playback::normal;
     ClearRewindHistory();

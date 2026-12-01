@@ -21,14 +21,20 @@ struct TestHost : Host {
     std::size_t frames = 0, samples = 0, polls = 0;
     unsigned buttons = 0;
     unsigned sgb_colors = 0;
-    std::uint64_t video_sum = 0, audio_sum = 0;
+    std::uint64_t video_sum = 0, last_frame_sum = 0, audio_sum = 0;
     std::vector<std::string> messages;
     void Video(const Frame& frame) override {
         assert(frame.width == width && frame.height == height);
         assert(frame.format == RETRO_PIXEL_FORMAT_RGB565 || frame.format == RETRO_PIXEL_FORMAT_XRGB8888);
         ++frames;
         const auto* data = static_cast<const unsigned char*>(frame.pixels);
-        video_sum += std::accumulate(data, data + frame.pitch * frame.height, std::uint64_t{0});
+        const auto row_bytes = frame.width * (frame.format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4u : 2u);
+        last_frame_sum = 0;
+        for (unsigned y = 0; y < frame.height; ++y) {
+            const auto* row = data + y * frame.pitch;
+            last_frame_sum = std::accumulate(row, row + row_bytes, last_frame_sum);
+        }
+        video_sum += last_frame_sum;
         if (width == 256) {
             // Sample the Game Boy image inside the SGB border for two PAL01 colors.
             for (unsigned x = 48; x < 56; ++x) {
@@ -69,6 +75,61 @@ static void Write(const fs::path& path, const std::vector<std::uint8_t>& bytes) 
 static std::vector<std::uint8_t> Read(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+static void CheckPlayback(const Api& api, const fs::path& base, Launch launch, bool advance = false) {
+    const auto key = Nightshade::Systems::ParseKey(launch.game_key);
+    assert(key);
+    const std::string system(Nightshade::Systems::Describe(key->system).id);
+    const auto profile = base / "playback" / system;
+    launch.settings_directory = (profile / "config").string();
+    launch.save_directory = (profile / "saves").string();
+    launch.save_profile_key = "playback-proof";
+    TestHost host;
+    const unsigned input_index = advance ? 0 : 1;
+    if (advance) { host.width = 240; host.height = 160; }
+    Session session(host);
+    constexpr char setting[] = "nightshade_time_controls";
+    assert(session.InspectOptions(api, launch) && !session.TimeControlsEnabled());
+    assert(session.SaveOption(setting, "on"));
+    assert(session.Open(api, launch) && session.TimeControlsEnabled());
+    assert(!session.RewindFrame());
+    for (unsigned frame = 0; frame < 40; ++frame) assert(session.Run());
+    const auto read_input = [&] {
+        const auto* work = static_cast<const std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+        return work[input_index] & 1;
+    };
+    assert(read_input() && session.SaveRam());
+    const auto battery_path = session.SaveBase() + ".srm";
+    const auto durable_battery = Read(battery_path);
+    const auto original_picture = host.last_frame_sum;
+    const auto original_samples = host.samples;
+    assert(original_picture && original_samples && !durable_battery.empty());
+
+    host.buttons = 1u << RETRO_DEVICE_ID_JOYPAD_A;
+    for (unsigned frame = 0; frame < 2; ++frame) assert(session.Run(Playback::fast_forward));
+    for (unsigned frame = 0; frame < 2; ++frame) assert(session.Run(Playback::slow_motion));
+    assert(!read_input() && host.samples == original_samples);
+    const auto battery_size = api.get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    const auto* battery = static_cast<const std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SAVE_RAM));
+    assert(battery && battery_size == durable_battery.size());
+    const std::vector<std::uint8_t> current_battery(battery, battery + battery_size);
+    assert(current_battery != durable_battery);
+
+    const auto displayed = host.frames;
+    assert(session.RewindFrame() && read_input() && host.frames == displayed + 1 && host.last_frame_sum == original_picture);
+    assert(Read(battery_path) == durable_battery && host.samples == original_samples);
+    // mGBA's state loader preserves cartridge battery memory, including when rewinding.
+    assert(api.get_memory_size(RETRO_MEMORY_SAVE_RAM) == current_battery.size());
+    assert(std::memcmp(api.get_memory_data(RETRO_MEMORY_SAVE_RAM), current_battery.data(), current_battery.size()) == 0);
+    host.buttons = 0;
+    assert(session.Run() && host.samples > original_samples && read_input());
+    battery = static_cast<const std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SAVE_RAM));
+    const std::vector<std::uint8_t> resumed_battery(battery, battery + battery_size);
+    assert(session.Close() && Read(battery_path) == resumed_battery);
+    assert(session.Open(api, launch));
+    assert(std::memcmp(api.get_memory_data(RETRO_MEMORY_SAVE_RAM), resumed_battery.data(), resumed_battery.size()) == 0);
+    assert(session.Close());
+    std::cout << "PASS: " << system << " opt-in playback, picture and CPU rewind, cartridge battery policy and audio resume\n";
 }
 static void CheckSuperGameBoy(const Api& api, const fs::path& base, Launch launch) {
     launch.game_path = (base / "sgb.gb").string();
@@ -241,6 +302,7 @@ int main(int argc, char** argv) {
         assert(session.Close());
         assert(Read(battery) == std::vector<std::uint8_t>({7,8}));
     }
+    CheckPlayback(api, base, launch);
     // Exercise both other advertised mGBA machines with original diagnostics too.
     for (const bool advance : {false, true}) {
         TestHost machine;
@@ -274,6 +336,7 @@ int main(int argc, char** argv) {
         assert(std::memcmp(api.get_memory_data(RETRO_MEMORY_SAVE_RAM), stored.data(), stored.size()) == 0);
         assert(session.Close());
         std::cout << "PASS: " << system << " real video/audio/controller/state/battery reload\n";
+        CheckPlayback(api, base, other, advance);
     }
     {
         TestHost zip_host;
