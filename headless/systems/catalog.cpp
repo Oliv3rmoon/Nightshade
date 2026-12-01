@@ -3,6 +3,7 @@
 #include "catalog.h"
 #include "frontend_media.h"
 #include "homebrew_3ds.h"
+#include "homebrew_wiiu.h"
 #include "optical_disc.h"
 #include "probe_cache.h"
 
@@ -251,6 +252,11 @@ std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::pa
         if (error) return {};
         if (root.system == System::n3ds && result.format == "3DSX") {
             if (auto title = Read3dsxShortTitle(path); !title.empty()) result.name = std::move(title);
+        }
+        if (root.system == System::wiiu && result.format == "WUHB") {
+            auto title = HomebrewWiiU::ReadTitle(path);
+            if (!title) return {};
+            if (!title->empty()) result.name = std::move(*title);
         }
     }
     for (const char* extension : {".png", ".jpg", ".jpeg", ".tga"}) {

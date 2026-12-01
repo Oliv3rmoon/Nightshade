@@ -34,7 +34,7 @@ struct Descriptor {
 inline constexpr std::array<Descriptor, 33> kSystems{{
     {System::switch1, "switch", "Nintendo Switch", "Switch", Engine::eden, "|nsp|xci|nsz|xcz|nro|nso|nca|nax|kip|", "eden", Status::console_verified},
     {System::switch2, "switch2", "Nintendo Switch 2", "Switch 2", Engine::eden, "|nup|", "eden-nx2", Status::development},
-    {System::wiiu, "wiiu", "Wii U", "Wii U", Engine::cemu, "|wua|wud|wux|rpx|", "cemu"},
+    {System::wiiu, "wiiu", "Wii U", "Wii U", Engine::cemu, "|wua|wud|wux|rpx|wuhb|", "cemu"},
     {System::n3ds, "3ds", "Nintendo 3DS", "3DS", Engine::azahar, "|3ds|cci|cxi|app|3dsx|elf|zcci|zcxi|z3dsx|", "azahar"},
     {System::nds, "ds", "Nintendo DS", "DS", Engine::libretro, "|nds|srl|", "melondsds", Status::development},
     {System::gamecube, "gamecube", "Nintendo GameCube", "GameCube", Engine::dolphin, "|iso|gcm|rvz|ciso|gcz|wia|", "dolphin"},
