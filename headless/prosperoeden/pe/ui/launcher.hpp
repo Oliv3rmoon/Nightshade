@@ -55,7 +55,7 @@ class Launcher
     // An active runtime pack and the built-in launcher share one scan when switching.
     std::future<std::vector<Game>> take_library_scan() { return std::move(scan_); }
     void press(Key key);
-    void update(float dt);
+    void update(float dt, float animation_dt = -1.0f);
     void draw(gfx::DrawList &list);
 
     // The sounds asked for since the last call.
@@ -409,7 +409,7 @@ class Launcher
     // Takes the update check's answer when it comes, and opens the dialog once the menu is free.
     void update_offer(float dt);
     // Follows the install: progress, its speed, the ready and failed steps.
-    void update_install(float dt);
+    void update_install(float dt, float animation_dt);
     void begin_update();
     void press_update(Key key);
     void draw_update(Canvas &c, float open);
@@ -897,6 +897,7 @@ class Launcher
     ListView folder_rows_;
     std::string folder_directory_, folder_notice_;
     PhoneTransferSession phone_transfer_;
+    bool phone_save_confirm_ = false;
     QrCode phone_transfer_qr_;
     Nightshade::Systems::System phone_transfer_system_ = Nightshade::Systems::System::switch1;
     std::vector<std::string> folder_entries_;

@@ -3,6 +3,7 @@
 #include "phone_server.h"
 
 #include "phone_store.h"
+#include "phone_save_receiver.h"
 #include "service_origin.h"
 #include "../recent_frames.h"
 #include "../systems/directory_fd.h"
@@ -173,7 +174,7 @@ bool HeaderIs(const httplib::Request& request, const char* name, std::string_vie
 }
 
 std::string Session(const Systems::Descriptor& system, const std::vector<Download>& downloads,
-                    bool accept_uploads, const std::string& game) {
+                    bool accept_uploads, bool accept_save_import, const std::string& game) {
     auto labels = Json::array();
     auto remaining = accept_uploads ? system.extensions : std::string_view{};
     while (!remaining.empty()) {
@@ -186,15 +187,18 @@ std::string Session(const Systems::Descriptor& system, const std::vector<Downloa
     auto files = Json::array();
     for (std::size_t i = 0; i < downloads.size(); ++i)
         files.push_back({{"id", i}, {"label", downloads[i].label}, {"name", downloads[i].filename}});
-    return Json{{"system", system.name}, {"extensions", std::move(labels)}, {"max_bytes", kMaxGame},
+    if (accept_save_import) labels.push_back(".nsbackup");
+    return Json{{"system", system.name}, {"extensions", std::move(labels)},
+                {"max_bytes", accept_save_import ? kMaxSaveBackup : kMaxGame},
                 {"chunk_bytes", kChunkBytes}, {"downloads", std::move(files)},
-                {"accept_uploads", accept_uploads}, {"game", game}}.dump();
+                {"accept_uploads", accept_uploads}, {"accept_save_import", accept_save_import}, {"game", game}}.dump();
 }
 } // namespace
 
 struct Server::Impl {
     explicit Impl(ServerConfig config)
-        : directory(config.game_directory), system(Systems::Describe(config.system)), accept_uploads(!config.save_backup) {
+        : directory(config.game_directory), system(Systems::Describe(config.system)),
+          accept_uploads(!config.save_backup && !config.save_import) {
         if (system.system != config.system || !LocalAddress(config.address))
             throw std::runtime_error("Choose a local IPv4 address and a supported game system.");
         if (accept_uploads) {
@@ -207,9 +211,13 @@ struct Server::Impl {
         const bool tls = !config.certificate.empty() && !config.private_key.empty();
         if (config.certificate.empty() != config.private_key.empty() || (!tls && config.address != "127.0.0.1"))
             throw std::runtime_error("Local network transfers require a certificate and private key.");
-        if (!accept_uploads && (!tls || config.save_backup->bytes.empty() ||
+        if (config.save_backup && config.save_import)
+            throw std::runtime_error("Choose a single save operation for this pairing.");
+        if (config.save_backup && (!tls || config.save_backup->bytes.empty() ||
             config.save_backup->bytes.size() > kMaxSaveBackup))
             throw std::runtime_error("Save backups require HTTPS and a verified backup within the size limit.");
+        if (config.save_import && !tls)
+            throw std::runtime_error("Save backup imports require HTTPS.");
         const auto host = config.hostname.empty() ? config.address : config.hostname;
         if (host.find(':') != host.npos || host.find('/') != host.npos ||
             Network::HttpsOrigin("https://" + host).empty())
@@ -238,6 +246,9 @@ struct Server::Impl {
             game = std::move(config.save_backup->game);
             downloads.push_back({"Save backup", "nightshade-save.nsbackup", "application/octet-stream",
                                  std::move(config.save_backup->bytes)});
+        } else if (config.save_import) {
+            game = std::move(config.save_import->game);
+            save = std::make_unique<SaveReceiver>(config.save_import->identity);
         } else if (tls) {
             downloads = CaptureDownloads(config);
         }
@@ -294,7 +305,7 @@ struct Server::Impl {
             response.set_content(style, "text/css; charset=utf-8");
         });
         network->Get(kSessionPath, [this](const httplib::Request&, httplib::Response& response) {
-            response.set_content(Session(system, downloads, accept_uploads, game), "application/json");
+            response.set_content(Session(system, downloads, accept_uploads, bool(save), game), "application/json");
         });
         network->Get("/v1/download/([0-9])", [this](const httplib::Request& request, httplib::Response& response) {
             const auto index = static_cast<std::size_t>(*request.matches[1].first - '0');
@@ -312,30 +323,37 @@ struct Server::Impl {
                     return !stopped.load() && sink.write(body.data() + offset, chunk);
                 });
         });
-        if (!accept_uploads) return;
+        if (!accept_uploads && !save) return;
         const std::string prefix = std::string(kRoute) + "([a-f0-9]{32})";
         network->Get(prefix, [this](const httplib::Request& request, httplib::Response& response) {
-            Reply(response, directory.Status(request.matches[1]));
+            Reply(response, save ? save->Status(request.matches[1]) : directory.Status(request.matches[1]));
         });
         network->Post(prefix + "/begin", [this](const httplib::Request& request, httplib::Response& response) {
+            const auto metadata_needed = save ? "Send a save backup name, size, and SHA-256." :
+                                                "Send a game file name, size, and SHA-256.";
             if (request.body.size() > 1024 || !HeaderIs(request, "Content-Type", "application/json")) {
-                Reply(response, {400, 0, false, "Send a game file name, size, and SHA-256."});
+                Reply(response, {400, 0, false, metadata_needed});
                 return;
             }
             const auto body = Json::parse(request.body, nullptr, false);
             if (!body.is_object() || body.size() != 3 || !body.contains("name") || !body["name"].is_string() ||
                 !body.contains("size") || !body["size"].is_number_unsigned() ||
                 !body.contains("sha256") || !body["sha256"].is_string()) {
-                Reply(response, {400, 0, false, "Send a game file name, size, and SHA-256."});
+                Reply(response, {400, 0, false, metadata_needed});
                 return;
             }
             const auto& name = body["name"].get_ref<const std::string&>();
             const auto size = body["size"].get<std::uint64_t>();
-            if (!Systems::Accepts(system.system, name) || size < 1 || size > kMaxGame) {
-                Reply(response, {422, 0, false, "Choose a supported game file within the transfer limit."});
+            const bool valid = save ? name.ends_with(".nsbackup") && size > 0 && size <= kMaxSaveBackup :
+                                     Systems::Accepts(system.system, name) && size > 0 && size <= kMaxGame;
+            if (!valid) {
+                Reply(response, {422, 0, false, save ? "Choose a .nsbackup file within the save transfer limit." :
+                                                     "Choose a supported game file within the transfer limit."});
                 return;
             }
-            Reply(response, directory.Begin(request.matches[1], name, size, body["sha256"].get_ref<const std::string&>()));
+            const auto& digest = body["sha256"].get_ref<const std::string&>();
+            Reply(response, save ? save->Begin(request.matches[1], size, digest) :
+                                   directory.Begin(request.matches[1], name, size, digest));
         });
         network->Post(prefix + "/append", [this](const httplib::Request& request, httplib::Response& response) {
             const auto text = request.get_header_value("Upload-Offset");
@@ -348,14 +366,16 @@ struct Server::Impl {
                 return;
             }
             const auto* data = reinterpret_cast<const std::uint8_t*>(request.body.data());
-            Reply(response, directory.Append(request.matches[1], offset, {data, request.body.size()}));
+            const std::span chunk{data, request.body.size()};
+            Reply(response, save ? save->Append(request.matches[1], offset, chunk) :
+                                   directory.Append(request.matches[1], offset, chunk));
         });
         network->Post(prefix + "/finish", [this](const httplib::Request& request, httplib::Response& response) {
             if (!request.body.empty()) {
                 Reply(response, {400, 0, false, "The finish request must be empty."});
                 return;
             }
-            Reply(response, directory.Finish(request.matches[1]));
+            Reply(response, save ? save->Finish(request.matches[1]) : directory.Finish(request.matches[1]));
         });
     }
 
@@ -378,6 +398,7 @@ struct Server::Impl {
     std::string authority, origin, authorization;
     std::string index, script, style, game;
     std::vector<Download> downloads;
+    std::unique_ptr<SaveReceiver> save;
 };
 
 Server::Server(ServerConfig config) : impl_(std::make_unique<Impl>(std::move(config))) {}
@@ -394,6 +415,8 @@ bool Server::Serve() {
     if (impl_->entered.exchange(true)) return false;
     return impl_->network->listen_after_bind();
 }
+bool Server::HasSaveImport() const { return impl_->save && impl_->save->Ready(); }
+std::string Server::TakeSaveImport() { return impl_->save ? impl_->save->Take() : std::string{}; }
 void Server::Stop() {
     if (!impl_->stopped.exchange(true)) {
         impl_->directory.Cancel();

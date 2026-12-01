@@ -100,9 +100,12 @@ bool Display::open(int width, int height)
     }
     // The menu runs at 60 Hz. A game on the OpenGL renderer may have asked for 120 Hz, and the
     // rate stays as it was last set.
-    if (!eglSetDisplayRefreshPS5(display_, 60))
+    if (eglSetDisplayRefreshPS5(display_, 60))
+        refresh_hz_ = 60;
+    else
         fail("eglSetDisplayRefreshPS5");
 #else
+    refresh_hz_ = PS5_OPENGL_NATIVE_FPS;
     (void)width;
     (void)height;
 #endif
@@ -199,6 +202,7 @@ bool Display::swap()
 
 void Display::close()
 {
+    refresh_hz_ = 0;
     if (display_ == EGL_NO_DISPLAY)
         return;
     if (context_ != EGL_NO_CONTEXT)

@@ -15,6 +15,7 @@
 #include "update_notice.h"
 #include "pe/audio/sounds.hpp"
 #include "pe/core/file.hpp"
+#include "pe/core/presentation_clock.hpp"
 #include "pe/core/strings.hpp"
 #include "pe/gfx/gl_batch.hpp"
 #include "pe/gfx/system_fonts.hpp"
@@ -291,13 +292,18 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
         pe::gfx::Viewport viewport = pe::gfx::fit_viewport(display.width(), display.height());
         auto previous = Clock::now();
         bool first_frame = true;
+        bool first_animated_frame = true;
+        pe::tween::PresentationClock presentation(display.refresh_hz());
         while (running && !launcher.done()) {
             const auto frame_start = Clock::now();
-            // Start-to-start frame time; a long frame does not make the animations jump.
-            const float dt = first_frame ? 1.0f / 60.0f :
-                std::min(0.05f, std::chrono::duration<float>(frame_start - previous).count());
+            const int refresh_hz = display.refresh_hz() > 0 ? display.refresh_hz() : 60;
+            const float elapsed = first_frame ? 1.0f / 60.0f :
+                std::chrono::duration<float>(frame_start - previous).count();
+            const float dt = std::min(0.05f, elapsed);
+            const float animation_dt = presentation.step(first_animated_frame ? 1.0f / refresh_hz : elapsed);
             previous = frame_start;
             first_frame = false;
+            first_animated_frame = false;
 
 #ifdef EDEN_DEV_ROM_ID
             const auto now = static_cast<std::uint64_t>(Milliseconds(frame_start.time_since_epoch()));
@@ -369,7 +375,7 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
                     Eden::Report("slow input", ("key " + std::to_string(static_cast<int>(input.key)) + ": " +
                                                 std::to_string(ms) + " ms").c_str());
             }
-            if (!compatibility.Open()) launcher.update(dt);
+            if (!compatibility.Open()) launcher.update(dt, animation_dt);
             if (launcher.output() != output) {
                 // Output resolution changed in Settings > Video: the display opens again at the new
                 // size, and with it everything that lives in its GL context. The launcher stays as
@@ -394,6 +400,8 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
                     Eden::Report("menu", "Launcher art is incomplete; check the app's ui/art folder");
                 textures.set_output_scale(static_cast<float>(display.width()) / 1920.0f);
                 viewport = pe::gfx::fit_viewport(display.width(), display.height());
+                presentation.reset(display.refresh_hz());
+                first_animated_frame = true;
                 std::fprintf(stderr, "EDEN_LAUNCHER display=%dx%d reopened_ms=%lld\n", display.width(),
                              display.height(), Milliseconds(Clock::now() - reopen));
             }

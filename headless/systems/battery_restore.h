@@ -129,6 +129,21 @@ inline std::optional<Bundle> DecodeBundleIndex(const Header& header, const Diges
     return bundle;
 }
 
+inline std::optional<Bundle> VerifyBackup(std::span<const std::uint8_t> bytes, const Identity& identity) {
+    Header header;
+    if (bytes.size() <= header.size()) return {};
+    std::copy_n(bytes.begin(), header.size(), header.begin());
+    const auto bundle = DecodeBundleIndex(header, identity.scope, &identity.content);
+    if (!bundle) return {};
+    const auto last = bundle->members.size() - 1;
+    if (bytes.size() != bundle->Offset(last) + bundle->members[last].bytes) return {};
+    for (std::size_t i = 0; i < bundle->members.size(); ++i) {
+        const auto& member = bundle->members[i];
+        if (member.Present() && HashBytes(bytes.subspan(bundle->Offset(i), member.bytes)) != member.hash) return {};
+    }
+    return bundle;
+}
+
 inline std::optional<Bundle> ReadBundleForScope(int fd, const Digest& scope, const Digest* content,
                                                bool recovery = false) {
     Header header;
@@ -237,14 +252,10 @@ inline bool SyncStorage(const Storage& storage) {
 }
 
 // Success is a synced journal. No live file changes until replay.
-inline std::optional<RestoreResult> Prepare(const Storage& storage, RestorePoint point, const Identity& identity,
-                                            std::optional<SnapshotToken> selected = {}) {
+template <typename Copy>
+inline std::optional<RestoreResult> PrepareBundle(const Storage& storage, const Identity& identity,
+                                                  const Bundle& target, Copy copy) {
     if (!Absent(storage.snapshots.fd, kJournal)) return RestoreResult::journal_pending;
-    const File source(::openat(storage.snapshots.fd, SnapshotName(point), Detail::kRead));
-    const auto target = ReadBundle(source.fd, identity, point == RestorePoint::recovery);
-    if (!target) return RestoreResult::invalid_snapshot;
-    if (selected && *selected != SnapshotToken{HashBytes(target->header)}) return RestoreResult::snapshot_changed;
-
     if (!Detail::OrdinaryOrAbsent(storage.snapshots.fd, kRecovery) || !SyncStorage(storage))
         return RestoreResult::storage_error;
 
@@ -257,9 +268,7 @@ inline std::optional<RestoreResult> Prepare(const Storage& storage, RestorePoint
     recovery.header = Detail::Index(identity, recovery.members);
     // Keep the published recovery available until this transaction installs the
     // target. Both verified inputs must survive independently before committing.
-    if (!WriteBundle(storage, kTarget, "restore-target.pending", *target, [&](std::size_t i, int fd) {
-            return CopyMember(source.fd, *target, i, fd);
-        }) ||
+    if (!WriteBundle(storage, kTarget, "restore-target.pending", target, copy) ||
         !WriteBundle(storage, kOriginal, "restore-original.pending", recovery, [&](std::size_t i, int fd) {
             const File live_source(::openat(storage.live.fd, storage.LiveName(i).c_str(), Detail::kRead));
             const auto& member = recovery.members[i];
@@ -269,9 +278,21 @@ inline std::optional<RestoreResult> Prepare(const Storage& storage, RestorePoint
 
     for (std::size_t i = 0; i < recovery.members.size(); ++i)
         if (LiveMember(storage, i) != recovery.members[i]) return RestoreResult::live_conflict;
-    if (!WriteJournal(storage, MakeJournal(identity, target->header, recovery.header)))
+    if (!WriteJournal(storage, MakeJournal(identity, target.header, recovery.header)))
         return Absent(storage.snapshots.fd, kJournal) ? RestoreResult::storage_error : RestoreResult::journal_pending;
     return {};
+}
+
+inline std::optional<RestoreResult> Prepare(const Storage& storage, RestorePoint point, const Identity& identity,
+                                            std::optional<SnapshotToken> selected = {}) {
+    if (!Absent(storage.snapshots.fd, kJournal)) return RestoreResult::journal_pending;
+    const File source(::openat(storage.snapshots.fd, SnapshotName(point), Detail::kRead));
+    const auto target = ReadBundle(source.fd, identity, point == RestorePoint::recovery);
+    if (!target) return RestoreResult::invalid_snapshot;
+    if (selected && *selected != SnapshotToken{HashBytes(target->header)}) return RestoreResult::snapshot_changed;
+    return PrepareBundle(storage, identity, *target, [&](std::size_t i, int fd) {
+        return CopyMember(source.fd, *target, i, fd);
+    });
 }
 
 inline RestoreResult Replay(const Storage& storage, const Digest& scope) {
@@ -341,6 +362,14 @@ inline RestoreResult Replay(const Storage& storage, const Digest& scope) {
 }
 } // namespace RestoreDetail
 
+inline std::span<const std::uint8_t> BackupBytes(std::string_view bytes) {
+    return {reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()};
+}
+
+inline bool ValidBackup(std::string_view bytes, const Identity& identity) {
+    return RestoreDetail::VerifyBackup(BackupBytes(bytes), identity).has_value();
+}
+
 // Pin the verified bundle before asking the user to confirm. The header covers
 // its full contents through each member hash and includes the game/profile scope.
 // Restore also requires the current content and firmware identity from a cold launch.
@@ -374,19 +403,12 @@ inline std::string ReadLastSaveBackup(const std::string& save_base, const Identi
     if (source.fd < 0 || ::fstat(source.fd, &status) != 0 || !S_ISREG(status.st_mode) || status.st_nlink != 1 ||
         status.st_size <= static_cast<off_t>(header.size()) || static_cast<std::uintmax_t>(status.st_size) > max_bytes ||
         !Detail::Read(source.fd, header)) return {};
-    const auto bundle = DecodeBundleIndex(header, identity.scope, &identity.content);
-    if (!bundle) return {};
-    const auto last = bundle->members.size() - 1;
-    const auto bytes = bundle->Offset(last) + bundle->members[last].bytes;
-    if (static_cast<std::uintmax_t>(status.st_size) != bytes) return {};
+    const auto bytes = static_cast<std::size_t>(status.st_size);
     std::string result(bytes, '\0');
     auto response = std::span{reinterpret_cast<std::uint8_t*>(result.data()), result.size()};
     std::copy(header.begin(), header.end(), response.begin());
     if (!Detail::Read(source.fd, response.subspan(header.size())) || !Detail::ValidSize(source.fd, bytes)) return {};
-    for (std::size_t i = 0; i < bundle->members.size(); ++i) {
-        const auto& member = bundle->members[i];
-        if (member.Present() && HashBytes(response.subspan(bundle->Offset(i), member.bytes)) != member.hash) return {};
-    }
+    if (!ValidBackup(result, identity)) return {};
     return result;
 }
 
@@ -405,6 +427,26 @@ inline RestoreResult Restore(const std::string& save_base, RestorePoint point, c
 inline RestoreResult Restore(const std::string& save_base, Phase phase, const Identity& identity,
                              std::optional<SnapshotToken> selected = {}) {
     return Restore(save_base, RestoreDetail::PointForPhase(phase), identity, selected);
+}
+
+// Call after local confirmation and a fresh inspection of the selected title.
+// The receiver does not have a save path and never calls this function.
+inline RestoreResult RestoreBackup(const std::string& save_base, const Identity& identity, std::string_view backup) {
+    using namespace RestoreDetail;
+    const auto bytes = BackupBytes(backup);
+    const auto target = VerifyBackup(bytes, identity);
+    if (!target) return RestoreResult::invalid_snapshot;
+    int failure = 0;
+    const File parent(Systems::OpenDirectoryNoLinks(std::filesystem::path(save_base).parent_path().native(), failure,
+        Systems::DirectoryRootAliases::darwin_temporary, Systems::DirectoryCreation::missing));
+    if (parent.fd < 0) return RestoreResult::storage_error;
+    const Storage storage(save_base, true);
+    if (storage.snapshots.fd < 0 || ::flock(storage.snapshots.fd, LOCK_EX | LOCK_NB) != 0)
+        return RestoreResult::storage_error;
+    if (const auto error = PrepareBundle(storage, identity, *target, [&](std::size_t i, int fd) {
+            return Detail::Write(fd, bytes.subspan(target->Offset(i), target->members[i].bytes));
+        })) return *error;
+    return Replay(storage, identity.scope);
 }
 
 // Resume an already-authorized transaction before loading any live save. The

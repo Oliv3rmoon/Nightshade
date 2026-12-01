@@ -10,6 +10,7 @@
 
 #include "fake_services.hpp"
 #include "pe/core/file.hpp"
+#include "pe/core/presentation_clock.hpp"
 #include "pe/gfx/gl_batch.hpp"
 #include "pe/gfx/gl_program.hpp"
 #include "pe/gfx/system_fonts.hpp"
@@ -1790,13 +1791,110 @@ void check_vita_catalog(Stage& stage) {
         std::puts("PASS: actual VPK scanner, rendered PS Vita picker and setup, Vita-only filter and refused launch");
 }
 
+void check_launcher_motion(Stage& stage) {
+    using pe::tween::PresentationClock;
+    using pe::tween::Spring;
+    const auto expect = [&](bool correct, const char* failure) {
+        if (!correct) { std::fprintf(stderr, "error: launcher motion: %s\n", failure); stage.ok = false; }
+        return correct;
+    };
+    const auto position = [](int rate, float damping) {
+        PresentationClock clock(rate);
+        Spring spring;
+        spring.target = 1.0f;
+        for (int i = 0; i < rate / 5; ++i) spring.update(clock.step(1.0f / rate), 20.0f, damping);
+        return spring.value;
+    };
+    for (const float damping : {0.84f, 1.0f}) {
+        if (!expect(std::abs(position(60, damping) - position(120, damping)) < 0.0001f,
+                    "the same spring elapsed time differs across refresh rates")) return;
+    }
+    if (!expect(position(60, 0.84f) > position(60, 1.0f), "focus and scrolling have the same response")) return;
+    PresentationClock clock(60);
+    constexpr float period = 1.0f / 60.0f;
+    float total = 0.0f;
+    float largest = 0.0f;
+    float smallest = 1.0f;
+    for (int i = 0; i < 120; ++i) {
+        const float step = clock.step(period + (i % 2 == 0 ? 0.002f : -0.002f));
+        total += step;
+        largest = std::max(largest, step);
+        smallest = std::min(smallest, step);
+    }
+    if (!expect(largest - smallest < 0.002f && std::abs(total - 2.0f) < 0.002f,
+                "jitter was not reduced or changed elapsed time")) return;
+    if (!expect(std::abs(clock.step(period * 2.0f) - period * 2.0f) < 0.001f && clock.step(0.2f) == 0.05f,
+                "missed refresh or long stall was handled as a single refresh")) return;
+    clock.reset(60);
+    double measured = 0.0;
+    double motion_time = 0.0;
+    for (int i = 0; i < 120; ++i) {
+        const float elapsed = i % 2 == 0 ? 0.0185f : 0.0125f;
+        measured += elapsed;
+        motion_time += clock.step(elapsed);
+    }
+    if (!expect(std::abs(motion_time - measured) < 0.0001, "mixed jitter changed elapsed animation time")) return;
+    clock.step(period + 0.002f);
+    clock.reset(120);
+    if (!expect(clock.step(1.0f / 120.0f) == 1.0f / 120.0f, "display reset reused the previous timing correction")) return;
+    clock.reset(0);
+    if (!expect(clock.step(0.013f) == 0.013f && clock.step(-0.1f) == 0.0f,
+                "unknown refresh should use measured time")) return;
+
+    const bool reduced = stage.services.preferences().reduce_motion;
+    pe::ui::look().reduce_motion = false;
+    pe::ui::ListView list;
+    list.visible = 3;
+    list.reset(9, 0);
+    list.select(7);
+    list.update(period);
+    if (!expect(list.scroll() > 0 && list.scroll() < 5 * list.pitch && list.cursor() < 7 * list.pitch,
+                "ordinary selection did not animate a scroll")) return;
+    pe::ui::look().reduce_motion = true;
+    list.update(period);
+    const bool snapped = list.scroll() == 5 * list.pitch && list.cursor() == 7 * list.pitch;
+    pe::ui::look().reduce_motion = reduced;
+    if (!expect(snapped, "Reduce motion did not move the scroll and the selection immediately")) return;
+
+    {
+        pe::ui::RuntimeLauncher runtime(stage.services, stage.textures, stage.fonts, stage.batch, false,
+                                        stage.output + "/motion-runtime");
+        for (const auto key : {Key::r1, Key::r1, Key::r1, Key::down, Key::down, Key::down, Key::down, Key::down,
+                               Key::cross, Key::down, Key::down}) {
+            runtime.press(key);
+            runtime.update(period, period);
+        }
+        // This frame is inside the runtime's 250 ms preference polling interval.
+        runtime.press(Key::cross);
+        runtime.update(period, period);
+        if (!expect(stage.services.preferences().reduce_motion != reduced && pe::ui::look().reduce_motion != reduced,
+                    "Reduce Motion did not take effect before the next runtime preference poll")) return;
+        runtime.press(Key::cross);
+        runtime.update(period, period);
+        if (!expect(stage.services.preferences().reduce_motion == reduced && pe::ui::look().reduce_motion == reduced,
+                    "restoring Reduce Motion did not take effect before the next runtime preference poll")) return;
+    }
+    stage.restart();
+    stage.wait(1.5f);
+    stage.press({Key::r1, Key::r1, Key::r1});
+    clock.reset(120);
+    for (int i = 0; i < 24; ++i) {
+        const float elapsed = 1.0f / 120.0f + (i % 2 == 0 ? 0.001f : -0.001f);
+        stage.launcher->update(elapsed, clock.step(elapsed));
+    }
+    stage.shoot(reduced ? "motion-reduced" : "motion-120hz");
+    if (expect(stage.launcher->section_shown() == 3, "settings navigation changed with the animation clock"))
+        std::puts("PASS: display timing, distinct spring response, immediate reduced-motion geometry, and rendered launcher navigation");
+}
+
 void check_graphics_recovery(Stage& stage) {
     using Eden::GraphicsRecovery::Mode;
     auto& services = stage.services;
     const auto games = services.games();
     const auto previous = services.home().last_file;
     const auto game = std::find_if(games.begin(), games.end(), [&](const pe::ui::Game& item) {
-        return !item.remote && item.title_id != 0 && item.file != previous;
+        return item.system == Nightshade::Systems::System::switch1 && !item.remote &&
+               item.title_id != 0 && item.file != previous;
     });
     const auto expect = [&](bool correct, const char* failure) {
         if (!correct) { std::fprintf(stderr, "error: graphics recovery: %s\n", failure); stage.ok = false; }
@@ -1809,8 +1907,18 @@ void check_graphics_recovery(Stage& stage) {
         services.arm_safe_launch(0, {});
         stage.restart();
         stage.wait(2.0f);
+        const auto scan_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (stage.launcher->library_scanning() && std::chrono::steady_clock::now() < scan_deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            stage.frame();
+        }
+        if (!expect(!stage.launcher->library_scanning() && stage.launcher->library_shown() > 0,
+                    "the Library scan did not load the recovery fixture")) return;
+        const auto heard_before = stage.heard.size();
         stage.press({Key::options});
         stage.wait(0.8f);
+        if (!expect(std::find(stage.heard.begin() + heard_before, stage.heard.end(), pe::audio::Cue::modal_open) !=
+                        stage.heard.end(), "Options did not open the recovery confirmation")) return;
         if (!expect(stage.launcher->selected_game().empty() && services.safe_armed == 0,
                     "offering recovery launched a game")) return;
         stage.shoot(mode == Mode::use_opengl ? "recovery-renderer" : "recovery-memory");
@@ -2533,7 +2641,7 @@ int main(int argc, char **argv)
     // walks and checks follow Canopy's layout, whichever theme a new install starts with.
     {
         const char *theme = std::getenv("PE_CHECK_COLLECTIONS") || std::getenv("PE_CHECK_CONTINUE") ||
-                            std::getenv("PE_CHECK_RECOVERY") ||
+                            std::getenv("PE_CHECK_RECOVERY") || std::getenv("PE_CHECK_MOTION") ||
                             std::getenv("PE_CHECK_VITA") ? "nightly" : std::getenv("PE_THEME");
         pe::ui::Preferences preferences = services.preferences();
         preferences.theme = theme != nullptr && theme[0] != 0 ? theme : "canopy";
@@ -2650,6 +2758,10 @@ int main(int argc, char **argv)
     }
     if (std::getenv("PE_CHECK_RECOVERY")) {
         check_graphics_recovery(stage);
+        return stage.ok ? 0 : 1;
+    }
+    if (std::getenv("PE_CHECK_MOTION")) {
+        check_launcher_motion(stage);
         return stage.ok ? 0 : 1;
     }
     const char *which_tour = std::getenv("PE_TOUR");

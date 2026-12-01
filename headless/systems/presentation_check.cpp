@@ -106,6 +106,27 @@ int main(int argc, char** argv) {
     pad.touch.count=1; pad.connected=0;
     assert(Analog(pad,1,0)==0 && DSPointer(pad,touch_info,512,192,RETRO_DEVICE_ID_POINTER_PRESSED)==0);
 
+    pad.connected = 1;
+    pad.touch.count = 2;
+    pad.touch.points[0] = {0, 0, 0, {}};
+    pad.touch.points[1] = {1920, 942, 1, {}};
+    assert(TouchPointer(pad, touch_info, RETRO_DEVICE_ID_POINTER_COUNT) == 1);
+    assert(VitaPointer(pad, touch_info, 0, RETRO_DEVICE_ID_POINTER_COUNT) == 2);
+    assert(VitaPointer(pad, touch_info, 0, RETRO_DEVICE_ID_POINTER_X) == -32767);
+    assert(VitaPointer(pad, touch_info, 0, RETRO_DEVICE_ID_POINTER_Y) == -32767);
+    assert(VitaPointer(pad, touch_info, 1, RETRO_DEVICE_ID_POINTER_X) == 32767);
+    assert(VitaPointer(pad, touch_info, 1, RETRO_DEVICE_ID_POINTER_Y) == 32767);
+    assert(VitaPointer(pad, touch_info, 1, RETRO_DEVICE_ID_POINTER_PRESSED) == 1);
+    assert(VitaPointer(pad, touch_info, 2, RETRO_DEVICE_ID_POINTER_PRESSED) == 0);
+    pad.touch.count = 1;
+    assert(VitaPointer(pad, touch_info, 0, RETRO_DEVICE_ID_POINTER_COUNT) == 1);
+    assert(VitaPointer(pad, touch_info, 1, RETRO_DEVICE_ID_POINTER_PRESSED) == 0);
+    pad.buttons = kButtonIntercepted;
+    assert(VitaPointer(pad, touch_info, 0, RETRO_DEVICE_ID_POINTER_PRESSED) == 0);
+    pad.buttons = 0;
+    touch_info.resolution_x = 1;
+    assert(VitaPointer(pad, touch_info, 0, RETRO_DEVICE_ID_POINTER_PRESSED) == 0);
+
     const PauseMenuAccess normal;
     const PauseMenuAccess larger{true, false, false};
     const PauseMenuAccess contrasted{false, true, false};

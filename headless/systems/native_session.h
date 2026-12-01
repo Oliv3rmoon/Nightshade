@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "catalog.h"
+#include "battery_snapshot.h"
 #include "../compatibility_report.h"
 #include "native_firmware.h"
 
@@ -111,6 +112,11 @@ inline std::string NativeSetupProblem(System system, const std::string& data_dir
     return NativeFirmwareProblem(system, data_directory, game_path);
 }
 bool HasNativeFrameResume(System system, std::string_view profile_key, std::string_view game_key);
+struct NativeSaveTarget {
+    std::string base;
+    Retro::BatterySnapshot::Identity identity;
+};
+std::optional<NativeSaveTarget> InspectNativeSaveTarget(const Game& game, std::string_view profile_key);
 std::string ReadNativeSaveBackup(const Game& game, std::string_view profile_key, std::size_t max_bytes);
 
 // Called only after the launcher has released its display/audio/input resources.

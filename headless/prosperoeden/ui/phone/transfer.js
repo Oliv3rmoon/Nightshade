@@ -134,8 +134,11 @@ async function startPage() {
     try {
       session = await request("/v1/session");
       pair.hidden = true;
-      transfer.hidden = !session.accept_uploads;
-      find("title").textContent = session.accept_uploads ? "Send a game" : "Download a save";
+      transfer.hidden = !session.accept_uploads && !session.accept_save_import;
+      find("title").textContent = session.accept_save_import ? "Send a save backup" :
+        session.accept_uploads ? "Send a game" : "Download a save";
+      find("file-label").textContent = session.accept_save_import ? "Save backup (.nsbackup)" : "Game file";
+      send.textContent = session.accept_save_import ? "Send backup" : "Send game";
       find("destination").textContent = session.accept_uploads ? "Destination · " + session.system : session.game;
       currentFile.accept = session.extensions.join(",");
       showDownloads(session.downloads || []);
@@ -155,9 +158,12 @@ async function startPage() {
   transfer.addEventListener("submit", async event => {
     event.preventDefault();
     const file = currentFile.files[0];
-    if (current || !file || !session?.accept_uploads) return;
+    if (current || !file || (!session?.accept_uploads && !session?.accept_save_import)) return;
+    const save = session.accept_save_import;
+    const label = save ? "backup" : "game";
     if (file.size <= 0 || file.size > session.max_bytes) {
-      status.textContent = "Select a game file within this folder’s transfer limit.";
+      status.textContent = save ? "Select a .nsbackup file within the save transfer limit." :
+        "Select a game file within this folder’s transfer limit.";
       return;
     }
     const controller = new AbortController(), { signal } = controller;
@@ -191,7 +197,7 @@ async function startPage() {
       progress.value = offset / file.size;
       if (!state.complete) {
         while (offset < file.size) {
-          status.textContent = offset ? "Sending game · " + Math.floor(100 * offset / file.size) + "%" : "Sending game…";
+          status.textContent = "Sending " + label + (offset ? " · " + Math.floor(100 * offset / file.size) + "%" : "…");
           const part = file.slice(offset, offset + session.chunk_bytes);
           state = await request(base + "/append", {
             method: "POST", type: "application/octet-stream", body: part, offset, signal,
@@ -200,15 +206,15 @@ async function startPage() {
           offset = state.offset;
           progress.value = offset / file.size;
         }
-        status.textContent = "Verifying the saved file…";
+        status.textContent = save ? "Verifying the backup…" : "Verifying the saved file…";
         state = await request(base + "/finish", { method: "POST", signal });
       }
       if (!state.complete || state.offset !== file.size) throw new Error("The receiver has not verified this file.");
       progress.value = 1;
-      status.textContent = "Game received and verified.";
+      status.textContent = save ? "Backup verified. Confirm the import on Nightshade." : "Game received and verified.";
     } catch (error) {
-      status.textContent = signal.aborted ? "Paused. Select Send game to resume." :
-        error.message + " Select Send game to retry.";
+      status.textContent = signal.aborted ? "Paused. Select " + send.textContent + " to resume." :
+        error.message + " Select " + send.textContent + " to retry.";
     } finally {
       current = null;
       send.disabled = currentFile.disabled = false;

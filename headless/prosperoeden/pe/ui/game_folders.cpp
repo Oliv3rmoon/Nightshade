@@ -98,9 +98,23 @@ bool Launcher::press_phone_transfer(Key key) {
     if (key == Key::circle) {
         services_.stop_phone_transfer();
         phone_transfer_ = {};
+        phone_save_confirm_ = false;
         phone_transfer_qr_ = {};
         library_refresh_pending_ = true;
         cue(Cue::back);
+    } else if (key == Key::cross && phone_transfer_.receives_save && services_.phone_save_import_ready()) {
+        if (!phone_save_confirm_) {
+            phone_save_confirm_ = true;
+            cue(Cue::open);
+            return true;
+        }
+        auto [ok, notice] = services_.apply_phone_save_import();
+        phone_transfer_ = {};
+        phone_save_confirm_ = false;
+        phone_transfer_qr_ = {};
+        library_refresh_pending_ = true;
+        say(std::move(notice), !ok);
+        cue(ok ? Cue::saved : Cue::error);
     }
     return true;
 }
@@ -215,8 +229,15 @@ bool Launcher::draw_phone_transfer(Canvas& c, float opened) {
         text_fit(c, phone_transfer_.url.substr(divider + 1, 32), left, 580.0f, 25.0f, t.accent_pale, width);
         text_fit(c, phone_transfer_.url.substr(divider + 33), left, 622.0f, 25.0f, t.accent_pale, width);
     }
-    static constexpr Hint hints[] = {{Pad::circle, TR("Close")}};
-    draw_menu_hints(c, hints, 1, kRows.x, 894.0f, t.copy, kRows.w);
+    const bool ready = phone_transfer_.receives_save && services_.phone_save_import_ready();
+    if (ready) {
+        const auto message = phone_save_confirm_ ?
+            tr("Press again to replace this game's save. The current one is backed up.") : tr("Ready");
+        text_fit(c, message, left, 686.0f, 24.0f, phone_save_confirm_ ? t.warning : t.title, width);
+    }
+    const Hint hints[] = {{Pad::circle, TR("Close")},
+                          {Pad::cross, phone_save_confirm_ ? TR("Confirm") : TR("Import")}};
+    draw_menu_hints(c, hints, ready ? 2 : 1, kRows.x, 894.0f, t.copy, kRows.w);
     c.list.pop_opacity();
     return true;
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "eden_services.h"
+#include "systems/battery_restore.h"
 #include "../game_collections_store.h"
 #include "systems/native_session.h"
 #include "pe/core/file.hpp"
@@ -1818,7 +1819,7 @@ bool EdenServices::phone_save_transfer_available(Nightshade::Systems::System sys
     return phone_transfer_configured_ && Describe(system).engine == Engine::libretro && NativeCoreIncluded(system);
 }
 
-pe::ui::PhoneTransferSession EdenServices::start_phone_save_transfer(const std::string& key) {
+pe::ui::PhoneTransferSession EdenServices::start_phone_save_transfer(const std::string& key, bool import) {
     using namespace Nightshade::Systems;
     const auto identity = ParseKey(key);
     if (!identity || !phone_save_transfer_available(identity->system) || !Eden::FilesystemAccess())
@@ -1830,16 +1831,67 @@ pe::ui::PhoneTransferSession EdenServices::start_phone_save_transfer(const std::
         const auto profile = Eden::Profiles::SettingsValue(Eden::Settings::LoadWhole(Eden::SettingsFile()),
                                                            "/profiles/current");
         if (!game || profile.empty())
-            return {{}, {}, tr("This game has no save to export yet.")};
-        auto bytes = ReadNativeSaveBackup(*game, profile, Nightshade::PhoneTransfer::kMaxSaveBackup);
-        if (bytes.empty()) return {{}, {}, tr("This game has no save to export yet.")};
+            return {{}, {}, import ? tr("Not set up") : tr("This game has no save to export yet.")};
         Nightshade::PhoneTransfer::ServerConfig config;
         config.system = game->system;
-        config.save_backup = Nightshade::PhoneTransfer::SaveBackup{game->name, std::move(bytes)};
-        return OpenPhoneTransfer(std::move(config), game->name);
+        if (!import) {
+            auto bytes = ReadNativeSaveBackup(*game, profile, Nightshade::PhoneTransfer::kMaxSaveBackup);
+            if (bytes.empty()) return {{}, {}, tr("This game has no save to export yet.")};
+            config.save_backup = Nightshade::PhoneTransfer::SaveBackup{game->name, std::move(bytes)};
+            return OpenPhoneTransfer(std::move(config), game->name);
+        }
+        const auto target = InspectNativeSaveTarget(*game, profile);
+        if (!target) return {{}, {}, tr("Not set up")};
+        const auto profiles = Eden::Profiles::Read();
+        const auto index = Eden::Profiles::IndexOf(profiles, profile);
+        if (index < 0) return {{}, {}, tr("Not set up")};
+        config.save_import = Nightshade::PhoneTransfer::SaveImport{game->name, target->identity};
+        auto game_key = key;
+        auto player = profile;
+        auto pairing = OpenPhoneTransfer(std::move(config), game->name + " · " + profiles[index].name);
+        if (!pairing.url.empty()) {
+            phone_save_game_ = std::move(game_key);
+            phone_save_profile_ = std::move(player);
+        }
+        return pairing;
     } catch (const std::exception&) {
         return {{}, {}, tr("Connection failed")};
     }
+}
+
+bool EdenServices::phone_save_import_ready() {
+    return phone_receiver_ && phone_receiver_->HasSaveImport();
+}
+
+std::pair<bool, std::string> EdenServices::apply_phone_save_import() {
+    using namespace Nightshade::Systems;
+    using namespace Nightshade::Retro::BatterySnapshot;
+    if (!phone_save_import_ready()) return {false, tr("Nothing to import")};
+    auto backup = phone_receiver_->TakeSaveImport();
+    const auto game_key = std::move(phone_save_game_);
+    const auto player = std::move(phone_save_profile_);
+    stop_phone_transfer();
+    try {
+        if (!Eden::FilesystemAccess() || backup.empty() || player.empty())
+            return {false, tr("Import failed. The current save is unchanged.")};
+        const auto current = Eden::Profiles::SettingsValue(Eden::Settings::LoadWhole(Eden::SettingsFile()),
+                                                           "/profiles/current");
+        if (player != current)
+            return {false, tr("Import failed. The current save is unchanged.")};
+        const auto game = Resolve(game_key, LibraryRootsSnapshot().roots);
+        const auto target = game ? InspectNativeSaveTarget(*game, player) : std::nullopt;
+        if (!target) return {false, tr("Import failed. The current save is unchanged.")};
+        switch (RestoreBackup(target->base, target->identity, backup)) {
+        case RestoreResult::restored: return {true, tr("Imported.")};
+        case RestoreResult::invalid_snapshot:
+        case RestoreResult::snapshot_changed: return {false, tr("Import failed. The current save is unchanged.")};
+        case RestoreResult::live_conflict: return {false, "The current save changed. The restore stopped."};
+        case RestoreResult::journal_pending:
+            return {false, "The restore is incomplete. Nightshade checks it before the next launch."};
+        default: break;
+        }
+    } catch (const std::exception&) {}
+    return {false, tr("Try again")};
 }
 
 pe::ui::PhoneTransferSession EdenServices::OpenPhoneTransfer(Nightshade::PhoneTransfer::ServerConfig config,
@@ -1862,7 +1914,8 @@ pe::ui::PhoneTransferSession EdenServices::OpenPhoneTransfer(Nightshade::PhoneTr
         }
         config.certificate = Eden::ConfigFile("phone-transfer.crt");
         config.private_key = Eden::ConfigFile("phone-transfer.key");
-        if (!config.save_backup) {
+        const bool receive_save = config.save_import.has_value();
+        if (!config.save_backup && !receive_save) {
             config.milestones_file = Eden::LogFile("result.tsv");
             const auto profile = CurrentProfile(user_);
             const auto frames = Eden::ConfigFile("recent-frames");
@@ -1872,14 +1925,14 @@ pe::ui::PhoneTransferSession EdenServices::OpenPhoneTransfer(Nightshade::PhoneTr
             }
         }
         auto receiver = std::make_shared<Nightshade::PhoneTransfer::Server>(std::move(config));
-        const auto url = receiver->Url();
+        pe::ui::PhoneTransferSession pairing{receiver->Url(), label, {}, receive_save};
         phone_transfer_finished_ = false;
         phone_transfer_thread_ = std::thread([receiver, this] {
             try { (void)receiver->Serve(); } catch (...) {}
             phone_transfer_finished_ = true;
         });
         phone_receiver_ = std::move(receiver);
-        return {url, label, {}};
+        return pairing;
     } catch (const std::exception&) {
         phone_transfer_finished_ = true;
         return {{}, {}, tr("Connection failed")};
@@ -1887,6 +1940,8 @@ pe::ui::PhoneTransferSession EdenServices::OpenPhoneTransfer(Nightshade::PhoneTr
 }
 
 void EdenServices::stop_phone_transfer() {
+    phone_save_game_.clear();
+    phone_save_profile_.clear();
     if (phone_receiver_) {
         phone_receiver_->Stop();
         phone_receiver_.reset();

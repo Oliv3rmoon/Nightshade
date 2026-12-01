@@ -37,6 +37,7 @@ class Display
     {
         return height_;
     }
+    int refresh_hz() const { return refresh_hz_; }
     EGLint last_error() const
     {
         return last_error_;
@@ -50,6 +51,7 @@ class Display
     EGLContext context_ = EGL_NO_CONTEXT;
     int width_ = 0;
     int height_ = 0;
+    int refresh_hz_ = 0;
     EGLint last_error_ = EGL_SUCCESS;
 };
 

@@ -54,9 +54,23 @@ files while the pairing screen is open.
 For a supported classic game, open its details and choose **Export a copy**.
 Pair from that screen to download the current saved player's last verified
 battery snapshot as `nightshade-save.nsbackup`. The backup includes the ordinary
-Nightshade snapshot index and its save members, up to 32 MiB. This pairing only
-offers that copy. Closing the pairing screen closes the session. Browser save
-imports and on-console verification are pending.
+Nightshade snapshot index and its save members, up to 32 MiB. Closing the pairing
+screen closes the session.
+
+## Import a classic save
+
+Open the same game's details and press **Square / Import**. Check the selected
+game and profile on the pairing screen, then open its HTTPS link and send a
+`.nsbackup` file. Nightshade verifies the file for that exact game, ROM content,
+and saved profile. The browser finishes when Nightshade has verified the backup.
+
+On Nightshade, press **Cross** to review the import and press **Cross** again to
+replace the current battery save. Nightshade keeps the previous save as a local
+recovery snapshot when one exists. Press **Circle** before confirming to discard
+the pending backup. The import does not start the game.
+
+The host checks cover paired HTTPS, file validation, local confirmation and
+recovery. Console verification is pending.
 
 ## Host verification
 

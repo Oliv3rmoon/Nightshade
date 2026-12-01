@@ -44,7 +44,7 @@ inline float lerp(float a, float b, float t)
     return a + (b - a) * t;
 }
 
-// Critically damped spring toward a target; frame-rate independent.
+// Damped spring toward a target. Position and velocity are integrated together.
 struct Spring
 {
     float value = 0.0f;
@@ -57,14 +57,27 @@ struct Spring
         velocity = 0.0f;
     }
     // omega ~ responsiveness (rad/s): 12 snappy, 6 soft.
-    void update(float dt, float omega = 12.0f)
+    void update(float dt, float omega = 12.0f, float damping = 1.0f)
     {
-        // Exact solution of the critically damped oscillator over dt.
+        // Exact elapsed-time solution at both critical damping and the lighter
+        // damping used by the focus rings. Settled rows cost no exponentials.
+        if (settled()) return;
         const float x = value - target;
-        const float e = std::exp(-omega * dt);
-        const float next_x = (x + (velocity + omega * x) * dt) * e;
-        velocity = (velocity - omega * (velocity + omega * x) * dt) * e;
-        value = target + next_x;
+        const float decay = omega * damping;
+        const float e = std::exp(-decay * dt);
+        if (damping < 1.0f) {
+            const float frequency = omega * std::sqrt(1.0f - damping * damping);
+            const float cosine = std::cos(frequency * dt);
+            const float sine = std::sin(frequency * dt);
+            const float b = (velocity + decay * x) / frequency;
+            const float position = x * cosine + b * sine;
+            value = target + position * e;
+            velocity = (frequency * (b * cosine - x * sine) - decay * position) * e;
+        } else {
+            const float response = velocity + omega * x;
+            value = target + (x + response * dt) * e;
+            velocity = (velocity - omega * response * dt) * e;
+        }
         if (std::fabs(value - target) < 1e-4f && std::fabs(velocity) < 1e-3f)
             snap(target);
     }

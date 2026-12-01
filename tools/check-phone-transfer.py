@@ -22,13 +22,16 @@ CHUNK = 1 << 20
 
 
 @contextmanager
-def receiver(executable, game_directory, page, tls=(), *, system="nes", exports=None, save=None):
+def receiver(executable, game_directory, page, tls=(), *, system="nes", exports=None, save=None, import_save=None):
     command = [executable, system, game_directory, page, "127.0.0.1", "0", *tls]
     if exports is not None:
         command.extend(("--download-fixtures", exports))
     if save is not None:
         command.extend(("--save-fixture", save))
-    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as server:
+    if import_save is not None:
+        command.extend(("--save-import-fixture", import_save))
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          stdin=subprocess.PIPE if import_save is not None else None, text=True) as server:
         try:
             if not select.select([server.stdout], [], [], 10)[0]:
                 raise AssertionError("The receiver did not start.")
@@ -37,7 +40,7 @@ def receiver(executable, game_directory, page, tls=(), *, system="nes", exports=
                 raise AssertionError(server.stderr.read())
             address = urlsplit(line)
             assert address.hostname == "127.0.0.1" and address.port and len(address.fragment) == 64
-            yield address
+            yield (address, server) if import_save is not None else address
         finally:
             server.terminate()
             try:
@@ -126,23 +129,26 @@ def check_downloads(request, export_folder, pixels):
     assert headers["Content-Disposition"] == 'attachment; filename="nightshade-run.tsv"'
 
 
+SAVE_GAME = b"nightshade-system:nes:local:Fixture.nes"
+SAVE_PLAYER = b"fixture-player"
+SAVE_MEDIA = b"Original Nightshade save fixture cartridge"
+
+
+def save_bundle(members, media=SAVE_MEDIA, player=SAVE_PLAYER, game=SAVE_GAME):
+    scope = b"Nightshade battery snapshot scope" + b"".join(struct.pack("<Q", len(field)) + field
+                                                         for field in (game, player))
+    index = b"".join(struct.pack("<Q", len(member)) + (sha256(member).digest() if member else bytes(32))
+                     for member in members)
+    return b"NSBATTS2" + sha256(media).digest() + sha256(scope).digest() + index + b"".join(members)
+
+
 def check_save_backup(executable, work, page, tls, trust, exports):
     base = work / "save-profile" / "selected"
     snapshots = base.with_suffix(".snapshots")
     snapshots.mkdir(parents=True)
     after = snapshots / "after"
-    cartridge = b"Original Nightshade save fixture cartridge"
-    game, profile = b"nightshade-system:nes:local:Fixture.nes", b"fixture-player"
-
-    def bundle(content, player, game_key=game):
-        scope = b"Nightshade battery snapshot scope" + b"".join(struct.pack("<Q", len(field)) + field
-                                                             for field in (game_key, player))
-        members = [b"Original fixture battery data\0\1" * 5000, b"Original fixture clock\0", b""]
-        index = b"".join(struct.pack("<Q", len(member)) + (sha256(member).digest() if member else bytes(32))
-                         for member in members)
-        return b"NSBATTS2" + sha256(content).digest() + sha256(scope).digest() + index + b"".join(members)
-
-    selected = bundle(cartridge, profile)
+    members = [b"Original fixture battery data\0\1" * 5000, b"Original fixture clock\0", b""]
+    selected = save_bundle(members)
     after.write_bytes(selected)
     live = base.with_suffix(".srm")
     live.write_bytes(b"Live save must stay unchanged")
@@ -170,7 +176,7 @@ def check_save_backup(executable, work, page, tls, trust, exports):
         assert begin(request, path, "Unsupported.nes", b"No write")[0] == 404
         assert request("GET", path)[0] == 404
 
-        after.write_bytes(bundle(cartridge, b"another-profile"))
+        after.write_bytes(save_bundle(members, player=b"another-profile"))
         status, saved, headers = request("GET", "/v1/download/0", raw=True)
         assert status == 200 and saved == selected
         assert headers["Content-Type"] == "application/octet-stream" and headers["Cache-Control"] == "no-store"
@@ -180,9 +186,9 @@ def check_save_backup(executable, work, page, tls, trust, exports):
     assert live.read_bytes() == b"Live save must stay unchanged" and not unused_games.exists()
 
     rejected(tls)
-    after.write_bytes(bundle(cartridge, profile, b"nightshade-system:nes:local:Other.nes"))
+    after.write_bytes(save_bundle(members, game=b"nightshade-system:nes:local:Other.nes"))
     rejected(tls)
-    after.write_bytes(bundle(b"Different cartridge", profile))
+    after.write_bytes(save_bundle(members, media=b"Different cartridge"))
     rejected(tls)
     after.write_bytes(selected[:-1] + b"X")
     rejected(tls)
@@ -208,6 +214,78 @@ def check_save_backup(executable, work, page, tls, trust, exports):
     os.link(outside, after)
     rejected(tls)
     print("PASS: paired HTTPS exports exactly the selected verified game/profile snapshot without upload or live-save changes.")
+
+
+def check_save_import(executable, work, page, tls, trust, exports):
+    base = work / "import-profile" / "selected"
+    snapshots = base.with_suffix(".snapshots")
+    snapshots.mkdir(parents=True)
+    live = base.with_suffix(".srm")
+    original = b"Local save before import"
+    imported = b"Original fixture incoming save bytes" * 40000
+    members = [imported, b"Test clock", b""]
+    backup = save_bundle(members)
+    live.write_bytes(original)
+    (snapshots / "after").write_bytes(b"Existing last-exit snapshot")
+    (snapshots / "frame-resume").write_bytes(b"Existing frame")
+    unused_games = work / "unavailable-import-file-folder"
+    name = "nightshade-save.nsbackup"
+    path = "/v1/transfer/" + "a" * 32
+    other = "/v1/transfer/" + "b" * 32
+
+    def send(request, data, digest=None):
+        assert begin(request, path, name, data, digest)[0] == 200
+        for offset in range(0, len(data), CHUNK):
+            if offset:
+                assert begin(request, path, name, data, digest)[1]["offset"] == offset
+            assert append(request, path, offset, data[offset:offset + CHUNK])[0] == 200
+        return request("POST", path + "/finish")
+
+    with receiver(executable, unused_games, page, tls, import_save=base) as (address, server):
+        assert send(client(address, trust), backup)[1]["complete"]
+        assert server.communicate("cancel\n", timeout=10) == ("", "") and server.returncode == 0
+    assert live.read_bytes() == original and not (snapshots / "restore-journal").exists()
+
+    with receiver(executable, unused_games, page, tls, exports=exports, import_save=base) as (address, server):
+        request = client(address, trust)
+        session = request("GET", "/v1/session")[1]
+        assert session["accept_save_import"] and not session["accept_uploads"]
+        assert session["extensions"] == [".nsbackup"] and session["downloads"] == []
+        assert request("GET", "/v1/download/0")[0] == 404
+        meta = metadata(name, backup)
+        headers = {"Content-Type": "application/json"}
+        assert request("POST", path + "/begin", meta, headers, authenticated=False)[0] == 401
+        assert request("POST", path + "/begin", meta, headers | {"Origin": "https://example.invalid"})[0] == 403
+        oversized = json.dumps({"name": name, "size": (32 << 20) + 1, "sha256": "0" * 64})
+        assert request("POST", path + "/begin", oversized, headers)[0] == 422
+        assert begin(request, path, "Game.nes", backup)[0] == 422
+
+        assert send(request, backup, "0" * 64)[0] == 422
+        assert send(request, backup[:-1] + b"X")[0] == 422
+        assert send(request, save_bundle(members, player=b"other-player"))[0] == 422
+        assert send(request, save_bundle(members, game=b"nightshade-system:nes:local:Other.nes"))[0] == 422
+        assert send(request, save_bundle(members, media=b"Different cartridge"))[0] == 422
+        assert send(request, backup)[1]["complete"]
+        assert request("POST", path + "/finish")[1]["complete"]
+        assert begin(request, other, name, backup)[0] == 409
+        assert live.read_bytes() == original and not (snapshots / "restore-journal").exists()
+        assert (snapshots / "frame-resume").exists() and not unused_games.exists()
+        server.stdin.write("confirm\n")
+        server.stdin.flush()
+        stdout, stderr = server.communicate(timeout=10)
+        assert server.returncode == 0 and stdout.strip() == "restored", (stdout, stderr)
+    assert live.read_bytes() == imported and base.with_suffix(".rtc").read_bytes() == members[1]
+    assert (snapshots / "recovery").read_bytes() == save_bundle([original, b"", b""])
+    assert (snapshots / "after").read_bytes() == b"Existing last-exit snapshot"
+    assert not (snapshots / "frame-resume").exists() and not (snapshots / "restore-journal").exists()
+
+    linked_profile = work / "linked-profile"
+    linked_profile.symlink_to(base.parent, target_is_directory=True)
+    with receiver(executable, unused_games, page, tls, import_save=linked_profile / base.name) as (address, server):
+        assert send(client(address, trust), save_bundle([b"Unwanted save", b"", b""]))[1]["complete"]
+        assert server.communicate("confirm\n", timeout=10) == ("", "") and server.returncode == 1
+    assert live.read_bytes() == imported
+    print("PASS: paired TLS save import verifies identity and bytes then awaits local confirmation and journaled recovery.")
 
 
 def main():
@@ -292,6 +370,7 @@ def main():
         tls = ("127.0.0.1", cert, key)
         trust = ssl.create_default_context(cafile=str(cert))
         check_save_backup(args.receiver.resolve(), work, page, tls, trust, exports)
+        check_save_import(args.receiver.resolve(), work, page, tls, trust, exports)
         with receiver(args.receiver.resolve(), games, page, tls, exports=exports) as address:
             assert address.scheme == "https"
             try:

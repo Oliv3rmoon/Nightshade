@@ -19,7 +19,7 @@ enum class System : std::uint8_t {
     snes, satellaview, n64, gb, gbc, gba, sgb, virtualboy, pokemini, gamewatch, ique,
     ps2, ps3, ps1, psp, genesis, mastersystem, gamegear, segacd, saturn, dreamcast, pcengine, neogeo, psvita,
 };
-enum class Engine : std::uint8_t { eden, cemu, azahar, melonds, dolphin, libretro, pcsx2, rpcs3, vita3k };
+enum class Engine : std::uint8_t { eden, cemu, azahar, melonds, dolphin, libretro, pcsx2, rpcs3, vita3k, ares };
 enum class Status : std::uint8_t { planned, development, console_verified };
 struct Descriptor {
     System system;
@@ -53,7 +53,7 @@ inline constexpr std::array<Descriptor, 34> kSystems{{
     {System::virtualboy, "virtualboy", "Virtual Boy", "Virtual Boy", Engine::libretro, "|vb|vboy|", "mednafen_vb", Status::development},
     {System::pokemini, "pokemini", "Pokemon mini", "Pokemon mini", Engine::libretro, "|min|", "pokemini", Status::development},
     {System::gamewatch, "gamewatch", "Game & Watch", "Game & Watch", Engine::libretro, "|mgw|zip|7z|", "gw", Status::development},
-    {System::ique, "ique", "iQue Player", "iQue Player", Engine::libretro, "|z64|n64|v64|", "mupen64plus_next"},
+    {System::ique, "ique", "iQue Player", "iQue Player", Engine::ares, "|z64|n64|v64|", "ares-ique"},
     // Planned: listed and refused at launch until their engines exist (NativeCoreIncluded).
     // Disc images and structurally recognized standalone PS2SDK ELF homebrew.
     // A .cue/.mds companion is part of its disc. BIOS and memory-card dumps can share disc suffixes.
