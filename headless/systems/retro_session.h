@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "../button_mapping.h"
 #include "catalog.h"
 #include "libretro/libretro.h"
 #include "retro_files.h"
@@ -122,6 +123,9 @@ public:
     std::vector<CoreOption> Options() const;
     bool SaveOption(const std::string& key, const std::string& value);
     bool ResetOptions();
+    const std::optional<Eden::ButtonMapping>& PlayerOneMapping() const { return player_one_mapping_; }
+    const std::string& PlayerOneMappingWarning() const { return player_one_mapping_warning_; }
+    bool SavePlayerOneMapping(std::optional<Eden::ButtonMapping> mapping);
     bool IntegerScaling() const { return integer_scaling_; }
     const std::string& OptionsFile() const { return options_file_; }
     const std::string& OptionsWarning() const { return options_warning_; }
@@ -135,7 +139,7 @@ private:
     std::string DefaultOption(const CoreOption& option) const;
     bool SavedIntegerScaling() const;
     void LoadOptions();
-    bool WriteOptions(const std::map<std::string, std::string>& values);
+    bool WriteOptions(const std::map<std::string, std::string>& values, std::optional<Eden::ButtonMapping> mapping);
     static bool Environment(unsigned command, void* data);
     static void Video(const void*, unsigned, unsigned, std::size_t);
     static std::uintptr_t HardwareFramebuffer();
@@ -174,6 +178,8 @@ private:
     std::map<std::string, CoreOption> options_;
     std::vector<std::string> option_order_;
     std::map<std::string, std::string> saved_options_;
+    std::optional<Eden::ButtonMapping> player_one_mapping_;
+    std::string player_one_mapping_warning_;
     std::string options_file_, options_warning_;
     bool integer_scaling_ = false;
     bool (*update_option_display_)() = nullptr;

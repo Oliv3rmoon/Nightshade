@@ -366,6 +366,8 @@ Changing the game's settings in the Library keeps them; take `"gpu_debug"` out o
 
 A game can have its own: in its settings, **Controls**, set **Button mapping** to **This game**, then press Cross to change it. It starts as a copy of the one in Settings.
 
+In a classic game, press **Touchpad + L1** to pause, then **Triangle** to open **Button mapping**. Left and Right change the selected button and swap assignments when needed. The changes are saved for Player 1 in this game and profile, and take effect when you resume. **Square** restores the active profile's mapping. Guest controllers use the profile mapping. The shortcut, reset and back buttons follow **Menu keybinds**.
+
 The D-pad, the sticks and the [in-game shortcuts](../README.md#in-game-shortcuts) do not change. With the usual mapping the touchpad is the game's Minus; the Create button presses whatever the touchpad presses, unless it has a game button of its own.
 
 ## Language and accessibility

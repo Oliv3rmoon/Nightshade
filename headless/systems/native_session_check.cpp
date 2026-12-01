@@ -475,6 +475,11 @@ void CheckLocalControllers() {
                                     bit(RETRO_DEVICE_ID_JOYPAD_SELECT)));
         assert(buttons(host, 2) == bit(RETRO_DEVICE_ID_JOYPAD_Y));
         assert(!buttons(host, 3) && !buttons(host, 4));
+        host.mapping = Eden::Assign(host.profile_mapping, Eden::game_a, Eden::pad_cross);
+        assert(buttons(host, 0) == bit(RETRO_DEVICE_ID_JOYPAD_B));
+        assert(buttons(host, 1) & bit(RETRO_DEVICE_ID_JOYPAD_B));
+        assert(!(buttons(host, 1) & bit(RETRO_DEVICE_ID_JOYPAD_A)));
+        host.mapping = host.profile_mapping;
         assert(host.Input(1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X) == 32767);
         assert(!host.Input(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X));
         assert(host.Rumble(1, RETRO_RUMBLE_WEAK, 65535) && guest_vibration[22].small_motor == 255);
@@ -1215,6 +1220,94 @@ int main(int argc, char** argv) {
         show_picture();
         assert(picture_history == 2);
         std::cout << "PASS: picture scaling prelaunch and pause menus, integer pixel readback, and next-launch Fit\n";
+
+        auto controls_launch = launch;
+        controls_launch.settings_directory = output_path + "/controls-profile/config";
+        controls_launch.save_directory = output_path + "/controls-profile/saves";
+        const auto show_controls = [&] {
+            poll_count = swaps = 0;
+            const auto result = Nightshade::Systems::RunPresentedSession(game, controls_launch, argv[1], Eden::Preferences{}, [] { return true; });
+            if (!result.empty()) std::cerr << result << '\n';
+            assert(result.empty());
+        };
+        const auto assert_a_on = [&](std::uint32_t button, std::uint8_t expected) {
+            scripted_buttons.insert(scripted_buttons.end(), 4, button);
+            scripted_actions[static_cast<unsigned>(scripted_buttons.size())] = [&, expected] {
+                const auto* ram = static_cast<const std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+                assert(ram && ram[2] == expected); // DiagnosticNES() exposes the in-ROM controller reading.
+            };
+            scripted_buttons.push_back(0);
+        };
+        const auto open_mapping = [&] { tap(kButtonTouchPad | kButtonL1); tap(kButtonTriangle); };
+        const auto resume_from_mapping = [&] { tap(kButtonCircle); tap(kButtonCircle); };
+        const auto save_and_return = [&] {
+            tap(kButtonTouchPad | kButtonL1);
+            tap(kButtonDown); tap(kButtonDown); tap(kButtonDown); tap(kButtonCross);
+        };
+        std::filesystem::path map_config, map_pending;
+        const auto read_mapping = [&] {
+            std::ifstream input(map_config);
+            nlohmann::json document;
+            input >> document;
+            return document;
+        };
+        begin_picture_script();
+        assert_a_on(kButtonCross, 0);
+        assert_a_on(kButtonCircle, 1);
+        open_mapping();
+        tap(kButtonLeft); // A moves from Circle to Cross, and B moves to Circle.
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "CT01-live-mapping";
+        next([&] {
+            for (const auto& entry : std::filesystem::directory_iterator(controls_launch.settings_directory))
+                if (entry.path().extension() == ".json") map_config = entry.path();
+            assert(!map_config.empty());
+            assert(read_mapping()["player_one_mapping"] == (nlohmann::json{{"a", "cross"}, {"b", "circle"}}));
+            map_pending = map_config.string() + ".pending";
+            std::ofstream guard(map_pending);
+            guard << "interrupted mapping write";
+        });
+        tap(kButtonRight);
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "CT02-mapping-write-rejected";
+        next([&] {
+            assert(read_mapping()["player_one_mapping"]["a"] == "cross");
+            assert(std::filesystem::remove(map_pending));
+        });
+        resume_from_mapping();
+        assert_a_on(kButtonCross, 1);
+        assert_a_on(kButtonCircle, 0);
+        save_and_return();
+        show_controls();
+
+        begin_picture_script();
+        assert_a_on(kButtonCross, 1); // compatible JSON reloaded in a fresh emulation session
+        open_mapping();
+        tap(kButtonSquare);
+        next([&] { assert(!read_mapping().contains("player_one_mapping")); });
+        resume_from_mapping();
+        assert_a_on(kButtonCross, 0);
+        assert_a_on(kButtonCircle, 1);
+        save_and_return();
+        show_controls();
+
+        auto malformed = read_mapping();
+        malformed["player_one_mapping"] = {{"a", "cross"}};
+        malformed["values"] = {{"fceumm_nospritelimit", "enabled"}, {"nightshade_picture_scale", "integer"}};
+        { std::ofstream file(map_config); file << malformed.dump(); assert(file.good()); }
+        begin_picture_script();
+        assert_a_on(kButtonCross, 0);
+        assert_a_on(kButtonCircle, 1);
+        open_mapping();
+        tap(kButtonDown);
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "CT03-invalid-mapping-profile-fallback";
+        tap(kButtonSquare);
+        next([&] {
+            const auto repaired = read_mapping();
+            assert(!repaired.contains("player_one_mapping") && repaired.at("values") == malformed.at("values"));
+        });
+        resume_from_mapping();
+        save_and_return();
+        show_controls();
+        std::cout << "PASS: classic live pause remapping, durable failed-write rollback, relaunch, profile reset and malformed mapping repair\n";
     }
 #endif
     std::cout << "PASS: real core, rendered gameplay/pause, stereo output, state save/restore, repeat session, failed-save retry, return to library\n";

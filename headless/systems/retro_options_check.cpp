@@ -234,6 +234,63 @@ int main(int argc, char** argv) {
     }
     std::cout << "PASS: game picture settings with no core options, legacy JSON migration, core isolation, next-launch application, profile scope and reset\n";
 
+    {
+        auto controls = launch;
+        controls.settings_directory = (base / "controls/config").string();
+        Session session(host);
+        assert(session.InspectOptions(api, controls) && !session.PlayerOneMapping());
+        const auto file = session.OptionsFile();
+        fs::create_directories(controls.settings_directory);
+        Write(file, document.dump());
+        assert(session.Open(api, controls) && value_on_load == "fast" && !session.PlayerOneMapping());
+        const auto remapped = Eden::Assign(Eden::kDefaultMapping, Eden::game_a, Eden::pad_cross);
+        assert(remapped[Eden::game_b] == Eden::pad_circle && session.SavePlayerOneMapping(remapped));
+        assert(nlohmann::json::parse(Read(file)).at("values").at("test_mode") == "fast");
+        assert(session.SaveOption("test_video", "on") && session.PlayerOneMapping() == remapped);
+        assert(session.ResetOptions() && session.PlayerOneMapping() == remapped);
+        const auto durable = Read(file);
+        Write(file + ".pending", "interrupted controls write");
+        assert(!session.SavePlayerOneMapping(std::nullopt) && session.PlayerOneMapping() == remapped);
+        assert(Read(file) == durable && Read(file + ".pending") == "interrupted controls write");
+        fs::remove(file + ".pending");
+        auto invalid = remapped;
+        invalid[Eden::game_b] = Eden::pad_cross;
+        assert(!session.SavePlayerOneMapping(invalid) && Read(file) == durable);
+        assert(session.Close() && session.Open(api, controls) && session.PlayerOneMapping() == remapped);
+
+        auto other_profile = controls;
+        other_profile.settings_directory = (base / "other-controls/config").string();
+        assert(session.Close() && session.Open(api, other_profile) && !session.PlayerOneMapping());
+        auto other_game = controls;
+        other_game.game_key += "-other";
+        assert(session.Close() && session.Open(api, other_game) && !session.PlayerOneMapping());
+        assert(session.Close() && session.Open(api, controls) && session.PlayerOneMapping() == remapped);
+        assert(session.SavePlayerOneMapping(std::nullopt) && !session.PlayerOneMapping());
+        assert(!nlohmann::json::parse(Read(file)).contains("player_one_mapping"));
+        auto broken = nlohmann::json::parse(durable);
+        broken["player_one_mapping"] = {{"a", "cross"}}; // duplicates B in the default map
+        broken["values"] = {{"test_mode", "fast"}, {"nightshade_picture_scale", "integer"}};
+        Write(file, broken.dump());
+        assert(session.Close() && session.Open(api, controls) && !session.PlayerOneMapping());
+        assert(value_on_load == "fast" && session.IntegerScaling() && session.OptionsWarning().empty());
+        assert(!session.PlayerOneMappingWarning().empty() && !session.SaveOption("test_mode", "accurate"));
+        assert(session.Error().find("Button mapping") != std::string::npos && !session.ResetOptions());
+        assert(Read(file) == broken.dump());
+        assert(session.SavePlayerOneMapping(remapped) && session.PlayerOneMappingWarning().empty());
+        const auto repaired = nlohmann::json::parse(Read(file));
+        assert(repaired.at("values") == broken.at("values"));
+        assert((repaired.at("player_one_mapping") == nlohmann::json{{"a", "cross"}, {"b", "circle"}}));
+        assert(session.Close());
+
+        Write(file, broken.dump());
+        assert(session.Open(api, controls) && !session.PlayerOneMappingWarning().empty());
+        assert(session.SavePlayerOneMapping(std::nullopt) && session.PlayerOneMappingWarning().empty());
+        const auto reset = nlohmann::json::parse(Read(file));
+        assert(!reset.contains("player_one_mapping") && reset.at("values") == broken.at("values"));
+        assert(session.SaveOption("test_mode", "accurate") && session.Close());
+    }
+    std::cout << "PASS: classic player-one mapping migration, profile and game isolation, atomic failure and reset\n";
+
     struct PortsHost : TestHost {
         std::vector<unsigned> reads, rumbles;
         std::int16_t Input(unsigned port, unsigned, unsigned, unsigned) override {
