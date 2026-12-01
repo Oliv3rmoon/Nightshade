@@ -1,0 +1,1646 @@
+diff --git a/cdimage.c b/cdimage.c
+index 26d76545ec2b2dfae1b337017ba41e81edcc9ed8..8a04e2a78820024c688f6727f3ae07a98207d8cd 100644
+--- a/cdimage.c
++++ b/cdimage.c
+@@ -22,7 +22,7 @@ uint8_t cdrom_scramble(uint16_t *lsfr, uint8_t data)
+ 
+ static char* cmd_start(char *cur)
+ {
+-	while (*cur && isblank(*cur))
++	while (*cur && isblank((unsigned char)*cur))
+ 	{
+ 		cur++;
+ 	}
+@@ -225,6 +225,242 @@ void cdimage_print_toc(system_media *media)
+ 	}
+ }
+ 
++#ifdef NIGHTSHADE_BLASTEM
++#define NIGHTSHADE_CD_TRACKS 99
++#define NIGHTSHADE_CD_FRAMES (100u * 60 * 75)
++
++static uint8_t cue_time(const char *text, uint32_t *frames)
++{
++	unsigned mm, ss, ff;
++	char extra;
++	if (sscanf(text, "%2u:%2u:%2u %c", &mm, &ss, &ff, &extra) != 3 ||
++	    mm >= 100 || ss >= 60 || ff >= 75) {
++		return 0;
++	}
++	*frames = (mm * 60 + ss) * 75 + ff;
++	return 1;
++}
++
++static media_file *cue_open_track(const char *dir, char *text)
++{
++	if (*text++ != '"') {
++		return NULL;
++	}
++	char *end = strchr(text, '"');
++	if (!end || end == text || strcasecmp(cmd_start(end + 1), "BINARY")) {
++		return NULL;
++	}
++	*end = '\0';
++	// The secure file opening layer rejects dot components and symbolic links.
++	// Interpret only relative POSIX CUE names, including quoted spaces.
++	if (*text == '/' || strchr(text, '\\') || strchr(text, ':')) {
++		return NULL;
++	}
++	char *path = alloc_concat_m(3, (const char *[]){dir, "/", text});
++	media_file *file = media_fopen(path, "rb");
++	free(path);
++	return file;
++}
++
++static uint8_t cue_finish_track(track_info *track, uint32_t past_frame, uint32_t index_one,
++                               uint32_t file_frames)
++{
++	if (index_one == UINT32_MAX || past_frame > file_frames) {
++		return 0;
++	}
++	uint32_t file_first = track->file_offset / track->sector_bytes;
++	if (file_first > index_one || index_one >= past_frame) {
++		return 0;
++	}
++	uint32_t first = track->pregap_lba + track->fake_pregap;
++	track->start_lba = first + index_one - file_first;
++	track->end_lba = first + past_frame - file_first;
++	return track->end_lba <= NIGHTSHADE_CD_FRAMES;
++}
++
++static void cue_close_tracks(track_info *tracks, uint32_t count)
++{
++	for (uint32_t i = 0; i < count; i++) {
++		if (tracks[i].f && (!i || tracks[i].f != tracks[i - 1].f)) {
++			media_fclose(tracks[i].f);
++		}
++	}
++}
++
++uint8_t parse_cue(system_media *media)
++{
++	track_info *tracks = calloc(NIGHTSHADE_CD_TRACKS, sizeof(*tracks));
++	if (!tracks) {
++		return 0;
++	}
++	media_file *file = NULL;
++	uint32_t count = 0, file_tracks = 0, index_zero = UINT32_MAX, index_one = UINT32_MAX;
++	uint32_t file_frames = 0;
++	uint16_t file_sector_bytes = 0;
++	uint8_t pending_gap = 0;
++	char *line = media->buffer;
++	while (line) {
++		char *next = strchr(line, '\n');
++		if (next) {
++			*next++ = '\0';
++		}
++		char *cmd = cmd_start(line);
++		line = next;
++		size_t length = strlen(cmd);
++		while (length && isspace((unsigned char)cmd[length - 1])) {
++			cmd[--length] = '\0';
++		}
++		if (!length) {
++			continue;
++		}
++		char *value = strpbrk(cmd, " \t");
++		if (value) {
++			*value++ = '\0';
++			value = cmd_start(value);
++		} else {
++			value = cmd + length;
++		}
++		if (!strcasecmp(cmd, "FILE")) {
++			if (file && (!file_tracks || !cue_finish_track(&tracks[count - 1], file_frames, index_one, file_frames))) {
++				goto reject;
++			}
++			file = cue_open_track(media->dir, value);
++			if (!file) {
++				goto reject;
++			}
++			file_tracks = 0;
++			file_sector_bytes = 0;
++		} else if (!strcasecmp(cmd, "TRACK")) {
++			unsigned num;
++			char type[16], extra;
++			if (!file || count == NIGHTSHADE_CD_TRACKS ||
++			    sscanf(value, "%2u %15s %c", &num, type, &extra) != 2 || num != count + 1 ||
++			    (file_tracks && index_one == UINT32_MAX)) {
++				goto reject;
++			}
++			uint16_t sector_bytes;
++			uint8_t audio = !strcasecmp(type, "AUDIO");
++			if (audio || !strcasecmp(type, "MODE1/2352")) {
++				sector_bytes = 2352;
++			} else if (!strcasecmp(type, "MODE1/2048")) {
++				sector_bytes = 2048;
++			} else {
++				goto reject;
++			}
++			if ((!count && audio) || (file_sector_bytes && file_sector_bytes != sector_bytes)) {
++				goto reject;
++			}
++			if (!file_tracks) {
++				long bytes = media_file_size(file);
++				if (bytes <= 0 || bytes % sector_bytes ||
++				    (unsigned long)(bytes / sector_bytes) > NIGHTSHADE_CD_FRAMES) {
++					goto reject;
++				}
++				file_frames = (uint32_t)(bytes / sector_bytes);
++				file_sector_bytes = sector_bytes;
++			}
++			tracks[count].f = file;
++			tracks[count].type = audio ? TRACK_AUDIO : TRACK_DATA;
++			tracks[count].sector_bytes = sector_bytes;
++			if (count && !file_tracks) {
++				tracks[count].pregap_lba = tracks[count - 1].end_lba;
++			}
++			if (file_tracks) {
++				// Carry the previous INDEX 01 until the next index gives its end.
++				index_zero = index_one;
++			} else {
++				index_zero = UINT32_MAX;
++			}
++			index_one = UINT32_MAX;
++			pending_gap = 0;
++			file_tracks++;
++			count++;
++		} else if (!strcasecmp(cmd, "INDEX")) {
++			unsigned number;
++			int offset;
++			uint32_t frames;
++			if (!file_tracks || sscanf(value, "%2u%n", &number, &offset) != 1 ||
++			    !isspace((unsigned char)value[offset]) || !cue_time(value + offset, &frames) ||
++			    frames >= file_frames || number > 1) {
++				goto reject;
++			}
++			track_info *track = &tracks[count - 1];
++			uint8_t has_zero = track->file_offset != 0 || pending_gap == 2;
++			if (index_one != UINT32_MAX || (!number && has_zero)) {
++				goto reject;
++			}
++			if (!has_zero) {
++				if (file_tracks > 1) {
++					if (!cue_finish_track(track - 1, frames, index_zero, file_frames)) {
++						goto reject;
++					}
++					track->pregap_lba = (track - 1)->end_lba;
++				}
++				track->file_offset = frames * track->sector_bytes;
++			}
++			if (number) {
++				index_one = frames;
++			} else {
++				pending_gap = 2;
++			}
++		} else if (!strcasecmp(cmd, "PREGAP")) {
++			uint32_t frames;
++			if (!file_tracks || pending_gap || index_one != UINT32_MAX || !cue_time(value, &frames)) {
++				goto reject;
++			}
++			tracks[count - 1].fake_pregap = frames;
++			pending_gap = 1;
++		}
++	}
++	if (!file_tracks || !cue_finish_track(&tracks[count - 1], file_frames, index_one, file_frames)) {
++		goto reject;
++	}
++	// Match the normal drive's two-second first lead-in when no gap was supplied.
++	if (!tracks[0].fake_pregap && tracks[0].start_lba == tracks[0].pregap_lba) {
++		if (tracks[count - 1].end_lba > NIGHTSHADE_CD_FRAMES - 150) {
++			goto reject;
++		}
++		tracks[0].fake_pregap = 150;
++		for (uint32_t i = 0; i < count; i++) {
++			tracks[i].start_lba += 150;
++			tracks[i].end_lba += 150;
++			if (i) {
++				tracks[i].pregap_lba += 150;
++			}
++		}
++	}
++	uint8_t *header = calloc(2048, 1);
++	long data_start = tracks[0].file_offset;
++	data_start += (long)(tracks[0].start_lba - tracks[0].fake_pregap) * tracks[0].sector_bytes;
++	if (tracks[0].sector_bytes == 2352) {
++		data_start += 16;
++	}
++	if (!header || media_fseek(tracks[0].f, data_start, SEEK_SET) ||
++	    media_fread(header, 1, 2048, tracks[0].f) != 2048) {
++		free(header);
++		goto reject;
++	}
++	free(media->buffer);
++	media->buffer = header;
++	media->size = 2048;
++	media->tracks = tracks;
++	media->num_tracks = count;
++	media->seek = bin_seek;
++	media->read = bin_read;
++	media->read_subcodes = bin_subcode_read;
++	media->type = MEDIA_CDROM;
++	return 1;
++
++reject:
++	if (file && !file_tracks) {
++		media_fclose(file);
++	}
++	cue_close_tracks(tracks, count);
++	free(tracks);
++	warning("Sega CD requires a complete CUE sheet with local BINARY tracks, MODE1 data and valid indexes.\n");
++	return 0;
++}
++#else
+ uint8_t parse_cue(system_media *media)
+ {
+ 	char *line = media->buffer;
+@@ -467,6 +703,8 @@ uint8_t parse_cue(system_media *media)
+ 	return valid;
+ }
+ 
++#endif
++
+ uint8_t parse_toc(system_media *media)
+ {
+ 	char *line = media->buffer;
+@@ -729,6 +967,14 @@ void cdimage_free(system_media *media)
+ 	}
+ 	//dir, name, extension and orig_path are handled elsewhere
+ 	chdimage_free(media);
++#ifdef NIGHTSHADE_BLASTEM
++	cue_close_tracks(media->tracks, media->num_tracks);
++	free(media->tmp_buffer);
++	media->tmp_buffer = NULL;
++#endif
+ 	free(media->buffer);
+ 	free(media->tracks);
++	media->buffer = NULL;
++	media->tracks = NULL;
++	media->num_tracks = 0;
+ }
+diff --git a/chdimage.c b/chdimage.c
+index e97d4d1a4f7860733fcc55314f950047f936acfd..8d9a73f7300fa5f0fb04a1a6d93a3828cf6bffcb 100644
+--- a/chdimage.c
++++ b/chdimage.c
+@@ -30,6 +30,9 @@
+ 
+ //The metadata strings are short; MAME writes well under 256 bytes.
+ #define METADATA_MAX 512
++#ifdef NIGHTSHADE_BLASTEM
++#define CHD_DISC_FRAMES (100u * 60 * 75)
++#endif
+ 
+ static uint8_t read_frame(system_media *media, uint32_t frame)
+ {
+@@ -179,12 +182,12 @@ static uint8_t read_track_metadata(chd_file *chd, uint32_t index, track_info *tr
+ 
+ 	if (chd_get_metadata(chd, CDROM_TRACK_METADATA2_TAG, index, metadata, sizeof(metadata) - 1, &resultlen, NULL, NULL) == CHDERR_NONE) {
+ 		metadata[resultlen < sizeof(metadata) ? resultlen : sizeof(metadata) - 1] = 0;
+-		if (sscanf(metadata, CDROM_TRACK_METADATA2_FORMAT, &tracknum, type, subtype, &frames, &pregap, pgtype, pgsub, &postgap) != 8) {
++		if (sscanf(metadata, "TRACK:%9d TYPE:%31s SUBTYPE:%31s FRAMES:%9d PREGAP:%9d PGTYPE:%31s PGSUB:%31s POSTGAP:%9d", &tracknum, type, subtype, &frames, &pregap, pgtype, pgsub, &postgap) != 8) {
+ 			return 0;
+ 		}
+ 	} else if (chd_get_metadata(chd, CDROM_TRACK_METADATA_TAG, index, metadata, sizeof(metadata) - 1, &resultlen, NULL, NULL) == CHDERR_NONE) {
+ 		metadata[resultlen < sizeof(metadata) ? resultlen : sizeof(metadata) - 1] = 0;
+-		if (sscanf(metadata, CDROM_TRACK_METADATA_FORMAT, &tracknum, type, subtype, &frames) != 4) {
++		if (sscanf(metadata, "TRACK:%9d TYPE:%31s SUBTYPE:%31s FRAMES:%9d", &tracknum, type, subtype, &frames) != 4) {
+ 			return 0;
+ 		}
+ 		strcpy(pgtype, "V");
+@@ -192,6 +195,14 @@ static uint8_t read_track_metadata(chd_file *chd, uint32_t index, track_info *tr
+ 		return 0;
+ 	}
+ 
++#ifdef NIGHTSHADE_BLASTEM
++	if (tracknum != (int)index + 1 || frames <= 0 || (unsigned)frames > CHD_DISC_FRAMES ||
++	    pregap < 0 || (unsigned)pregap > CHD_DISC_FRAMES || postgap < 0 ||
++	    (pgtype[0] != 'V' && pregap >= frames) ||
++	    (strcmp(type, "MODE1") && strcmp(type, "MODE1_RAW") && strcmp(type, "AUDIO"))) {
++		return 0;
++	}
++#endif
+ 	parse_track_type(track, type);
+ 	track->has_subcodes = parse_subcode_type(subtype);
+ 	//A pregap type starting with V is one MAME generated rather than stored, so
+@@ -302,6 +313,21 @@ uint8_t parse_chd(system_media *media)
+ {
+ 	chd_file *chd = NULL;
+ 	core_file *cf = chd_media_open(media->orig_path);
++
++#ifdef NIGHTSHADE_BLASTEM
++	chd_header candidate;
++	if (!cf || chd_read_header_core_file(cf, &candidate) != CHDERR_NONE ||
++	    candidate.version != 5 || candidate.unitbytes != CD_FRAME_SIZE ||
++	    !candidate.logicalbytes || candidate.logicalbytes % CD_FRAME_SIZE ||
++	    candidate.logicalbytes / CD_FRAME_SIZE > CHD_DISC_FRAMES ||
++	    !candidate.hunkbytes || candidate.hunkbytes % CD_FRAME_SIZE ||
++	    candidate.hunkbytes / CD_FRAME_SIZE > 64 ||
++	    cf->fseek(cf, 0, SEEK_SET)) {
++		if (cf) core_fclose(cf);
++		warning("Sega CD requires a bounded CD-format CHD v5 image.\n");
++		return 0;
++	}
++#endif
+ 	chd_error err = cf ? chd_open_core_file(cf, CHD_OPEN_READ, NULL, &chd) : CHDERR_FILE_NOT_FOUND;
+ 	if (err != CHDERR_NONE) {
+ 		//libchdr closes the core_file for us here: its failure path runs
+@@ -322,6 +348,13 @@ uint8_t parse_chd(system_media *media)
+ 	uint32_t frames, real_pregap;
+ 	while (read_track_metadata(chd, num_tracks, &scratch, &frames, &real_pregap))
+ 	{
++#ifdef NIGHTSHADE_BLASTEM
++		if (num_tracks == 99) {
++			chd_close(chd);
++			warning("Sega CD CHD images may contain at most 99 tracks.\n");
++			return 0;
++		}
++#endif
+ 		num_tracks++;
+ 	}
+ 	if (!num_tracks) {
+@@ -331,6 +364,10 @@ uint8_t parse_chd(system_media *media)
+ 	}
+ 
+ 	track_info *tracks = calloc(num_tracks, sizeof(track_info));
++	if (!tracks) {
++		chd_close(chd);
++		return 0;
++	}
+ 	media->tracks = tracks;
+ 	media->num_tracks = num_tracks;
+ 	media->chd = chd;
+@@ -341,12 +378,22 @@ uint8_t parse_chd(system_media *media)
+ 	media->chd_frame = calloc(1, CD_FRAME_SIZE);
+ 	media->chd_hunk_valid = 0;
+ 	media->chd_frame_valid = 0;
++#ifdef NIGHTSHADE_BLASTEM
++	if (!media->chd_hunk || !media->chd_frame) goto reject;
++#endif
+ 
+ 	uint32_t lba = 0;
+ 	uint32_t chd_frame = 0;
+ 	for (uint32_t i = 0; i < num_tracks; i++)
+ 	{
++#ifdef NIGHTSHADE_BLASTEM
++		if (!read_track_metadata(chd, i, tracks + i, &frames, &real_pregap) ||
++		    (!i && tracks[i].type != TRACK_DATA)) {
++			goto reject;
++		}
++#else
+ 		read_track_metadata(chd, i, tracks + i, &frames, &real_pregap);
++#endif
+ 		if (!i && !tracks[i].fake_pregap && !real_pregap) {
+ 			//Nothing in front of track 1, so the lead-in the drive reports is
+ 			//missing from the image and has to be faked like a virtual pregap.
+@@ -364,6 +411,9 @@ uint8_t parse_chd(system_media *media)
+ 		//Each track is padded out to a four frame boundary in the CHD.
+ 		chd_frame += frames;
+ 		chd_frame += (CD_TRACK_PADDING - (frames % CD_TRACK_PADDING)) % CD_TRACK_PADDING;
++#ifdef NIGHTSHADE_BLASTEM
++		if (lba > CHD_DISC_FRAMES || chd_frame > header->logicalbytes / CD_FRAME_SIZE) goto reject;
++#endif
+ 	}
+ 
+ 	media->seek = chdmedia_seek;
+@@ -377,7 +427,15 @@ uint8_t parse_chd(system_media *media)
+ 		free(media->buffer);
+ 		media->buffer = calloc(2048, 1);
+ 		media->size = 0;
++#ifdef NIGHTSHADE_BLASTEM
++		if (!media->buffer || !read_frame(media, tracks[0].file_offset +
++			tracks[0].start_lba - tracks[0].fake_pregap)) {
++			goto reject;
++		}
++		{
++#else
+ 		if (read_frame(media, tracks[0].file_offset)) {
++#endif
+ 			uint32_t data_start = tracks[0].sector_bytes >= 2352 ? 16 : 0;
+ 			memcpy(media->buffer, media->chd_frame + data_start, 2048);
+ 			media->size = 2048;
+@@ -386,6 +444,18 @@ uint8_t parse_chd(system_media *media)
+ 
+ 	cdimage_print_toc(media);
+ 	return 1;
++#ifdef NIGHTSHADE_BLASTEM
++reject:
++	chdimage_free(media);
++	free(media->buffer);
++	free(media->tracks);
++	media->buffer = NULL;
++	media->tracks = NULL;
++	media->num_tracks = 0;
++	media->type = MEDIA_CART;
++	warning("Sega CD could not read the CHD disc track metadata or boot sector.\n");
++	return 0;
++#endif
+ }
+ 
+ void chdimage_free(system_media *media)
+diff --git a/event_log.h b/event_log.h
+index 63cf1ea20da1cf293da68727227c84402d7bea93..bc22cc21bb3c8f447801c472f9d4164cb6822d8b 100644
+--- a/event_log.h
++++ b/event_log.h
+@@ -47,6 +47,19 @@ typedef struct {
+ #include "system.h"
+ #include "render.h"
+ 
++#ifdef NIGHTSHADE_BLASTEM
++/* The libretro frontend owns local input and snapshots. Standalone event
++ * streaming, event-file logging and replay are outside this build. */
++static inline void event_system_start(system_type stype, vid_std video_std, char *name) {}
++static inline void event_cycle_adjust(uint32_t cycle, uint32_t deduction) {}
++static inline void event_log(uint8_t type, uint32_t cycle, uint8_t size, uint8_t *payload) {}
++static inline void event_vram_word(uint32_t cycle, uint32_t address, uint16_t value) {}
++static inline void event_vram_byte(uint32_t cycle, uint16_t address, uint8_t byte, uint8_t auto_inc) {}
++static inline void event_state(uint32_t cycle, serialize_buffer *state) {}
++static inline void event_flush(uint32_t cycle) {}
++static inline void event_soft_flush(uint32_t cycle) {}
++static inline void reader_ensure_data(event_reader *reader, size_t bytes) {}
++#else
+ void event_log_file(char *fname);
+ void event_log_tcp(char *address, char *port);
+ void event_log_mem(void);
+@@ -67,5 +80,6 @@ void reader_ensure_data(event_reader *reader, size_t bytes);
+ uint8_t reader_system_type(event_reader *reader);
+ void reader_send_gamepad_event(event_reader *reader, uint8_t pad, uint8_t button, uint8_t down);
+ uint8_t mem_reader_next_event(event_out *out);
++#endif
+ 
+ #endif //EVENT_LOG_H_
+diff --git a/genesis.c b/genesis.c
+index d8440807d4c1555c9acec77c123aa24d305c30e0..9e8518f8392e91b7eda38ce23df35af51bf34ec0 100644
+--- a/genesis.c
++++ b/genesis.c
+@@ -2372,7 +2372,11 @@ static void free_genesis(system_header *system)
+ 	aligned_free(gen->cart);
+ 	free(gen->m68k);
+ 	free(gen->work_ram);
++	#ifdef NIGHTSHADE_BLASTEM
++	if (gen->z80) {
++#else
+ 	if (gen->header.type == SYSTEM_GENESIS) {
++#endif
+ 		z80_options_free(gen->z80->Z80_OPTS);
+ 		free(gen->z80);
+ 		free(gen->zram);
+@@ -3152,6 +3156,10 @@ static genesis_context *shared_init_gen(rom_info info, void *lock_on, uint32_t l
+ 	}
+ 	memmap_chunk* map = info.map;
+ 	uint32_t map_chunks = info.map_chunks;
++#ifdef NIGHTSHADE_BLASTEM
++	uint8_t cd_attached = 0;
++	info.wants_cd = gen->header.info.wants_cd = 0;
++#else
+ 	uint8_t cd_attached = current_media()->chain && current_media()->chain->type == MEDIA_CDROM;
+ 	if (info.wants_cd && !cd_attached && !segacd_bios_available(force_region, &info)) {
+ 		//a cartridge that can use a Sega CD but does not need one; without the
+@@ -3160,6 +3168,7 @@ static genesis_context *shared_init_gen(rom_info info, void *lock_on, uint32_t l
+ 		warning("%s can use a Sega CD, but the Sega CD BIOS could not be loaded; running it without one\n", info.name);
+ 		info.wants_cd = gen->header.info.wants_cd = 0;
+ 	}
++#endif
+ 	if (info.wants_cd || cd_attached) {
+ 		gen->header.type = SYSTEM_SEGACD;
+ 		segacd_context *cd = alloc_configure_segacd((system_media *)current_media(), 0, force_region, &info);
+diff --git a/io.c b/io.c
+index c9ad7ac336b93a5ba2b68d9c0b117f20c40aef29..af9affd64ec0b825814b097149df5e8969019f67 100644
+--- a/io.c
++++ b/io.c
+@@ -3,7 +3,7 @@
+  This file is part of BlastEm.
+  BlastEm is free software distributed under the terms of the GNU General Public License version 3 or greater. See COPYING for full license text.
+ */
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(NIGHTSHADE_BLASTEM)
+ #include <unistd.h>
+ #include <fcntl.h>
+ #include <sys/socket.h>
+@@ -373,11 +373,13 @@ char * io_name(int i)
+ 	}
+ }
+ 
++#if !defined(_WIN32) && !defined(NIGHTSHADE_BLASTEM)
+ static char * sockfile_name;
+ static void cleanup_sockfile()
+ {
+ 	unlink(sockfile_name);
+ }
++#endif
+ 
+ void setup_io_devices(tern_node * config, rom_info *rom, sega_io *io)
+ {
+@@ -409,7 +411,7 @@ void setup_io_devices(tern_node * config, rom_info *rom, sega_io *io)
+ 
+ 	for (int i = 0; i < 3; i++)
+ 	{
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(NIGHTSHADE_BLASTEM)
+ 		if (ports[i].device_type == IO_SEGA_PARALLEL && ports[i].device.stream.data_fd == -1)
+ 		{
+ 			char *pipe_name = tern_find_path(config, "io\0parallel_pipe\0", TVAL_PTR).ptrval;
+@@ -790,7 +792,7 @@ void io_adjust_cycles(io_port * port, uint32_t current_cycle, uint32_t deduction
+ 	}
+ }
+ 
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(NIGHTSHADE_BLASTEM)
+ static void wait_for_connection(io_port *port)
+ {
+ 	if (port->device.stream.data_fd == -1)
+@@ -1217,7 +1219,7 @@ void io_run(io_port *port, uint32_t current_cycle)
+ 			case IO_HEARTBEAT_TRAINER:
+ 				hbpt_write_byte(port);
+ 				break;
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(NIGHTSHADE_BLASTEM)
+ 			case IO_GENERIC_SERIAL:
+ 				write_serial_byte(port);
+ 				break;
+@@ -1246,7 +1248,7 @@ void io_run(io_port *port, uint32_t current_cycle)
+ 			case IO_HEARTBEAT_TRAINER:
+ 				hbpt_read_byte(port);
+ 				break;
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(NIGHTSHADE_BLASTEM)
+ 			case IO_GENERIC_SERIAL:
+ 				read_serial_byte(port);
+ 				break;
+@@ -1489,7 +1491,7 @@ void io_data_write(io_port * port, uint8_t value, uint32_t current_cycle)
+ 		}
+ 		break;
+ 	}
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(NIGHTSHADE_BLASTEM)
+ 	case IO_GENERIC:
+ 		wait_for_connection(port);
+ 		port->input[IO_STATE] = IO_WRITE_PENDING;
+@@ -1809,7 +1811,7 @@ uint8_t io_data_read(io_port * port, uint32_t current_cycle)
+ 		}
+ 		break;
+ 	}
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(NIGHTSHADE_BLASTEM)
+ 	case IO_SEGA_PARALLEL:
+ 		if (!th)
+ 		{
+diff --git a/libblastem.c b/libblastem.c
+index 8011a8df8b7fd061d40fe5f68a2c7a521e014cdf..0b4c9f61c8595e9b278dd499748b2efc6f57efb6 100644
+--- a/libblastem.c
++++ b/libblastem.c
+@@ -15,6 +15,9 @@
+ #include "sms.h"
+ #include "cdimage.h"
+ #include "vfs_file.h"
++#ifdef NIGHTSHADE_BLASTEM
++#include "nightshade_media.h"
++#endif
+ 
+ tern_node *config;
+ 
+@@ -416,23 +419,36 @@ static void build_dynamic_values(void)
+ 
+ //A frontend that predates categorised options gets the same list flattened into
+ //the "description; value|value" strings the first interface used.
++#ifdef NIGHTSHADE_BLASTEM
++static bool allowed_option(const core_option *option)
++{
++	return !strcmp(option->category, "audio") || !strcmp(option->category, "video") ||
++	       !strcmp(option->category, "input");
++}
++#endif
++
+ static void publish_core_options_v0(retro_environment_t re)
+ {
+ 	static struct retro_variable vars[NUM_CORE_OPTIONS + 1];
+ 	static char descs[NUM_CORE_OPTIONS][512];
++	size_t count = 0;
+ 	for (size_t i = 0; i < NUM_CORE_OPTIONS; i++)
+ 	{
+ 		const core_option *opt = core_options + i;
++#ifdef NIGHTSHADE_BLASTEM
++		if (!allowed_option(opt)) continue;
++#endif
+ 		int len = snprintf(descs[i], sizeof(descs[i]), "%s; ", opt->desc);
+ 		for (size_t j = 0; opt->values[j].value && len < (int)sizeof(descs[i]); j++)
+ 		{
+ 			len += snprintf(descs[i] + len, sizeof(descs[i]) - len, j ? "|%s" : "%s", opt->values[j].value);
+ 		}
+-		vars[i].key = opt->key;
+-		vars[i].value = descs[i];
++		vars[count].key = opt->key;
++		vars[count].value = descs[i];
++		count++;
+ 	}
+-	vars[NUM_CORE_OPTIONS].key = NULL;
+-	vars[NUM_CORE_OPTIONS].value = NULL;
++	vars[count].key = NULL;
++	vars[count].value = NULL;
+ 	re(RETRO_ENVIRONMENT_SET_VARIABLES, (void *)vars);
+ }
+ 
+@@ -456,25 +472,30 @@ static void publish_core_options(retro_environment_t re)
+ 		{ NULL, NULL, NULL }
+ 	};
+ 	static struct retro_core_option_v2_definition definitions[NUM_CORE_OPTIONS + 1];
++	size_t count = 0;
+ 	for (size_t i = 0; i < NUM_CORE_OPTIONS; i++)
+ 	{
+ 		const core_option *opt = core_options + i;
+-		definitions[i].key = (char *)opt->key;
+-		definitions[i].desc = (char *)opt->desc;
+-		definitions[i].desc_categorized = NULL;
+-		definitions[i].info = (char *)opt->info;
+-		definitions[i].info_categorized = NULL;
+-		definitions[i].category_key = (char *)opt->category;
++#ifdef NIGHTSHADE_BLASTEM
++		if (!allowed_option(opt)) continue;
++#endif
++		definitions[count].key = (char *)opt->key;
++		definitions[count].desc = (char *)opt->desc;
++		definitions[count].desc_categorized = NULL;
++		definitions[count].info = (char *)opt->info;
++		definitions[count].info_categorized = NULL;
++		definitions[count].category_key = (char *)opt->category;
+ 		size_t j;
+ 		for (j = 0; opt->values[j].value && j < RETRO_NUM_CORE_OPTION_VALUES_MAX - 1; j++)
+ 		{
+-			definitions[i].values[j] = opt->values[j];
++			definitions[count].values[j] = opt->values[j];
+ 		}
+-		definitions[i].values[j].value = NULL;
+-		definitions[i].values[j].label = NULL;
+-		definitions[i].default_value = (char *)opt->values[0].value;
++		definitions[count].values[j].value = NULL;
++		definitions[count].values[j].label = NULL;
++		definitions[count].default_value = (char *)opt->values[0].value;
++		count++;
+ 	}
+-	memset(definitions + NUM_CORE_OPTIONS, 0, sizeof(definitions[0]));
++	memset(definitions + count, 0, sizeof(definitions[0]));
+ 	static struct retro_core_options_v2 options = { categories, definitions };
+ 	re(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options);
+ }
+@@ -516,7 +537,11 @@ RETRO_API void retro_set_environment(retro_environment_t re)
+ 	//would make the frontend hand us the raw interleaved buffer instead and load garbage.
+ 	static const struct retro_system_content_info_override scio[] = {
+ 		{
++			#ifdef NIGHTSHADE_BLASTEM
++			.extensions = "md|gen|smd|bin",
++#else
+ 			.extensions = "md|gen|32x|sms|gg|sg|sg1|sc|sc3|sf7|col|vgm|flac|wav|bin|rom",
++#endif
+ 			.need_fullpath = 0,
+ 			.persistent_data = 0
+ 		},
+@@ -540,10 +565,19 @@ RETRO_API void retro_set_environment(retro_environment_t re)
+ 	const char *system_dir = NULL;
+ 	re(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_dir);
+ 	printf("system_dir: %s\n", system_dir);
++#ifdef NIGHTSHADE_BLASTEM
++	if (!system_dir || system_dir[0] != '/') {
++		config = tern_insert_path(config, "system\0scd_bios_us\0", (tern_val){.ptrval = NULL}, TVAL_PTR);
++		config = tern_insert_path(config, "system\0scd_bios_eu\0", (tern_val){.ptrval = NULL}, TVAL_PTR);
++		config = tern_insert_path(config, "system\0scd_bios_jp\0", (tern_val){.ptrval = NULL}, TVAL_PTR);
++	} else {
++#else
+ 	if (system_dir) {
++#endif
+ 		config = tern_insert_path(config, "system\0scd_bios_us\0", (tern_val){.ptrval = alloc_concat(system_dir, "/bios_CD_U.bin")}, TVAL_PTR);
+ 		config = tern_insert_path(config, "system\0scd_bios_eu\0", (tern_val){.ptrval = alloc_concat(system_dir, "/bios_CD_E.bin")}, TVAL_PTR);
+ 		config = tern_insert_path(config, "system\0scd_bios_jp\0", (tern_val){.ptrval = alloc_concat(system_dir, "/bios_CD_J.bin")}, TVAL_PTR);
++#ifndef NIGHTSHADE_BLASTEM
+ 		config = tern_insert_path(config, "system\0coleco_bios_path\0", (tern_val){.ptrval = alloc_concat(system_dir, "/colecovision.rom")}, TVAL_PTR);
+ 		//32x.c defaults these to bare filenames, which fopen() resolves against the
+ 		//working directory - the frontend's, never the system directory - so the
+@@ -570,6 +604,7 @@ RETRO_API void retro_set_environment(retro_environment_t re)
+ 			fclose(f);
+ 		}
+ 		config = tern_insert_path(config, "system\0tmss_path\0", (tern_val){.ptrval = tmss}, TVAL_PTR);
++#endif
+ 	}
+ }
+ 
+@@ -721,7 +756,11 @@ RETRO_API void retro_get_system_info(struct retro_system_info *info)
+ 	//gz and vgz are absent from the content info override for the same reason as
+ 	//smd: they only decompress on the need_fullpath path, where romopen() is a
+ 	//gzopen(). Handed over as data they would be loaded as raw deflate streams.
++	#ifdef NIGHTSHADE_BLASTEM
++	info->valid_extensions = "md|gen|smd|bin|cue|chd";
++#else
+ 	info->valid_extensions = "md|gen|smd|32x|sms|gg|sg|sg1|sc|sc3|sf7|col|cue|toc|iso|chd|vgm|vgz|flac|wav|bin|rom|gz";
++#endif
+ 	info->need_fullpath = 1;
+ 	info->block_extract = 0;
+ }
+@@ -747,7 +786,16 @@ static void apply_core_options(void)
+ 		if (!opt->config_path) {
+ 			continue;
+ 		}
++		#ifdef NIGHTSHADE_BLASTEM
++		const char *value = allowed_option(opt) ? core_option_value(opt->key) : NULL;
++		if (value) {
++			size_t j = 0;
++			while (opt->values[j].value && strcmp(opt->values[j].value, value)) j++;
++			value = opt->values[j].value;
++		}
++#else
+ 		const char *value = core_option_value(opt->key);
++#endif
+ 		if (!value) {
+ 			//A frontend with no options support at all answers nothing, so the
+ 			//documented default goes in rather than leaving the emulator to fall
+@@ -759,6 +807,9 @@ static void apply_core_options(void)
+ 		config = tern_insert_path(config, (char *)opt->config_path, (tern_val){.ptrval = strdup(value)}, TVAL_PTR);
+ 	}
+ 	//Genesis Plus GX's values for the cart size are not what the emulator reads
++#ifdef NIGHTSHADE_BLASTEM
++	const char *cart_id = "none";
++#else
+ 	const char *cart_size = core_option_value("blastem_scd_cart_size");
+ 	const char *cart_id = scd_cart_size_ids[0];
+ 	for (size_t i = 0; cart_size && scd_cart_size_values[i].value; i++)
+@@ -768,6 +819,7 @@ static void apply_core_options(void)
+ 			break;
+ 		}
+ 	}
++#endif
+ 	config = tern_insert_path(config, "system\0bram_cart_size_id\0", (tern_val){.ptrval = strdup(cart_id)}, TVAL_PTR);
+ }
+ 
+@@ -885,11 +937,26 @@ static char *sram_file_dir, *sram_file_name;
+ static void sram_view_setup(void);
+ static void sram_view_first_frame(void);
+ static void sram_view_export(void);
++static jmp_buf fatal_recover;
++static uint8_t fatal_recover_valid;
+ static void bram_setup(void);
++#ifndef NIGHTSHADE_BLASTEM
+ static void bram_save_if_changed(uint8_t now);
+ static void bram_close(void);
++#endif
+ RETRO_API void retro_run(void)
+ {
++#ifdef NIGHTSHADE_BLASTEM
++	if (!current_system) return;
++	if (setjmp(fatal_recover)) {
++		struct retro_message_ext message = { last_warning, 7000, 3, RETRO_LOG_ERROR,
++			RETRO_MESSAGE_TARGET_ALL, RETRO_MESSAGE_TYPE_NOTIFICATION, -1 };
++		retro_environment(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &message);
++		retro_environment(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
++		return;
++	}
++	fatal_recover_valid = 1;
++#endif
+ 	bool options_updated = false;
+ 	if (retro_environment(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &options_updated) && options_updated) {
+ 		apply_core_options();
+@@ -925,7 +992,11 @@ RETRO_API void retro_run(void)
+ 	}
+ 	flush_audio();
+ 	sram_view_export();
++#ifdef NIGHTSHADE_BLASTEM
++	fatal_recover_valid = 0;
++#else
+ 	bram_save_if_changed(0);
++#endif
+ }
+ 
+ /* Returns the amount of data the implementation requires to serialize
+@@ -937,6 +1008,7 @@ RETRO_API void retro_run(void)
+ static size_t serialize_size_cache;
+ RETRO_API size_t retro_serialize_size(void)
+ {
++	if (!current_system) return 0;
+ 	if (!serialize_size_cache) {
+ 		uint8_t *tmp = current_system->serialize(current_system, &serialize_size_cache);
+ 		free(tmp);
+@@ -953,24 +1025,34 @@ RETRO_API size_t retro_serialize_size(void)
+  * retro_serialize_size(), it should return false, true otherwise. */
+ RETRO_API bool retro_serialize(void *data, size_t size)
+ {
+-	size_t *buffer = data;
+-	uint8_t *tmp = current_system->serialize(current_system, buffer);
+-	//the length itself goes in front of the state, so it has to fit as well
+-	if (*buffer + sizeof(size_t) > size) {
+-		fprintf(stderr, "retro_serialize failed frontend size %d, actual size %d\n", (int)size, (int)*buffer);
++	if (!current_system || !data || size < sizeof(size_t)) {
++		return false;
++	}
++	size_t actual_size = 0;
++	uint8_t *tmp = current_system->serialize(current_system, &actual_size);
++	if (!tmp || actual_size > size - sizeof(size_t)) {
+ 		free(tmp);
+-		return 0;
++		return false;
+ 	}
+-	memcpy(buffer + 1, tmp, *buffer);
++	memcpy(data, &actual_size, sizeof(actual_size));
++	memcpy((uint8_t *)data + sizeof(actual_size), tmp, actual_size);
++	memset((uint8_t *)data + sizeof(actual_size) + actual_size, 0, size - sizeof(actual_size) - actual_size);
+ 	free(tmp);
+-	return 1;
++	return true;
+ }
+ 
+ RETRO_API bool retro_unserialize(const void *data, size_t size)
+ {
+-	const size_t *buffer = data;
+-	current_system->deserialize(current_system, (uint8_t *)(buffer + 1), *buffer);
+-	return 1;
++	if (!current_system || !data || size < sizeof(size_t)) {
++		return false;
++	}
++	size_t actual_size;
++	memcpy(&actual_size, data, sizeof(actual_size));
++	if (!actual_size || actual_size > size - sizeof(actual_size)) {
++		return false;
++	}
++	current_system->deserialize(current_system, (uint8_t *)data + sizeof(actual_size), actual_size);
++	return true;
+ }
+ 
+ RETRO_API void retro_cheat_reset(void)
+@@ -1047,8 +1129,6 @@ static uint8_t is_cartridge_system(system_type stype)
+ //in progress unwinds to retro_load_game(), which reports the failure the way a
+ //frontend expects. Anything allocated by the half-built system is lost, which
+ //beats taking the process with it.
+-static jmp_buf fatal_recover;
+-static uint8_t fatal_recover_valid;
+ void lib_fatal_error(void)
+ {
+ 	if (fatal_recover_valid) {
+@@ -1093,13 +1173,130 @@ static void release_media(void)
+ {
+ 	free(media.dir);
+ 	free(media.name);
+-	free(media.extension);
++	char *extension = media.extension;
++#ifdef NIGHTSHADE_BLASTEM
++	free(media.orig_path);
++	if (media.type == MEDIA_CDROM) {
++		cdimage_free(&media);
++	} else if (extension && !strcasecmp(extension, "cue")) {
++		free(media.buffer);
++	} else {
++		aligned_free(media.buffer);
++	}
++	nightshade_reset_bios();
++#else
+ 	aligned_free(media.buffer);
++#endif
++	free(extension);
+ 	memset(&media, 0, sizeof(media));
+ }
+ 
+ /* Loads a game. */
+ static system_type stype;
++#ifdef NIGHTSHADE_BLASTEM
++// The frontend selects cartridge or streamed disc handling from its catalog.
++static char *nightshade_extension(const struct retro_game_info *game)
++{
++	const struct retro_game_info_ext *extended = NULL;
++	if (retro_environment(RETRO_ENVIRONMENT_GET_GAME_INFO_EXT, &extended) &&
++	    extended && extended->ext) {
++		return strdup(extended->ext);
++	}
++	return game->path ? path_extension(game->path) : NULL;
++}
++
++static bool nightshade_load_media(const struct retro_game_info *game)
++{
++	if (!game || !(media.extension = nightshade_extension(game))) {
++		warning("BlastEm received no compatible cartridge or disc.\n");
++		return false;
++	}
++	const char *ext = media.extension;
++	if (!strcasecmp(ext, "cue") || !strcasecmp(ext, "chd")) {
++		if (game->data || !game->path || game->path[0] != '/') {
++			warning("Sega CD discs require a local, unarchived CUE or CHD path.\n");
++			return false;
++		}
++		media.orig_path = strdup(game->path);
++		media.dir = path_dirname(game->path);
++		media.name = basename_no_extension(game->path);
++		if (!media.orig_path || !media.dir || !media.name) {
++			return false;
++		}
++		if (!strcasecmp(ext, "chd")) {
++			if (!parse_chd(&media)) {
++				return false;
++			}
++		} else {
++			const int64_t max_cue_bytes = 1024 * 1024;
++			int64_t size = 0;
++			FILE *sheet = nightshade_open_regular_file(media.orig_path, &size);
++			if (!sheet || size > max_cue_bytes) {
++				if (sheet) fclose(sheet);
++				warning("Sega CD requires a local CUE sheet of at most one MiB.\n");
++				return false;
++			}
++			media.buffer = calloc((size_t)size + 1, 1);
++			bool read = media.buffer && fread(media.buffer, 1, (size_t)size, sheet) == (size_t)size &&
++			            fgetc(sheet) == EOF && !ferror(sheet) &&
++			            !memchr(media.buffer, '\0', (size_t)size);
++			fclose(sheet);
++			if (!read || !parse_cue(&media)) {
++				return false;
++			}
++		}
++		if (media.size < 0x20C || memcmp(media.buffer, "SEGADISCSYSTEM", 14) ||
++		    !memcmp((uint8_t *)media.buffer + 0x100, "SEGA 32X", 8)) {
++			warning("Sega CD requires a compatible Mega-CD disc header.\n");
++			return false;
++		}
++		stype = SYSTEM_SEGACD;
++		return true;
++	}
++	// Reject a path-only cartridge load, which would allow core-side reads.
++	bool smd = !strcasecmp(ext, "smd");
++	if ((!smd && strcasecmp(ext, "md") && strcasecmp(ext, "gen") && strcasecmp(ext, "bin")) ||
++	    !game->data || game->size < 0x200 || game->size > 16 * 1024 * 1024 + 512) {
++		warning("BlastEm requires a Genesis cartridge of at most 16 MiB supplied in memory.\n");
++		return false;
++	}
++	const uint8_t *input = game->data;
++	if (smd) {
++		if (game->size <= 512 || (game->size - 512) % 16384 ||
++		    !is_smd_format(game->path ? game->path : "Cartridge", (uint8_t *)input)) {
++			warning("BlastEm requires an intact, unsplit SMD cartridge.\n");
++			return false;
++		}
++		input += 512;
++	}
++	media.size = (uint32_t)game->size - (smd ? 512 : 0);
++	if (media.size > 16 * 1024 * 1024) {
++		return false;
++	}
++	media.buffer = aligned_calloc(1, nearest_pow2(media.size < 1024 ? 1024 : media.size), 16);
++	if (!media.buffer) {
++		return false;
++	}
++	uint8_t *rom = media.buffer;
++	if (smd) {
++		for (uint32_t offset = 0; offset < media.size; offset += 16384) {
++			for (uint32_t i = 0; i < 8192; i++) {
++				rom[offset + 2 * i] = input[offset + 8192 + i];
++				rom[offset + 2 * i + 1] = input[offset + i];
++			}
++		}
++	} else {
++		memcpy(rom, input, media.size);
++	}
++	stype = detect_system_type(&media);
++	if (stype != SYSTEM_GENESIS) {
++		warning("This cartridge does not match the supported Genesis system.\n");
++		return false;
++	}
++	return true;
++}
++#endif
++
+ static bool load_game(const struct retro_game_info *game);
+ RETRO_API bool retro_load_game(const struct retro_game_info *game)
+ {
+@@ -1109,6 +1306,13 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game)
+ 	}
+ 	//The frontend only says the content failed to load, or not even that; say why.
+ 	if (last_warning[0]) {
++#ifdef NIGHTSHADE_BLASTEM
++		struct retro_message_ext extended = { last_warning, 7000, 3, RETRO_LOG_ERROR,
++			RETRO_MESSAGE_TARGET_ALL, RETRO_MESSAGE_TYPE_NOTIFICATION, -1 };
++		if (retro_environment(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, &extended)) {
++			return false;
++		}
++#endif
+ 		struct retro_message msg = { last_warning, 600 };
+ 		retro_environment(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+ 	}
+@@ -1122,10 +1326,20 @@ static bool load_game(const struct retro_game_info *game)
+ 	if (setjmp(fatal_recover)) {
+ 		release_media();
+ 		current_system = NULL;
++		stype = SYSTEM_UNKNOWN;
+ 		return 0;
+ 	}
+ 	fatal_recover_valid = 1;
+ 	apply_core_options();
++#ifdef NIGHTSHADE_BLASTEM
++	nightshade_reset_bios();
++	if (!nightshade_load_media(game)) {
++		release_media();
++		fatal_recover_valid = 0;
++		stype = SYSTEM_UNKNOWN;
++		return false;
++	}
++#else
+ 	if (game->path) {
+ 		char *ext = path_extension(game->path);
+ 		uint8_t unsupported = is_unsupported_disc_format(ext);
+@@ -1172,6 +1386,8 @@ static bool load_game(const struct retro_game_info *game)
+ 		fatal_recover_valid = 0;
+ 		return 0;
+ 	}
++
++#endif
+ 	current_system = alloc_config_system(stype, &media, 0, 0);
+ 	fatal_recover_valid = 0;
+ 	if (!current_system) {
+@@ -1188,6 +1404,7 @@ static bool load_game(const struct retro_game_info *game)
+ 	free(sram_file_dir);
+ 	free(sram_file_name);
+ 	sram_file_dir = sram_file_name = NULL;
++#ifndef NIGHTSHADE_BLASTEM
+ 	if (game->path) {
+ 		char *outer = strdup(game->path);
+ 		char *hash = strchr(outer, '#');
+@@ -1198,6 +1415,7 @@ static bool load_game(const struct retro_game_info *game)
+ 		sram_file_name = basename_no_extension(outer);
+ 		free(outer);
+ 	}
++#endif
+ 	sram_view_setup();
+ 	bram_setup();
+ 
+@@ -1208,7 +1426,11 @@ static bool load_game(const struct retro_game_info *game)
+  * except in extreme cases. */
+ RETRO_API bool retro_load_game_special(unsigned game_type, const struct retro_game_info *info, size_t num_info)
+ {
++	#ifdef NIGHTSHADE_BLASTEM
++	return false;
++#else
+ 	return retro_load_game(info);
++#endif
+ }
+ 
+ /* Unloads a currently loaded game. */
+@@ -1219,11 +1441,19 @@ RETRO_API void retro_unload_game(void)
+ 	free(media.name);
+ 	free(media.extension);
+ 	media.dir = media.name = media.extension = NULL;
++#ifndef NIGHTSHADE_BLASTEM
+ 	//buffer is freed by the context
+ 	media.buffer = NULL;
+ 	//before the context frees the memory it points at
+ 	bram_close();
++#endif
+ 	current_system->free_context(current_system);
++#ifdef NIGHTSHADE_BLASTEM
++	free(media.orig_path);
++	memset(&media, 0, sizeof(media));
++	nightshade_reset_bios();
++	stype = SYSTEM_UNKNOWN;
++#endif
+ 	current_system = NULL;
+ 	free(sram_view);
+ 	sram_view = NULL;
+@@ -1232,6 +1462,7 @@ RETRO_API void retro_unload_game(void)
+ 	free(sram_file_dir);
+ 	free(sram_file_name);
+ 	sram_file_dir = sram_file_name = NULL;
++	serialize_size_cache = 0;
+ 	//the next system loaded has never run, so retro_run() must start it rather
+ 	//than resume it; resuming would enter the recompiler at a NULL resume_pc
+ 	started = 0;
+@@ -1321,6 +1552,7 @@ static void sram_view_setup(void)
+ 	}
+ 	sram_view_size = gen->save_type == RAM_FLAG_BOTH ? gen->save_size : gen->save_size * 2;
+ 	sram_view = malloc(sram_view_size);
++	if (!sram_view) return;
+ 	memset(sram_view, 0xFF, sram_view_size);
+ 	sram_view_export();
+ }
+@@ -1330,6 +1562,7 @@ static void sram_view_setup(void)
+ //frontend writes it back in the new layout the next time it saves.
+ //16-bit SRAM had the same size in both layouts, so an old file of that kind
+ //cannot be told apart and is read as the new layout.
++#ifndef NIGHTSHADE_BLASTEM
+ static uint8_t sram_load_old_file(genesis_context *gen)
+ {
+ 	if (gen->save_type == RAM_FLAG_BOTH || !sram_file_name) {
+@@ -1368,6 +1601,8 @@ static uint8_t sram_load_old_file(genesis_context *gen)
+ 	return 0;
+ }
+ 
++#endif
++
+ static void sram_view_first_frame(void)
+ {
+ 	if (sram_view_loaded) {
+@@ -1378,9 +1613,13 @@ static void sram_view_first_frame(void)
+ 	if (!gen || !sram_view) {
+ 		return;
+ 	}
++	#ifdef NIGHTSHADE_BLASTEM
++	sram_view_import();
++#else
+ 	if (!sram_load_old_file(gen)) {
+ 		sram_view_import();
+ 	}
++#endif
+ }
+ 
+ //Sega CD backup RAM: the 8 KB inside the console and the RAM cartridge. The
+@@ -1391,6 +1630,22 @@ static void sram_view_first_frame(void)
+ //They are written when the game is unloaded and, while it runs, about once a
+ //second after they change.
+ #define BRAM_INTERNAL_SIZE (8 * 1024)
++#ifdef NIGHTSHADE_BLASTEM
++static uint8_t *system_bram(void)
++{
++	if (current_system && stype == SYSTEM_SEGACD) {
++		segacd_context *cd = ((genesis_context *)current_system)->expansion;
++		return cd ? cd->bram : NULL;
++	}
++	return NULL;
++}
++
++static void bram_setup(void)
++{
++	uint8_t *bram = system_bram();
++	if (bram) segacd_format_bram(bram, BRAM_INTERNAL_SIZE);
++}
++#else
+ #define BRAM_CHECK_FRAMES 60
+ //the last 0x20 bytes of a formatted backup RAM, whatever its size
+ static const char bram_signature[0x20] = "SEGA_CD_ROM\0\001\0\0\0RAM_CARTRIDGE___";
+@@ -1552,6 +1807,8 @@ static void bram_save_if_changed(uint8_t now)
+ 	bram_write(&bram_cart);
+ }
+ 
++#endif
++
+ /* Gets region of game. */
+ RETRO_API unsigned retro_get_region(void)
+ {
+@@ -1561,9 +1818,16 @@ RETRO_API unsigned retro_get_region(void)
+ /* Gets region of memory. */
+ RETRO_API void *retro_get_memory_data(unsigned id)
+ {
++#ifdef NIGHTSHADE_BLASTEM
++	if (id == NIGHTSHADE_BIOS_MEMORY_ID) return current_system ? (void *)nightshade_loaded_bios() : NULL;
++	if (id == RETRO_MEMORY_SAVE_RAM && stype == SYSTEM_SEGACD) return system_bram();
++#endif
+ 	switch (id) {
+ 	case RETRO_MEMORY_SYSTEM_RAM:
+ 		switch (stype) {
++#ifdef NIGHTSHADE_BLASTEM
++		case SYSTEM_SEGACD:
++#endif
+ 		case SYSTEM_GENESIS: {
+ 			genesis_context *gen = (genesis_context *)current_system;
+ 			return (uint8_t *)gen->work_ram;
+@@ -1594,9 +1858,16 @@ RETRO_API void *retro_get_memory_data(unsigned id)
+ 
+ RETRO_API size_t retro_get_memory_size(unsigned id)
+ {
++#ifdef NIGHTSHADE_BLASTEM
++	if (id == NIGHTSHADE_BIOS_MEMORY_ID) return current_system && nightshade_loaded_bios() ? NIGHTSHADE_BIOS_SIZE : 0;
++	if (id == RETRO_MEMORY_SAVE_RAM && stype == SYSTEM_SEGACD) return system_bram() ? BRAM_INTERNAL_SIZE : 0;
++#endif
+ 	switch (id) {
+ 	case RETRO_MEMORY_SYSTEM_RAM:
+ 		switch (stype) {
++#ifdef NIGHTSHADE_BLASTEM
++		case SYSTEM_SEGACD:
++#endif
+ 		case SYSTEM_GENESIS:
+ 			return RAM_WORDS * sizeof(uint16_t);
+ #ifndef NO_Z80
+diff --git a/libchdr/libchdr_chd.c b/libchdr/libchdr_chd.c
+index b41c41d9d245d4410e9497d2068babfe6cae2e77..03403c0b3a7741237747954667e415ea9eefe9f0 100644
+--- a/libchdr/libchdr_chd.c
++++ b/libchdr/libchdr_chd.c
+@@ -1660,12 +1660,18 @@ static chd_error decompress_v5_map(chd_file* chd, chd_header* header)
+ 			return CHDERR_OUT_OF_MEMORY;
+ 		core_fseek(chd->file, header->mapoffset, SEEK_SET);
+ 		result = core_fread(chd->file, header->rawmap, rawmapsize);
++#ifdef NIGHTSHADE_BLASTEM
++		if (result != rawmapsize) return CHDERR_READ_ERROR;
++#endif
+ 		return CHDERR_NONE;
+ 	}
+ 
+ 	/* read the reader */
+ 	core_fseek(chd->file, header->mapoffset, SEEK_SET);
+ 	result = core_fread(chd->file, rawbuf, sizeof(rawbuf));
++#ifdef NIGHTSHADE_BLASTEM
++	if (result != sizeof(rawbuf)) return CHDERR_READ_ERROR;
++#endif
+ 	mapbytes = get_bigendian_uint32_t(&rawbuf[0]);
+ 	firstoffs = get_bigendian_uint48(&rawbuf[4]);
+ 	mapcrc = get_bigendian_uint16(&rawbuf[10]);
+@@ -1676,11 +1682,23 @@ static chd_error decompress_v5_map(chd_file* chd, chd_header* header)
+ 	/* now read the map */
+ 	if ((header->mapoffset + mapbytes) < header->mapoffset || (header->mapoffset + mapbytes) >= chd->file_size)
+ 		return CHDERR_INVALID_FILE;
++	#ifdef NIGHTSHADE_BLASTEM
++	if (mapbytes == 0 || mapbytes > 8 * 1024 * 1024 ||
++	    chd->file_size - header->mapoffset < 16 ||
++	    mapbytes > chd->file_size - header->mapoffset - 16)
++		return CHDERR_INVALID_FILE;
++#endif
+ 	compressed_ptr = (uint8_t*)malloc(sizeof(uint8_t) * mapbytes);
+ 	if (compressed_ptr == NULL)
+ 		return CHDERR_OUT_OF_MEMORY;
+ 	core_fseek(chd->file, header->mapoffset + 16, SEEK_SET);
+ 	result = core_fread(chd->file, compressed_ptr, mapbytes);
++#ifdef NIGHTSHADE_BLASTEM
++	if (result != mapbytes) {
++		free(compressed_ptr);
++		return CHDERR_READ_ERROR;
++	}
++#endif
+ 	bitbuf = create_bitstream(compressed_ptr, sizeof(uint8_t) * mapbytes);
+ 	header->rawmap = (uint8_t*)malloc(rawmapsize);
+ 	if (header->rawmap == NULL)
+@@ -2350,6 +2368,9 @@ CHD_EXPORT chd_error chd_read_header_core_file(core_file *file, chd_header *head
+ 		return CHDERR_INVALID_PARAMETER;
+ 
+ 	chd.file = file;
++#ifdef NIGHTSHADE_BLASTEM
++	chd.file_size = core_fsize(file);
++#endif
+ 
+ 	/* attempt to read the header */
+ 	err = header_read(&chd, header);
+@@ -3187,6 +3208,9 @@ static chd_error metadata_find_entry(chd_file *chd, uint32_t metatag, uint32_t m
+ 	/* start at the beginning */
+ 	metaentry->offset = chd->header.metaoffset;
+ 	metaentry->prev = 0;
++#ifdef NIGHTSHADE_BLASTEM
++	unsigned remaining = 256;
++#endif
+ 
+ 	/* loop until we run out of options */
+ 	while (metaentry->offset != 0)
+@@ -3194,6 +3218,11 @@ static chd_error metadata_find_entry(chd_file *chd, uint32_t metatag, uint32_t m
+ 		uint8_t	raw_meta_header[METADATA_HEADER_SIZE];
+ 		uint32_t	count;
+ 
++#ifdef NIGHTSHADE_BLASTEM
++		if (!remaining-- || metaentry->offset > chd->file_size ||
++		    chd->file_size - metaentry->offset < METADATA_HEADER_SIZE)
++			return CHDERR_INVALID_FILE;
++#endif
+ 		/* read the raw header */
+ 		if (core_fseek(chd->file, metaentry->offset, SEEK_SET) != 0)
+ 			break;
+diff --git a/nightshade_media.c b/nightshade_media.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..42865505dd6c651f6c655462181a2a71a266235d
+--- /dev/null
++++ b/nightshade_media.c
+@@ -0,0 +1,91 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "nightshade_media.h"
++
++#include <fcntl.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#ifdef __PROSPERO__
++/* Native titles export lstat/open, while the fallback for openat in the
++ * SDK's libc archive issues a raw system call. */
++static int plain_path(char *path, struct stat *info)
++{
++   char *part = path + 1;
++   for (;;)
++   {
++      char *separator = strchr(part, '/');
++      size_t length = separator ? (size_t)(separator - part) : strlen(part);
++      int directory;
++      if (!length || (length == 1 && part[0] == '.') ||
++          (length == 2 && part[0] == '.' && part[1] == '.'))
++         return 0;
++      if (!separator)
++         return lstat(path, info) == 0 && S_ISREG(info->st_mode);
++      *separator = '\0';
++      directory = lstat(path, info) == 0 && S_ISDIR(info->st_mode);
++      *separator = '/';
++      if (!directory)
++         return 0;
++      part = separator + 1;
++   }
++}
++#else
++static int open_components(char *path)
++{
++   char *part = path + 1;
++   int directory = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
++   while (directory >= 0)
++   {
++      char *separator = strchr(part, '/');
++      int next;
++      if (separator)
++         *separator = '\0';
++      next = (!*part || !strcmp(part, ".") || !strcmp(part, "..")) ? -1 :
++         openat(directory, part, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC |
++                (separator ? O_DIRECTORY : 0));
++      close(directory);
++      if (!separator)
++         return next;
++      directory = next;
++      part = separator + 1;
++   }
++   return -1;
++}
++#endif
++
++FILE *nightshade_open_regular_file(const char *path, int64_t *size)
++{
++   char *local_path;
++   int fd = -1;
++   struct stat opened;
++   FILE *stream = NULL;
++#ifdef __PROSPERO__
++   struct stat before, after;
++#endif
++   if (!path || path[0] != '/' || !(local_path = strdup(path)))
++      return NULL;
++#ifdef __PROSPERO__
++   if (plain_path(local_path, &before))
++      fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
++#else
++   fd = open_components(local_path);
++#endif
++   if (fd >= 0)
++   {
++      if (fstat(fd, &opened) == 0 && S_ISREG(opened.st_mode) && opened.st_size > 0
++#ifdef __PROSPERO__
++          && before.st_dev == opened.st_dev && before.st_ino == opened.st_ino
++          && plain_path(local_path, &after) && after.st_dev == opened.st_dev && after.st_ino == opened.st_ino
++#endif
++          )
++         stream = fdopen(fd, "rb");
++      if (!stream)
++         close(fd);
++      else if (size)
++         *size = opened.st_size;
++   }
++   free(local_path);
++   return stream;
++}
+diff --git a/nightshade_media.h b/nightshade_media.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..0874f29d765ed8972f605f26bd5869bc97cc0cef
+--- /dev/null
++++ b/nightshade_media.h
+@@ -0,0 +1,14 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#ifndef NIGHTSHADE_BLASTEM_MEDIA_H
++#define NIGHTSHADE_BLASTEM_MEDIA_H
++
++#include <stdint.h>
++#include <stdio.h>
++
++enum { NIGHTSHADE_BIOS_SIZE = 128 * 1024, NIGHTSHADE_BIOS_MEMORY_ID = 0x10000u };
++
++FILE *nightshade_open_regular_file(const char *path, int64_t *size);
++const uint8_t *nightshade_loaded_bios(void);
++void nightshade_reset_bios(void);
++
++#endif
+diff --git a/romdb.c b/romdb.c
+index c26a3ec4bf695b070767dbd7428e5e616fe7ad12..77a59dac15accf4eea7d039c09a36108031b10ba 100644
+--- a/romdb.c
++++ b/romdb.c
+@@ -383,6 +383,7 @@ void add_memmap_header(rom_info *info, uint8_t *rom, uint32_t size, memmap_chunk
+ 		info->map[1].start = 0xA130C0;
+ 		info->map[1].end = 0xA130D0;
+ 		info->map[1].mask = 0xFFFFFF;
++#ifndef NIGHTSHADE_BLASTEM
+ 		if (!strcmp(
+ 			"on",
+ 			tern_find_path_default(config, "system\0megawifi\0", (tern_val){.ptrval="off"}, TVAL_PTR).ptrval)
+@@ -391,7 +392,9 @@ void add_memmap_header(rom_info *info, uint8_t *rom, uint32_t size, memmap_chunk
+ 			info->map[1].write_8 = megawifi_write_b;
+ 			info->map[1].read_16 = megawifi_read_w;
+ 			info->map[1].read_8 = megawifi_read_b;
+-		} else {
++		} else
++#endif
++		{
+ 			warning("ROM uses MegaWiFi, but it is disabled\n");
+ 		}
+ 		return;
+@@ -1299,6 +1302,7 @@ void map_iter_fun(char *key, tern_val val, uint8_t valtype, void *data)
+ 		map->write_16 = write_multi_game_w;
+ 		map->write_8 = write_multi_game_b;
+ 	} else if (!strcmp(dtype, "megawifi")) {
++#ifndef NIGHTSHADE_BLASTEM
+ 		if (!strcmp(
+ 			"on",
+ 			tern_find_path_default(config, "system\0megawifi\0", (tern_val){.ptrval="off"}, TVAL_PTR).ptrval)
+@@ -1308,7 +1312,9 @@ void map_iter_fun(char *key, tern_val val, uint8_t valtype, void *data)
+ 			map->read_16 = megawifi_read_w;
+ 			map->read_8 = megawifi_read_b;
+ 			map->mask = 0xFFFFFF;
+-		} else {
++		} else
++#endif
++		{
+ 			warning("ROM uses MegaWiFi, but it is disabled\n");
+ 			return;
+ 		}
+diff --git a/segacd.c b/segacd.c
+index bf3e28c5ee059cf9532dadc553d1dd3da7078698..7cfb4b8ea9b8dfc7e6bf4549f54a7e61be9df116 100644
+--- a/segacd.c
++++ b/segacd.c
+@@ -9,6 +9,9 @@
+ #include "blastem.h"
+ #include "cdimage.h"
+ #include "media_file.h"
++#ifdef NIGHTSHADE_BLASTEM
++#include "nightshade_media.h"
++#endif
+ 
+ #ifdef DO_DEBUG_PRINT
+ #define dprintf printf
+@@ -1570,6 +1573,21 @@ static void *laseractive_write8(uint32_t address, void *vcontext, uint8_t value)
+ 	return vcontext;
+ }
+ 
++#ifdef NIGHTSHADE_BLASTEM
++static uint8_t bios_bytes[NIGHTSHADE_BIOS_SIZE];
++static uint8_t bios_loaded;
++
++const uint8_t *nightshade_loaded_bios(void)
++{
++	return bios_loaded ? bios_bytes : NULL;
++}
++
++void nightshade_reset_bios(void)
++{
++	bios_loaded = 0;
++}
++#endif
++
+ static uint16_t *load_bios(uint8_t force_region, rom_info *info, uint32_t *size_out, char **path_out)
+ {
+ 	uint16_t *rom = NULL;
+@@ -1591,6 +1609,24 @@ static uint16_t *load_bios(uint8_t force_region, rom_info *info, uint32_t *size_
+ 	} else {
+ 		key = "system\0scd_bios_us\0";
+ 	}
++#ifdef NIGHTSHADE_BLASTEM
++	char *bios_path = tern_find_path_default(config, key, (tern_val){.ptrval = NULL}, TVAL_PTR).ptrval;
++	int64_t file_size = 0;
++	FILE *file = nightshade_open_regular_file(bios_path, &file_size);
++	if (file) {
++		if (file_size == NIGHTSHADE_BIOS_SIZE &&
++		    fread(bios_bytes, 1, sizeof(bios_bytes), file) == sizeof(bios_bytes) &&
++		    fgetc(file) == EOF && !ferror(file)) {
++			rom = malloc(sizeof(bios_bytes));
++			if (rom) {
++				memcpy(rom, bios_bytes, sizeof(bios_bytes));
++				firmware_size = sizeof(bios_bytes);
++				bios_loaded = 1;
++			}
++		}
++		fclose(file);
++	}
++#else
+ 	char *bios_path = tern_find_path_default(config, key, (tern_val){.ptrval = "cdbios.bin"}, TVAL_PTR).ptrval;
+ 	if (media_path_is_external(bios_path)) {
+ 		media_file *f = media_fopen(bios_path, "rb");
+@@ -1607,9 +1643,10 @@ static uint16_t *load_bios(uint8_t force_region, rom_info *info, uint32_t *size_
+ 	} else {
+ 		rom = (uint16_t *)read_bundled_file(bios_path, &firmware_size);
+ 	}
++#endif
+ 	*size_out = firmware_size;
+ 	if (path_out) {
+-		*path_out = bios_path;
++		*path_out = bios_path ? bios_path : "bios_CD_U.bin / bios_CD_E.bin / bios_CD_J.bin";
+ 	}
+ 	return rom;
+ }
+@@ -1643,7 +1680,12 @@ segacd_context *alloc_configure_segacd(system_media *media, uint32_t opts, uint8
+ 	char *bios_path;
+ 	cd->rom = load_bios(force_region, info, &firmware_size, &bios_path);
+ 	if (!cd->rom) {
++#ifdef NIGHTSHADE_BLASTEM
++		free(cd);
++		fatal_error("Sega CD needs its 128 KiB regional BIOS in the BIOS folder (%s).\n", bios_path);
++#else
+ 		fatal_error("Failed to load Sega CD BIOS from %s\n", bios_path);
++#endif
+ 	}
+ 	uint32_t adjusted_size = nearest_pow2(firmware_size);
+ 	if (adjusted_size != firmware_size) {
+@@ -1706,6 +1748,11 @@ void free_segacd(segacd_context *cd)
+ 	free(cd->prog_ram);
+ 	free(cd->rom_mut);
+ 	cdimage_free(cd->cdd.media);
++#ifdef NIGHTSHADE_BLASTEM
++	free(cd->rom);
++	free(cd->bram_cart);
++	free(cd);
++#endif
+ }
+ 
+ void segacd_serialize(segacd_context *cd, serialize_buffer *buf, uint8_t all)
+diff --git a/system.c b/system.c
+index 9e5225e861ea95cbab1020cc06be1788a9af18a1..ad07ec6dd1442b7b86b432ef6739f72aa45f7fb4 100644
+--- a/system.c
++++ b/system.c
+@@ -474,8 +474,10 @@ system_header *alloc_config_system(system_type stype, system_media *media, uint3
+ 	{
+ 	case SYSTEM_GENESIS:
+ 		return &(alloc_config_genesis(media->buffer, media->size, lock_on, lock_on_size, opts, force_region))->header;
++#ifndef NIGHTSHADE_BLASTEM
+ 	case SYSTEM_GENESIS_PLAYER:
+ 		return &(alloc_config_gen_player(media->buffer, media->size))->header;
++#endif
+ 	case SYSTEM_SEGACD:
+ 		return &(alloc_config_genesis_cdboot(media, opts, force_region))->header;
+ #ifndef NO_Z80
+@@ -505,11 +507,13 @@ system_header *alloc_config_system(system_type stype, system_media *media, uint3
+ 
+ system_header *alloc_config_player(system_type stype, event_reader *reader)
+ {
++#ifndef NIGHTSHADE_BLASTEM
+ 	switch(stype)
+ 	{
+ 	case SYSTEM_GENESIS:
+ 		return &(alloc_config_gen_player_reader(reader))->header;
+ 	}
++#endif
+ 	return NULL;
+ }
+ 
+diff --git a/system.h b/system.h
+index 4b7169de1b6999c125724474fa67e619cf7f3b7d..05d8dff7719c5b66603c6dfe1f3bdeb975c74969 100644
+--- a/system.h
++++ b/system.h
+@@ -194,6 +194,9 @@ system_type detect_system_type(system_media *media);
+ system_header *alloc_config_system(system_type stype, system_media *media, uint32_t opts, uint8_t force_region);
+ system_header *alloc_config_player(system_type stype, event_reader *reader);
+ void system_request_exit(system_header *system, uint8_t force_release);
++#ifdef NIGHTSHADE_BLASTEM
++uint8_t is_smd_format(const char *filename, uint8_t *header);
++#endif
+ uint32_t load_media(char * filename, system_media *dst, system_type *stype);
+ void* load_media_subfile(const system_media *media, char *path, uint32_t *sizeout);
+ 
+diff --git a/util.c b/util.c
+index d8ba75715ba7e61afb4ec83f9892a650343218ea..7fa49b7b275864a236cb671333828357430ee5b2 100644
+--- a/util.c
++++ b/util.c
+@@ -42,6 +42,7 @@ void *aligned_calloc(size_t nmemb, size_t size, size_t align)
+ 	return calloc(nmemb, size);
+ #else
+ 	uint8_t *ret = calloc(1, nmemb * size + align);
++	if (!ret) return NULL;
+ 	ret += align - (((intptr_t)ret) & (align - 1));
+ 	ret[-1] = (uint8_t)align;
+ 	return ret;
+diff --git a/vfs_file.c b/vfs_file.c
+index 9f74271432f4b1c8237df8464557af7329ccab5c..8c165c9ccb45a5dfa2b74fa735a0640811d08a68 100644
+--- a/vfs_file.c
++++ b/vfs_file.c
+@@ -4,6 +4,9 @@
+ #include "vfs_file.h"
+ #include "libretro.h"
+ #include "paths.h"
++#ifdef NIGHTSHADE_BLASTEM
++#include "nightshade_media.h"
++#endif
+ #ifndef DISABLE_ZLIB
+ #include "zlib/zlib.h"
+ #endif
+@@ -25,7 +28,7 @@ struct vfs_file {
+ 	long mem_pos;
+ };
+ 
+-#ifndef DISABLE_ZLIB
++#if !defined(DISABLE_ZLIB) && !defined(NIGHTSHADE_BLASTEM)
+ //Read the whole file and inflate it. Returns 0 and leaves the file positioned
+ //at the start again if it turns out not to be usable gzip data, so the caller
+ //can carry on reading it as-is.
+@@ -102,16 +105,21 @@ vfs_file *vfs_fopen(const char *path, const char *mode)
+ 	if (!f) {
+ 		return NULL;
+ 	}
++	#ifdef NIGHTSHADE_BLASTEM
++	(void)mode;
++	f->fp = nightshade_open_regular_file(path, NULL);
++#else
+ 	if (vfs) {
+ 		f->vf = vfs->open(path, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
+ 	} else {
+ 		f->fp = fopen(path, mode);
+ 	}
++#endif
+ 	if (!f->vf && !f->fp) {
+ 		free(f);
+ 		return NULL;
+ 	}
+-#ifndef DISABLE_ZLIB
++#if !defined(DISABLE_ZLIB) && !defined(NIGHTSHADE_BLASTEM)
+ 	uint8_t magic[2];
+ 	if (vfs_fread(magic, 1, sizeof(magic), f) == sizeof(magic) && magic[0] == 0x1F && magic[1] == 0x8B) {
+ 		slurp_gzip(f);

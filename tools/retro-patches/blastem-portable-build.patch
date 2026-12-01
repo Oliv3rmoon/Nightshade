@@ -1,0 +1,93 @@
+diff --git a/Makefile b/Makefile
+index 97022748c15d2c53eb228cc6060118b9322e3f16..f9c969707b149772606fe68f1ac8341afcac1ec9 100644
+--- a/Makefile
++++ b/Makefile
+@@ -240,6 +240,8 @@ ifeq ($(CPU),i386)
+ CPU:=i686
+ endif
+ endif
++ifneq ($(NIGHTSHADE_BLASTEM),1)
++# These are BlastEm's dynarec switches, separate from the compiler target.
+ ifeq ($(CPU),x86_64)
+ CFLAGS+=-DX86_64 -m64
+ LDFLAGS+=-m64
+@@ -251,8 +253,15 @@ else
+ NEW_CORE:=1
+ endif
+ endif
++endif
+ 
++ifeq ($(NIGHTSHADE_BLASTEM),1)
++# Link the generated C interpreters without the executable-memory allocator.
++TRANSOBJS=backend.o arena.o tern.o
++CFLAGS+= -DNIGHTSHADE_BLASTEM -fno-common -ffunction-sections -fdata-sections
++else
+ TRANSOBJS=gen.o backend.o $(MEM) arena.o tern.o
++endif
+ M68KOBJS=68kinst.o disasm.o
+ 
+ ifdef NO_FILE_CHOOSER
+@@ -308,6 +317,10 @@ COREOBJS:=system.o genesis.o vdp.o io.o romdb.o hash.o xband.o realtec.o i2c.o n
+ 	laseractive.o upd78k2_dis.o upd78k2.o osd_font.o pd0178.o radica.o 32x.o 32x_video.o sh2.o \
+ 	sh2_decode.o sh7095.o
+ 
++ifeq ($(NIGHTSHADE_BLASTEM),1)
++COREOBJS:=$(filter-out megawifi.o $(NET) event_log.o gen_player.o,$(COREOBJS))
++endif
++
+ ifdef NOZ80
+ CFLAGS+=-DNO_Z80
+ else
+@@ -319,6 +332,9 @@ MAINOBJS:=$(COREOBJS) blastem.o $(RENDEROBJS) zip.o  menu.o debug.o gdb_remote.o
+ #vfs_file.o only in this list: it is the libretro build's file layer, and the
+ #standalone one keeps using stdio directly (see media_file.h).
+ LIBOBJS:=$(COREOBJS) libblastem.o lib_stubs.o rom.db.o systems.cfg.o vfs_file.o $(LIBZOBJS)
++ifeq ($(NIGHTSHADE_BLASTEM),1)
++LIBOBJS+= nightshade_media.o
++endif
+ 
+ ifdef NONUKLEAR
+ CFLAGS+= -DDISABLE_NUKLEAR
+@@ -424,6 +440,9 @@ $(LIBOBJDIR) :
+ ifneq ($(OS),Windows)
+ ifneq ($(OS),Darwin)
+ LIBLDFLAGS:=-Wl,--version-script=link.T -Wl,-Bsymbolic
++ifeq ($(NIGHTSHADE_BLASTEM),1)
++LIBLDFLAGS+= -Wl,-z,defs
++endif
+ endif
+ endif
+ 
+diff --git a/Makefile.libretro b/Makefile.libretro
+index 52465a27ba31a4b1bec2fab4a5a527a734016278..b004962671569b52e4203aabef7e1340fa348da7 100644
+--- a/Makefile.libretro
++++ b/Makefile.libretro
+@@ -1,3 +1,22 @@
++ifeq ($(NIGHTSHADE_BLASTEM),1)
++.DEFAULT_GOAL := nightshade
++
++ifeq ($(STATIC_LINKING),1)
++NIGHTSHADE_OS := FreeBSD
++NIGHTSHADE_CPU := x86_64
++NIGHTSHADE_LIBRARY := libblastem.a
++else
++NIGHTSHADE_OS := $(shell uname -s)
++NIGHTSHADE_CPU := $(shell uname -m)
++NIGHTSHADE_LIBRARY := libblastem.$(if $(filter Darwin,$(NIGHTSHADE_OS)),dylib,so)
++endif
++
++.PHONY: nightshade
++nightshade:
++	$(MAKE) $(NIGHTSHADE_LIBRARY) OS=$(NIGHTSHADE_OS) CPU=$(NIGHTSHADE_CPU) NEW_CORE=1 NOLTO=1 LIBRETRO=1 APPLE_EMBEDDED=1
++	cp $(NIGHTSHADE_LIBRARY) $(TARGET)
++
++else
+ UNAME=$(shell uname -s)
+ UNAMEM=$(shell uname -m)
+ LIBRETRO=1
+@@ -163,3 +182,5 @@ install: $(libname)
+ 
+ clean:
+ 	make clean
++
++endif

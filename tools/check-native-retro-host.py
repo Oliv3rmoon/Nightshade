@@ -18,7 +18,7 @@ root = Path(__file__).resolve().parents[1]
 systems = {"mgba": ["gb", "sgb"], "fceumm": ["nes", "fds"], "mesen": ["vs"], "mesens": ["satellaview"],
            "bsnes": ["snes"], "melondsds": ["ds"], "swanstation": ["ps1"], "gearsystem": ["mastersystem", "gamegear"],
            "mupen64plus_next": ["n64"], "mednafen_vb": ["virtualboy"], "pokemini": ["pokemini"],
-           "mednafen_pce": ["pcengine"], "gw": ["gamewatch"]}
+           "mednafen_pce": ["pcengine"], "gw": ["gamewatch"], "blastem": ["genesis", "segacd"]}
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", type=Path)
 parser.add_argument("--core-id", choices=systems, default="mgba")

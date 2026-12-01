@@ -1,6 +1,35 @@
 {
   "version": 1,
   "cores": {
+    "blastem": {
+      "repository": "https://github.com/libretro/blastem.git",
+      "revision": "1935a96634f89ff43ee43bcdbeb1d7257c70afdb",
+      "license": "GPL-3.0-or-later",
+      "license_file": "COPYING",
+      "systems": [
+        "genesis",
+        "segacd"
+      ],
+      "target": "blastem_libretro",
+      "build_system": "make",
+      "makefile": "Makefile.libretro",
+      "excluded_source_paths": [
+        "android"
+      ],
+      "make_options": {
+        "NIGHTSHADE_BLASTEM": "1"
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/blastem-portable-build.patch",
+          "sha256": "29a303022115f56e348ac149b97d08ec13d9cee5f4672360c38bf0b525097c21"
+        },
+        {
+          "path": "tools/retro-patches/blastem-nightshade-runtime.patch",
+          "sha256": "d832d5d583b6d48291317e76905e7cb82e2638375036bce5ddf385249aeb53c8"
+        }
+      ]
+    },
     "gw": {
       "repository": "https://github.com/libretro/gw-libretro.git",
       "revision": "91d599b951e7bfe7e040347f58667cba20074adc",

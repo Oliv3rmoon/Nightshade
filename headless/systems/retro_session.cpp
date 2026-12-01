@@ -27,6 +27,8 @@ namespace {
 constexpr std::size_t kMaxRom = 128u << 20, kMaxState = 64u << 20;
 constexpr std::size_t kStateHeader = 112;
 constexpr auto kMaxArchive = Systems::kMaxRomArchiveBytes;
+constexpr std::size_t kBlastEmMaxCartridge = (16u << 20) + 512; // includes a possible SMD copier header
+constexpr unsigned kBlastEmBiosMemory = 0x10000; // original BIOS selected by the pinned core
 using Digest = std::array<std::uint8_t, 32>;
 Digest Hash(const void* bytes, std::size_t size) {
     self_update_sha256 hash;
@@ -35,6 +37,12 @@ Digest Hash(const void* bytes, std::size_t size) {
     Digest result;
     self_update_sha256_finish(&hash, result.data());
     return result;
+}
+Digest CombineDigest(const Digest& content, const Digest& firmware) {
+    std::array<std::uint8_t, 64> bytes;
+    std::copy(content.begin(), content.end(), bytes.begin());
+    std::copy(firmware.begin(), firmware.end(), bytes.begin() + content.size());
+    return Hash(bytes.data(), bytes.size());
 }
 std::string Hex(const Digest& digest) {
     char text[65];
@@ -185,21 +193,28 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     const bool pc_engine = launch.core_id == "mednafen_pce";
     const bool gamewatch = launch.core_id == "gw";
     const bool gearsystem = launch.core_id == "gearsystem";
-    const bool only_memory = gamewatch || gearsystem;
+    const bool blastem = launch.core_id == "blastem";
+    const bool sega_cd = blastem && system == Systems::System::segacd;
+    const bool genesis = blastem && !sega_cd;
+    const bool only_memory = gamewatch || gearsystem || genesis;
     bool streamed_disc = playstation;
     if (load_game) {
         const std::filesystem::path game_path(launch.game_path);
-        const std::size_t rom_limit = launch.core_id == "melondsds" ? 512u << 20 : kMaxRom;
+        std::size_t rom_limit = kMaxRom;
+        if (launch.core_id == "melondsds") rom_limit = 512u << 20;
+        if (genesis) rom_limit = kBlastEmMaxCartridge;
         const auto extension = LowerExtension(game_path);
-        if ((only_memory || pc_engine) && (Systems::Describe(system).core != launch.core_id ||
+        if ((only_memory || pc_engine || sega_cd) && (Systems::Describe(system).core != launch.core_id ||
                                            !Systems::Accepts(system, game_path.filename().string()))) {
             if (gamewatch) Fail("Choose an MGW simulator from the Game & Watch library.");
             else if (gearsystem) Fail("Choose a Master System or Game Gear cartridge from its matching library.");
+            else if (genesis) Fail("Choose a supported cartridge from the Genesis / Mega Drive library.");
+            else if (sega_cd) Fail("Choose a supported disc image from the Sega CD library.");
             else Fail("Choose a supported PC Engine cartridge or CD image from the PC Engine library.");
             return failed();
         }
         const bool pc_engine_cd = pc_engine && Systems::IsCdImageExtension(extension);
-        streamed_disc = playstation || pc_engine_cd;
+        streamed_disc = playstation || pc_engine_cd || sega_cd;
         if (streamed_disc) {
             std::error_code error;
             // Keep the selected file itself an ordinary file. Canonicalize its parent so
@@ -210,6 +225,12 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
                 return failed();
             }
             std::vector<std::uint8_t> firmware;
+            if (sega_cd) {
+                if (const auto problem = Systems::SegaCdFirmwareProblemInDirectory(launch.system_directory); !problem.empty()) {
+                    Fail(problem);
+                    return failed();
+                }
+            }
             if (pc_engine_cd) {
                 if (const auto problem = Systems::PceCdFirmwareProblemInDirectory(launch.system_directory); !problem.empty()) {
                     Fail(problem);
@@ -230,13 +251,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
                 return failed();
             }
             game_digest_ = *disc;
-            if (pc_engine_cd) {
-                const auto card_digest = Hash(firmware.data(), firmware.size());
-                std::array<std::uint8_t, 64> digest_pair;
-                std::copy(disc->begin(), disc->end(), digest_pair.begin());
-                std::copy(card_digest.begin(), card_digest.end(), digest_pair.begin() + disc->size());
-                game_digest_ = Hash(digest_pair.data(), digest_pair.size());
-            }
+            if (pc_engine_cd) game_digest_ = CombineDigest(*disc, Hash(firmware.data(), firmware.size()));
             launch_.game_path = media.string();
             const auto bios = std::filesystem::canonical(launch.system_directory, error);
             if (!error) launch_.system_directory = bios.string();
@@ -259,6 +274,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
                 auto game = extension == ".zip" ? Systems::ExtractZipRom(bytes, accepts, error)
                                                  : Systems::Extract7zRom(bytes, accepts, error);
                 if (!game) { Fail(error); return failed(); }
+                if (game->bytes.size() > rom_limit) {
+                    Fail("The cartridge in the game archive is too large for this emulator.");
+                    return failed();
+                }
                 if (api_.save_files && game->bytes.size() > SaveFiles::kLimit) {
                     Fail("The game in the archive is too large for this emulator.");
                     return failed();
@@ -338,7 +357,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         Fail("The emulator core does not support streamed disc images.");
         return failed();
     }
-    if (only_memory && info.need_fullpath) {
+    if ((gamewatch || gearsystem) && info.need_fullpath) {
         Fail("This emulator core must load games from memory.");
         return failed();
     }
@@ -349,16 +368,27 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         Fail("This emulator cannot open a game directly from this archive.");
         return failed();
     }
-    // Full-path bsnes uses the existing read-only ROM in its protected VFS. FCEUmm
-    // requests in-memory content by extension through libretro's content override.
-    const bool use_memory = !streamed_disc && (pc_engine || !info.need_fullpath || (archived_ && archived_->memory_override));
+    // PCE and BlastEm take cartridge bytes but stream discs by path. Full-path
+    // bsnes reads its existing ROM through the protected VFS. Some other cores
+    // opt into in-memory content per extension.
+    const bool use_memory = !streamed_disc && (pc_engine || genesis || !info.need_fullpath ||
+                                              (archived_ && archived_->memory_override));
     const auto& path = archived_ ? archived_->virtual_path : launch_.game_path;
     const retro_game_info game{path.c_str(), use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
     if (!api_.load_game(&game)) {
-        Fail(gamewatch && !core_error_.empty() ? core_error_ : "The emulator could not load this game.");
+        Fail((gamewatch || blastem) && !core_error_.empty() ? core_error_ : "The emulator could not load this game.");
         return failed();
     }
     loaded_ = true;
+    if (sega_cd) {
+        const auto* firmware = api_.get_memory_data(kBlastEmBiosMemory);
+        if (!firmware || api_.get_memory_size(kBlastEmBiosMemory) != Systems::kSegaCdBiosSize ||
+            !api_.get_memory_data(RETRO_MEMORY_SAVE_RAM) || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != 8192) {
+            Fail("The Sega CD core did not provide the selected firmware or game save memory.");
+            return failed();
+        }
+        game_digest_ = CombineDigest(game_digest_, Hash(firmware, Systems::kSegaCdBiosSize));
+    }
     if (launch.core_id == "swanstation" && (api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != (128u << 10) ||
                                            !api_.get_memory_data(RETRO_MEMORY_SAVE_RAM))) {
         Fail("The PlayStation core is missing its frontend memory card.");

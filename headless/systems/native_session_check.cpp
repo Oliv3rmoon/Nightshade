@@ -9,6 +9,9 @@
 #include "diagnostic_snes.h"
 #include "diagnostic_ds.h"
 #include "diagnostic_gearsystem.h"
+#ifdef NIGHTSHADE_CORE_BLASTEM
+#include "diagnostic_genesis.h"
+#endif
 #include "diagnostic_gw.h"
 #include "diagnostic_n64.h"
 #include "diagnostic_pce.h"
@@ -138,6 +141,25 @@ void Capture(const std::string& name) {
             }
         }
         assert(matching > 100);
+    }
+    if (name == "MD01-gameplay" || name == "MD02-first-controller" || name == "MD03-second-controller" ||
+        name == "SCD01-gameplay" || name == "SCD02-first-controller") {
+        const auto count_color = [&](unsigned first, unsigned last, bool red, bool green, bool blue) {
+            unsigned count = 0;
+            for (unsigned y = 275; y < 450; y += 5) {
+                for (unsigned x = first; x < last; x += 5) {
+                    const auto* pixel = pixels.data() + (y * 1280 + x) * 4;
+                    count += (red ? pixel[0] > 155 : pixel[0] < 105) &&
+                             (green ? pixel[1] > 155 : pixel[1] < 105) &&
+                             (blue ? pixel[2] > 155 : pixel[2] < 105);
+                }
+            }
+            return count;
+        };
+        const bool first_held = name.ends_with("02-first-controller");
+        const bool second_held = name == "MD03-second-controller";
+        assert(count_color(365, 525, !first_held, first_held, false) > 100);
+        assert(count_color(745, 905, second_held, second_held, !second_held) > 100);
     }
     if (name.starts_with("GW") && name != "GW04-pause") {
         const unsigned center = name == "GW02-pointer" ? 343 : name == "GW03-controller" ? 936 : 640;
@@ -601,6 +623,12 @@ int main(int argc, char** argv) {
 #elif defined(NIGHTSHADE_CORE_GW)
     const std::string system = "gamewatch", core = "gw";
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::gamewatch));
+#elif defined(NIGHTSHADE_CORE_BLASTEM)
+    const std::string system = argv[3], core = "blastem";
+    assert(system == "genesis" || system == "segacd");
+    const bool sega_cd = system == "segacd";
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::genesis));
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::segacd));
 #else
     const std::string system = argv[3], core = "mgba";
     sgb_mode = system == "sgb";
@@ -620,6 +648,11 @@ int main(int argc, char** argv) {
     const std::string filename(Nightshade::Retro::Test::kGwFixtureName);
     const auto rom_path = output_path + "/" + filename;
     Nightshade::Retro::Test::WriteGwFixture(rom_path);
+#elif defined(NIGHTSHADE_CORE_BLASTEM)
+    const auto cartridge = std::filesystem::path(output_path) / "diagnostic.md";
+    const auto media = sega_cd ? Nightshade::Retro::Test::WriteGenesisDisc(std::filesystem::path(output_path) / "disc") : cartridge;
+    const std::string filename = media.filename().string(), rom_path = media.string();
+    if (!sega_cd) Nightshade::Retro::Test::GenesisFixture::Write(cartridge, Nightshade::Retro::Test::DiagnosticGenesis());
 #else
 #ifdef NIGHTSHADE_CORE_GEARSYSTEM
     const std::string filename = handheld ? "diagnostic.gg" : "diagnostic.sms";
@@ -633,7 +666,7 @@ int main(int argc, char** argv) {
     game.system = Nightshade::Systems::Find(system)->system;
     game.name = core == "gw" ? "Orbital Survey" : "Nightshade diagnostic cartridge";
     const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode || system == "ps1" ||
-        core == "gearsystem" || core == "mednafen_pce" || core == "gw" ? filename : "diagnostic." + system;
+        core == "gearsystem" || core == "mednafen_pce" || core == "gw" || core == "blastem" ? filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
     if (core == "mgba") Nightshade::Systems::ApplyMgbaDefaults(game.system, launch);
@@ -642,7 +675,7 @@ int main(int argc, char** argv) {
         launch.options.clear();
         assert(Nightshade::Systems::NativeSetupProblem(game.system, output_path).empty());
     }
-    if (core == "mednafen_pce") launch.options.clear();
+    if (core == "mednafen_pce" || core == "blastem") launch.options.clear();
     if (core == "gw") {
         launch.options.clear();
         launch.settings_directory = output_path + "/gw-settings";
@@ -978,6 +1011,99 @@ int main(int argc, char** argv) {
         run();
         assert(poll_count == 12 && remembered == 3);
         std::cout << "PASS: Orbital Survey production presenter video, touch pointer, two players, audio, save menu and profile reload\n";
+        return 0;
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_BLASTEM
+    {
+        using namespace ps5::pad;
+        using namespace Nightshade::Retro::Test;
+        namespace fs = std::filesystem;
+        const auto api = Nightshade::Systems::CoreApi(core);
+        const auto check_saves = [&] {
+            bool found_save = false, found_state = false;
+            for (const auto& entry : fs::directory_iterator(launch.save_directory)) {
+                const auto extension = entry.path().extension();
+                if (extension == ".state0") found_state = true;
+                if (extension != ".srm") continue;
+                assert(!found_save && fs::file_size(entry.path()) == kGenesisSaveSize);
+                std::ifstream save(entry.path(), std::ios::binary);
+                save.seekg(kGenesisSave);
+                assert(save.get() == kGenesisSaveValue);
+                found_save = true;
+            }
+            assert(found_save && found_state);
+        };
+        if (sega_cd) {
+            const auto bios = fs::path(launch.system_directory) / "bios_CD_U.bin";
+            GenesisFixture::Write(bios, DiagnosticGenesis(true));
+            constexpr unsigned ready = 75; // allow the test firmware to spin up and read its disc sector
+            scripted_buttons.resize(ready + 22);
+            const auto button = [&](unsigned frame, std::uint32_t value) { scripted_buttons.at(frame - 1) = value; };
+            scripted_actions[ready] = [&] {
+                const auto* ram = api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+                assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 0x10000);
+                assert(GenesisWorkWord(ram, kGenesisDiscProgress) == 0x1004);
+                assert(GenesisWorkWord(ram, kGenesisDiscMarker) == 0x4e51);
+                assert(GenesisWorkWord(ram, kGenesisDiscMarker + 2) == 0x4344);
+                assert(GenesisWorkWord(ram, kGenesisDiscProgress + 2) == 1);
+                assert(GenesisWorkWord(ram, kGenesisDiscProgress + 4) == 2);
+            };
+            scripted_captures = {{ready, "SCD01-gameplay"}, {ready + 6, "SCD02-first-controller"}, {ready + 10, "SCD03-pause"}};
+            for (unsigned next = ready + 2; next <= ready + 6; ++next) button(next, kButtonCross);
+            button(ready + 9, kButtonTouchPad | kButtonL1);
+            button(ready + 11, kButtonDown);
+            button(ready + 13, kButtonCross); // save state
+            button(ready + 15, kButtonDown);
+            button(ready + 17, kButtonDown);
+            button(ready + 19, kButtonCross); // save game and return
+            run();
+            assert(poll_count == ready + 19 && remembered == 1 && audio_energy > 10000);
+            check_saves();
+            std::cout << "PASS: Sega CD production presenter, two tracks, disc sector read, video, input, audio, save state and backup RAM\n";
+            return 0;
+        }
+        auto guest_pad = neutral_data();
+        guest_pad.connected = 1;
+        guest_devices.emplace(2, MockGuestPad{2, true, guest_pad});
+        signed_in = {{1, 2, -1, -1}};
+        scripted_primary_pad = true;
+        const auto memory = [&] {
+            auto* ram = api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+            assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) >= 0x10000);
+            assert(GenesisWorkWord(ram, kGenesisMarker) == 0x4e53);
+            assert(GenesisWorkWord(ram, kGenesisMarker + 2) == 0x4d44);
+            return ram;
+        };
+        const auto pads = [&](std::uint16_t first, std::uint16_t second) {
+            const auto* ram = memory();
+            assert(GenesisWorkWord(ram, kGenesisPad1) == first);
+            assert(GenesisWorkWord(ram, kGenesisPad2) == second);
+        };
+        scripted_buttons.resize(48);
+        const auto button = [&](unsigned frame, std::uint32_t value) { scripted_buttons.at(frame - 1) = value; };
+        scripted_actions[14] = [&] { pads(0x10, 0x10); SetGenesisWorkWord(memory(), kGenesisState, 0x35); };
+        for (unsigned frame = 16; frame <= 20; ++frame) button(frame, kButtonCross);
+        scripted_actions[20] = [&] { pads(0, 0x10); };
+        scripted_actions[22] = [&] { guest_devices.at(2).sample.buttons = kButtonCross; };
+        scripted_actions[27] = [&] { pads(0x10, 0); guest_devices.at(2).sample.buttons = 0; };
+        scripted_actions[30] = [&] { pads(0x10, 0x10); };
+        button(32, kButtonTouchPad | kButtonL1);
+        button(34, kButtonDown);
+        button(36, kButtonCross);
+        button(38, kButtonDown);
+        scripted_actions[38] = [&] { SetGenesisWorkWord(memory(), kGenesisState, 0x87); };
+        button(40, kButtonCross);
+        scripted_actions[41] = [&] { assert(GenesisWorkWord(memory(), kGenesisState) == 0x35); };
+        button(42, kButtonDown);
+        button(44, kButtonCross);
+        scripted_captures = {{14, "MD01-gameplay"}, {20, "MD02-first-controller"},
+                             {26, "MD03-second-controller"}, {33, "MD04-pause"}};
+        run();
+        assert(poll_count == 44 && remembered == 1 && audio_energy > 10000);
+        check_saves();
+        assert(!fs::exists(launch.system_directory));
+        std::cout << "PASS: Genesis / Mega Drive production presenter, independent pads, audio, pause, state restore and battery save\n";
         return 0;
     }
 #endif

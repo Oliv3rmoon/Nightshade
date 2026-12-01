@@ -20,8 +20,8 @@ while their engines are being integrated.
 | Status | Systems |
 | --- | --- |
 | Runs on PS5 | Nintendo Switch |
-| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Master System, Game Gear, PC Engine / TurboGrafx-16 |
-| Planned | Wii U, Nintendo 3DS, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PSP, Genesis / Mega Drive, Sega CD / Mega-CD, Saturn, Dreamcast, Neo Geo |
+| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, PC Engine / TurboGrafx-16 |
+| Planned | Wii U, Nintendo 3DS, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PSP, Saturn, Dreamcast, Neo Geo |
 
 ### Library and launcher
 
@@ -66,6 +66,7 @@ while their engines are being integrated.
 - **PlayStation 2** - PS2 games in the same library, run by a separate PS2 engine that Nightshade starts and returns from. Games are found and listed first; starting one waits for the engine. *Planned.*
 - **PlayStation** - the optional SwanStation core opens games from the PlayStation library with software rendering, save states and a memory card for each game and profile. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Master System and Game Gear** - the optional Gearsystem core opens cartridges and single-game archives from their own libraries. It uses Nightshade's save states, per-profile battery saves and standard controller mapping. Physical PS5 gameplay remains to be verified. *In progress.*
+- **Genesis / Mega Drive and Sega CD / Mega-CD** - the optional BlastEm interpreter opens cartridges, single-cartridge archives, and compatible CUE and CHD disc images from their own libraries. It supports two controllers, per-profile game saves and save states. A Sega CD disc requires a BIOS for its region. Physical PS5 gameplay remains to be verified. *In progress.*
 - **PC Engine / TurboGrafx-16** - the optional Beetle PCE core opens HuCards, SuperGrafx cartridges and PC Engine CD images. The library checks firmware for CD games, and saves stay with the game and profile. Physical PS5 gameplay remains to be verified. *In progress.*
 - **PlayStation 3** - the heaviest system on the list. Whether it can run well enough on a PS5 is being researched before anything is promised. *Investigating.*
 

@@ -308,6 +308,30 @@ controllers and the first controller's touchpad to compatible simulators.
 Persistent game values are saved per game and profile. GW's pause menu offers
 resume, game settings, and saving on return to the library.
 
+### Genesis / Mega Drive and Sega CD development builds
+
+Build the pinned BlastEm core with `tools/build-retro-core.py blastem`. For a
+native build, pass `--platform ps5 --toolchain tools/retro-ps5.cmake` and set
+`NIGHTSHADE_ENABLE_BLASTEM=ON` for the OpenGL build. Set
+`NIGHTSHADE_BLASTEM_BUILD` to select another verified native build directory.
+Both builds use the portable 68000 and Z80 interpreters.
+
+Put `.md`, `.gen`, `.bin`, and `.smd` cartridges in `systems/genesis/games` or
+a registered Genesis / Mega Drive folder. A ZIP or 7z archive may contain one
+matching cartridge. Nightshade reads it into memory and leaves the archive in
+place. The adapter supports two controllers, per-game settings, save states,
+and battery saves by game and player profile.
+
+Put Sega CD images in `systems/segacd/games` or a registered Sega CD folder.
+Use CUE sheets with local BINARY Mode 1 and CD audio tracks, or CHD v5 images
+of those same track types with CD LZMA, CD zlib or CD FLAC compression. For a
+Zstandard CHD, use the original CUE and tracks or create a CHD with those
+supported codecs. Place your 128 KiB BIOS in
+`systems/segacd/bios` as `bios_CD_U.bin` for North America, `bios_CD_E.bin`
+for Europe, or `bios_CD_J.bin` for Japan. Launch selects the disc's matching
+BIOS. Each game and profile has its own internal backup RAM. Save states
+are tied to the selected firmware and the contents of the disc.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

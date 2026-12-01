@@ -58,6 +58,9 @@ inline std::string BsxFirmwareProblemInDirectory(const std::filesystem::path& di
 
 inline constexpr std::string_view kPceSystemCard = "syscard3.pce";
 inline constexpr std::size_t kPceSystemCardSize = 256 * 1024;
+inline constexpr std::size_t kSegaCdBiosSize = 128 * 1024;
+inline constexpr std::array<std::string_view, 3> kSegaCdBiosNames{
+    "bios_CD_U.bin", "bios_CD_E.bin", "bios_CD_J.bin"};
 
 inline constexpr bool IsCdImageExtension(std::string_view extension) {
     return extension == ".cue" || extension == ".chd";
@@ -70,8 +73,18 @@ inline std::string PceCdFirmwareProblemInDirectory(const std::filesystem::path& 
     return "PC Engine CD games need a readable 256 KiB syscard3.pce in " + directory.string() + ".";
 }
 
+inline std::string SegaCdFirmwareProblemInDirectory(const std::filesystem::path& directory) {
+    std::error_code error;
+    if (std::filesystem::is_directory(std::filesystem::symlink_status(directory, error)) && !error) {
+        for (const auto name : kSegaCdBiosNames)
+            if (Firmware::Check(directory / name, kSegaCdBiosSize, false)) return {};
+    }
+    return "Sega CD games need a readable 128 KiB BIOS for the disc's region in " + directory.string() +
+        ". Use bios_CD_U.bin for North America, bios_CD_E.bin for Europe, or bios_CD_J.bin for Japan.";
+}
+
 inline bool NativeFirmwareRequired(System system, std::string_view game_path = {}) {
-    if (system == System::fds) return true;
+    if (system == System::fds || system == System::segacd) return true;
     if (system != System::satellaview && system != System::pcengine) return false;
     if (game_path.empty()) return true;
     auto extension = std::filesystem::path(game_path).extension().string();
@@ -91,6 +104,7 @@ inline std::string NativeFirmwareProblem(System system, const std::string& data_
     }
     if (system == System::satellaview) return BsxFirmwareProblemInDirectory(data / "systems/satellaview/bios");
     if (system == System::pcengine) return PceCdFirmwareProblemInDirectory(data / "systems/pcengine/bios");
+    if (system == System::segacd) return SegaCdFirmwareProblemInDirectory(data / "systems/segacd/bios");
     return {};
 }
 } // namespace Nightshade::Systems
