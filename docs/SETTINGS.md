@@ -313,7 +313,7 @@ For Nintendo DS, open the **Audio** category to choose **Sound interpolation** b
 
 ### Held playback controls for classic games
 
-For NES, Famicom Disk System, Super Nintendo, Game Boy, Game Boy Color, and Game Boy Advance, open **Game settings** and turn **Held playback controls** on for the next launch. The factory setting is Off. Choose it in **System defaults** to apply it to that system on the current player profile.
+For NES, Famicom Disk System, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, and Game Gear, open **Game settings** and turn **Held playback controls** on for the next launch. The factory setting is Off. Choose it in **System defaults** to apply it to that system on the current player profile.
 
 | Hold during play | Action |
 | --- | --- |
