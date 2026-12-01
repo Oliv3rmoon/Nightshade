@@ -7,6 +7,11 @@
 #include "../systems/directory_fd.h"
 #include "../systems/file_stamp.h"
 
+#include <sys/socket.h>
+#if defined(PS5_NATIVE) && defined(SOCK_CLOEXEC)
+// The console SDK declares the flag but its libraries export accept, not accept4.
+#undef SOCK_CLOEXEC
+#endif
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <openssl/crypto.h>
