@@ -6,6 +6,7 @@
 #include "../../third_party/miniz/miniz.h"
 #include "directory_fd.h"
 #include "catalog.h"
+#include "param_sfo.h"
 
 #include <algorithm>
 #include <array>
@@ -18,14 +19,9 @@
 
 namespace Nightshade::Systems::HomebrewVita {
 
-inline constexpr std::size_t kMaxSfoBytes = 64u << 10;
+inline constexpr auto kMaxSfoBytes = ParamSfo::kMaxBytes;
 inline constexpr int kReadFlags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC;
-
-inline std::uint32_t Little(std::span<const std::uint8_t> bytes) {
-    std::uint32_t value = 0;
-    for (std::size_t i = 0; i < bytes.size(); ++i) value |= std::uint32_t{bytes[i]} << (i * 8);
-    return value;
-}
+using ParamSfo::Little;
 
 inline bool TitleIdCharacter(char c) {
     return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
@@ -34,36 +30,18 @@ inline bool TitleIdCharacter(char c) {
 // A VitaSDK application PARAM.SFO uses the PSF 1.01 header, a bounded key
 // table and typed little-endian entries. An empty title asks for a filename fallback.
 inline std::optional<std::string> SfoTitle(std::span<const std::uint8_t> bytes) {
-    if (bytes.size() < 20 || bytes.size() > kMaxSfoBytes ||
-        Little(bytes.first(4)) != 0x46535000u || Little(bytes.subspan(4, 4)) != 0x00000101u) return {};
-    const auto key_offset = Little(bytes.subspan(8, 4));
-    const auto value_offset = Little(bytes.subspan(12, 4));
-    const auto count = Little(bytes.subspan(16, 4));
-    if (!count || count > 256 || key_offset < 20 + 16 * count ||
-        value_offset < key_offset || value_offset > bytes.size()) return {};
-    const auto keys = std::string_view(reinterpret_cast<const char*>(bytes.data() + key_offset), value_offset - key_offset);
-    const auto values = bytes.subspan(value_offset);
     std::optional<std::string_view> category, id, content_id, system_version, title, short_title;
-    for (unsigned i = 0; i < count; ++i) {
-        const auto entry = bytes.subspan(20 + 16 * i, 16);
-        const auto key = Little(entry.first(2));
-        const auto size = Little(entry.subspan(4, 4));
-        const auto capacity = Little(entry.subspan(8, 4));
-        const auto offset = Little(entry.subspan(12, 4));
-        if (key >= keys.size() || offset > values.size() || capacity > values.size() - offset || size > capacity)
-            return {};
-        const auto end = keys.find('\0', key);
-        if (end == keys.npos || end == key || end - key > 63) return {};
-        const auto name = keys.substr(key, end - key);
+    if (!ParamSfo::Visit(bytes, [&](std::string_view name, std::uint32_t type, std::span<const std::uint8_t> value) {
         auto* field = name == "CATEGORY" ? &category : name == "TITLE_ID" ? &id :
                       name == "CONTENT_ID" ? &content_id : name == "PSP2_DISP_VER" ? &system_version :
                       name == "TITLE" ? &title : name == "STITLE" ? &short_title : nullptr;
-        if (!field) continue;
-        if (field->has_value() || entry[3] != 2 || !size || size > 512) return {};
-        const std::string_view text(reinterpret_cast<const char*>(values.data() + offset), size);
-        if (text.find('\0') != size - 1) return {};
-        *field = text.substr(0, size - 1);
-    }
+        if (!field) return true;
+        if (field->has_value() || (type >> 8) != 2 || value.empty() || value.size() > 512) return false;
+        const std::string_view text(reinterpret_cast<const char*>(value.data()), value.size());
+        if (text.find('\0') != value.size() - 1) return false;
+        *field = text.substr(0, value.size() - 1);
+        return true;
+    })) return {};
     if (category != "gd" || !id || id->size() != 9 || !std::all_of(id->begin(), id->end(), TitleIdCharacter))
         return {};
     if (content_id && !content_id->empty()) {
