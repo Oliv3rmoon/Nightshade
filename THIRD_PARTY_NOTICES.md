@@ -29,6 +29,8 @@ builds on the following projects, each under its own license.
     `headless/systems/native_session.cpp`.
   - Symbol parsing and function-range lookup in `tools/symbolize-crash.py`, adapted from
     [`tools/triage/symbols.py` at `1bd959a97f74f41cfbe73b754863f63d4da2dcb6`](https://github.com/premohq/PlayTendoh/blob/1bd959a97f74f41cfbe73b754863f63d4da2dcb6/tools/triage/symbols.py).
+  - The heap-backed HQX filter table in `tools/retro-patches/mesen-hqx-lazy-table.patch`, from
+    [the Mesen HQX patch at `3bdea3d0be61f9f3ef7982f8df7b1b2fd616f29b`](https://github.com/premohq/PlayTendoh/blob/3bdea3d0be61f9f3ef7982f8df7b1b2fd616f29b/patches/libretro/Mesen/0001-HQX-its-RGB-to-YUV-table-on-the-heap.patch).
   Nightshade modified these sources through 30 November 2026. The adaptations
   are distributed under GPL-3.0-or-later with the notice in [LICENSE](LICENSE).
 
@@ -72,6 +74,12 @@ builds on the following projects, each under its own license.
   source archive, patches and build recipes in its matching source distribution.
   This adapter currently enables SNES only; the bundled SGB implementation is not
   exposed as a supported Nightshade system.
+- **[Mesen](https://github.com/libretro/Mesen)** by M. Bibaud (Sour) and
+  contributors, GPL-3.0-or-later. The optional VS. System adapter uses the source
+  revision and patches recorded in `tools/retro-cores.json`. Distribute its exact
+  source archive and build inputs with builds that include it. Preserve `LICENSE`,
+  source copyright notices and notices for bundled components, including the
+  LGPL-2.1-or-later notice on the bundled HQX filter.
 - **[FCEUmm](https://github.com/libretro/libretro-fceumm)**, based on FCE Ultra by
   Bero and Xodnizel, maintained by the FCEUmm/libretro contributors, GPL-2.0-or-later.
   The experimental NES/FDS backend uses the source pinned in `tools/retro-cores.json`

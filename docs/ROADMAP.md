@@ -20,8 +20,8 @@ while their engines are being integrated.
 | Status | Systems |
 | --- | --- |
 | Runs on PS5 | Nintendo Switch |
-| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, SNES, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini |
-| Planned | Wii U, Nintendo 3DS, GameCube, Wii, VS. System, Satellaview, Game & Watch, iQue Player, PlayStation, PlayStation 2, PlayStation 3, PSP, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo |
+| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini |
+| Planned | Wii U, Nintendo 3DS, GameCube, Wii, Satellaview, Game & Watch, iQue Player, PlayStation, PlayStation 2, PlayStation 3, PSP, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo |
 
 ### Library and launcher
 
@@ -53,6 +53,7 @@ while their engines are being integrated.
 - **NES HD packs** - high-resolution graphics packs for NES games, loaded from a folder beside the game. *Planned.*
 - **Game Boy, Game Boy Color and Game Boy Advance** - a fault that could stop these games at start-up on a PS5 is fixed, and the engine no longer looks for files outside its own folders. *Built.* These systems stay switched off in release builds until a console confirms them, and will be labelled in development once systems carry a status in the app.
 - **Super Game Boy** - the optional mGBA core opens compatible Game Boy cartridges with Super Game Boy palettes, borders and independent profile saves. Physical PS5 gameplay remains to be verified. *In progress.*
+- **VS. System** - the optional Mesen core opens arcade NES cartridges from the VS. System library, including ZIP and 7z archives. L2 and R2 insert coins in separate slots. Per-game core settings include the cabinet's DIP switches. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Nintendo 64** - the launcher can opt into the interpreter for native OpenGL development builds. It uses the existing per-game settings and profile saves. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Virtual Boy** - the launcher can opt into the software-rendered core for `.vb` and `.vboy` cartridges in native OpenGL development builds. It uses the existing per-game settings and profile saves. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Pokémon Mini** - an optional core for `.min` cartridges, with profile-specific EEPROM, per-game settings and FreeBIOS. Physical PS5 gameplay remains to be verified. *In progress.*

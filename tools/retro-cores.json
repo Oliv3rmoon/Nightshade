@@ -8,8 +8,7 @@
       "license_file": "Copying",
       "systems": [
         "nes",
-        "fds",
-        "vs"
+        "fds"
       ],
       "target": "fceumm_libretro",
       "build_system": "make",
@@ -37,6 +36,41 @@
         {
           "path": "tools/retro-patches/fceumm-save-lifetime.patch",
           "sha256": "008a40b03f743e1e6070ba32730355093ae7911ef02a51df9b28f45712177e6b"
+        }
+      ]
+    },
+    "mesen": {
+      "repository": "https://github.com/libretro/Mesen.git",
+      "revision": "0102910c39ad1a62bc3f784466f3f67ca9eae335",
+      "license": "GPL-3.0-or-later",
+      "license_file": "LICENSE",
+      "systems": [
+        "vs"
+      ],
+      "target": "mesen_libretro",
+      "build_system": "make",
+      "makefile": "Libretro/Makefile",
+      "make_options": {
+        "LTO": "false",
+        "NIGHTSHADE_MESEN_VS": "1"
+      },
+      "ps5_compile_options": {
+        "CXX": [
+          "-frtti"
+        ]
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/mesen-portable-build.patch",
+          "sha256": "6d4e1b3010c13f33a92d9fcb18fff0dccbccb72a735185e1dd778a077de7fd32"
+        },
+        {
+          "path": "tools/retro-patches/mesen-vs-runtime.patch",
+          "sha256": "2a4838aec8d906a4b979d887c4b39257e2a159e18de867a4b7f4d69f1543792f"
+        },
+        {
+          "path": "tools/retro-patches/mesen-hqx-lazy-table.patch",
+          "sha256": "dcd776f43b51e203718c430c303513bc4383fd24ec7a1624cd5806421f8c0b4e"
         }
       ]
     },
