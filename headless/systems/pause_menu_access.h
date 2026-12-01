@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Adapted from PlayTendoh's port/app/menu_access.h and port/app/menu_canvas.h
-// at 404d32e20a9d418aecf64cfe1038e067ba2bb421.
 #pragma once
 
 namespace Nightshade::Systems {
 struct PauseMenuAccess {
     bool larger = false, contrast = false, still = false;
 
-    // PlayTendoh's in-game scaling, applied to both layout and drawing.
+    // Apply the same scale to layout and drawing.
     constexpr float Grown(float size) const {
         return larger ? size * 1.15f : size;
     }

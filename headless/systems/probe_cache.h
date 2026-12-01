@@ -72,8 +72,7 @@ private:
         seen_.clear();
     }
 
-    // The known/seen maps and header-read distinction come from PlayTendoh's
-    // port/app/discovery.cpp at 2da3a423ebdd353d4c7eafa3acc7822686a70722.
+    // Keep the previous pass separate until the current pass can be committed.
     Records known_, seen_;
     Stats stats_;
     bool dirty_ = false;

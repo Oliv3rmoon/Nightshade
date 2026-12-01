@@ -42,11 +42,8 @@ def check_load_alignment(data):
 #   for 01.012.001 (Oliv3rmoon/Nightshade#1, 2026-11-01) gives code size 0x296f150, which is
 #   __eden_text_end in that release's symbols. v1.010.007's eboot.bin (eight console crash reports,
 #   issue #1 and issue #4, all code size 0x276d670) spans 0x55addc8 bytes, 85.7 MiB.
-# - Another PS5 emulator's app (premohq/PlayTendoh, commit 3bdea3d, 2026-11-10) reports an image of
-#   about 353 MiB that ran and one of 503 MiB that restarted the console at start-up. That is one
-#   console, measured their way, and not verified for Nightshade.
-# The budget gives our proven 88.1 MiB 100% headroom: 176 MiB, about half of the largest image seen
-# to run on any PS5. Raise it only after a larger build has run on a console, and record that here.
+# The 176 MiB budget provides about 100% headroom over the observed 88.1 MiB image.
+# Raise it only after a larger build has run on a console, and record that here.
 IMAGE_BUDGET_MIB = 176
 # Growth over the proven image that is worth a warning (not a failure): nothing of ours that large
 # has run on a console yet.

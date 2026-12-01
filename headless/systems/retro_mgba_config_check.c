@@ -15,8 +15,8 @@
 #error "Build this check with -D__PROSPERO__"
 #endif
 
-// The PS5 has no HOME and its getcwd ended the process (Playtendoh's PS5 report). Calls from
-// the objects linked into this check resolve to these definitions instead of the C library.
+// Calls from the linked objects resolve to these definitions so the test catches
+// attempts to use the working directory or HOME on PS5.
 char* getcwd(char* buffer, size_t size) {
 #ifdef NIGHTSHADE_ALLOW_GETCWD
 	// Lets the unpatched source continue past getcwd, proving getenv is intercepted too.

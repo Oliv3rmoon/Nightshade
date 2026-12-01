@@ -933,8 +933,7 @@ std::vector<pe::ui::Game> EdenServices::games() {
         return stamps;
     };
     auto keys = key_stamps();
-    // PlayTendoh's GPL-3.0-or-later known/seen stamp pattern, adapted from
-    // port/app/discovery.cpp at 2da3a423ebdd353d4c7eafa3acc7822686a70722.
+    // A change to any key input invalidates the previous metadata pass.
     const bool reuse_metadata = keys == switch_metadata_keys_;
     decltype(switch_metadata_) seen_metadata;
     constexpr std::size_t kMaxCachedMetadata = 4096;

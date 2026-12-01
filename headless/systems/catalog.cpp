@@ -112,9 +112,6 @@ bool Present(const fs::path& path) { // any entry, including a link, without fol
     std::error_code error;
     return fs::exists(fs::symlink_status(path, error)) && !error;
 }
-// First local ZIP header adapted from PlayTendoh (premohq and contributors),
-// port/retro/library.cpp at 2c4c55126ffdc24f27f01ee66bb07d3b8adc91e8
-// and nightly 404d32e20a9d418aecf64cfe1038e067ba2bb421, GPL-3.0-or-later.
 // A definitive GB/GBC hint needs one matching local and directory record.
 // Other ZIP layouts remain visible for the launcher's full reader.
 std::string SingleZipName(const fs::path& path) {
@@ -169,7 +166,7 @@ std::string SingleZipName(const fs::path& path) {
         !read_exact(directory_name.data(), directory_name.size(), name_at) || name != directory_name) return {};
     return name;
 }
-// Adapted from PlayTendoh's PS5TitlePart in the Cemu title-list patch.
+// Try the exact name first, then accept a single case-insensitive match.
 fs::path TitlePart(const fs::path& folder, std::string_view name) {
     const auto exact = folder / name;
     if (Present(exact)) return exact;

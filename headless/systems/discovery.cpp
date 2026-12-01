@@ -16,9 +16,7 @@ std::string_view WithoutTrailingSeparators(std::string_view path) {
 }
 }
 
-// The component-boundary check and preference for already configured
-// folders are adapted from PlayTendoh's port/app/found_folders.h
-// at 404d32e20a9d418aecf64cfe1038e067ba2bb421 (GPL-3.0-or-later).
+// Match a directory at a path boundary so a similarly named sibling is excluded.
 bool FolderContains(std::string_view path, std::string_view folder) {
     if (!path.starts_with('/') || !folder.starts_with('/')) return false;
     path = WithoutTrailingSeparators(path);
