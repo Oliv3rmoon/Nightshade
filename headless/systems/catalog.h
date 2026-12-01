@@ -63,7 +63,7 @@ inline constexpr std::array<Descriptor, 34> kSystems{{
     {System::ps3, "ps3", "PlayStation 3", "PS3", Engine::rpcs3, "|iso|", "rpcs3"},
     // Disc systems list the cue or other descriptor when tracks are separate files.
     {System::ps1, "ps1", "PlayStation", "PlayStation", Engine::libretro, "|cue|chd|pbp|", "swanstation", Status::development},
-    {System::psp, "psp", "PlayStation Portable", "PSP", Engine::libretro, "|iso|cso|chd|pbp|elf|", "ppsspp"},
+    {System::psp, "psp", "PlayStation Portable", "PSP", Engine::libretro, "|iso|cso|chd|pbp|elf|", "ppsspp", Status::development},
     {System::genesis, "genesis", "Sega Genesis / Mega Drive", "Genesis / Mega Drive", Engine::libretro, "|md|gen|smd|bin|zip|7z|", "blastem", Status::development},
     {System::mastersystem, "mastersystem", "Sega Master System", "Master System", Engine::libretro, "|sms|zip|7z|", "gearsystem", Status::development},
     {System::gamegear, "gamegear", "Sega Game Gear", "Game Gear", Engine::libretro, "|gg|zip|7z|", "gearsystem", Status::development},

@@ -824,7 +824,7 @@ static void DeferredCatalogSystems(const fs::path& base) {
             const std::string_view filename(fixture.filename);
             assert(NativeSetupProblem(fixture.system, base.string(), filename).empty() == filename.ends_with(".ELF"));
         } else {
-            assert(descriptor.status == Status::planned && !NativeCoreIncluded(fixture.system));
+            assert(descriptor.status == Status::development && !NativeCoreIncluded(fixture.system));
             assert(descriptor.core == "ppsspp");
             const std::string_view filename(fixture.filename);
             assert(NativeSetupProblem(fixture.system, base.string(), filename).empty() == filename.ends_with(".ELF"));

@@ -1,0 +1,717 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -325,7 +325,7 @@
+ 	set(OPENGL_LIBRARIES GLESv2 EGL)
+ endif()
+ 
+-if(NOT OPENGL_LIBRARIES)
++if(NOT OPENGL_LIBRARIES AND NOT NIGHTSHADE_PSP_HOMEBREW)
+ 	if(POLICY CMP0072)
+ 		cmake_policy(SET CMP0072 NEW)
+ 	endif()
+@@ -971,6 +971,12 @@
+ 	Common/TimeUtil.cpp
+ 	Common/TimeUtil.h
+ )
++
++if(NIGHTSHADE_PSP_HOMEBREW)
++	get_target_property(offlineCommonSources Common SOURCES)
++	list(FILTER offlineCommonSources EXCLUDE REGEX "^Common/GPU/((OpenGL|Vulkan)/|ShaderTranslation[.])|^Common/Net/(HTTP|NetBuffer|Resolve|Sinks|WebsocketServer)")
++	set_property(TARGET Common PROPERTY SOURCES ${offlineCommonSources})
++endif()
+ 
+ if(LIBRETRO)
+ 	target_include_directories(Common PRIVATE libretro/libretro-common/include)
+@@ -2616,7 +2622,8 @@
+ 
+ if(NIGHTSHADE_PSP_HOMEBREW)
+ 	get_target_property(offlineCoreSources ${CoreLibName} SOURCES)
+-	list(FILTER offlineCoreSources EXCLUDE REGEX "^Core/(WebServer|Debugger/WebSocket|MIPS/MIPSAsm)")
++	list(FILTER offlineCoreSources EXCLUDE REGEX "^Core/(WebServer|Debugger/WebSocket|MIPS/MIPSAsm|CwCheat[.]|RetroAchievements[.]|Reporting[.]|SaveState[.]|Screenshot[.]|Dialog/|HLE/(sceNet|sceHttp|sceSsl|sceNp|sceUmd|sceUtility|proAdhoc|NetInet|NetAdhoc|SocketManager)|Util/(PortManager|GameManager)|FileLoaders/HTTPFileLoader|FileSystems/VirtualDiscFileSystem)")
++	list(FILTER offlineCoreSources EXCLUDE REGEX "^ext/aemu_postoffice/|^GPU/(GPUCommonHW[.]|Common/(DepthBufferCommon|FramebufferManagerCommon|PresentationCommon|PostShader|StencilCommon|TextureCacheCommon)[.])")
+ 	set_property(TARGET ${CoreLibName} PROPERTY SOURCES ${offlineCoreSources})
+ else()
+ 	list(APPEND CoreExtraLibs armips)
+@@ -3319,3 +3326,6 @@
+ 		DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/mime/packages"
+ 	)
+ endif()
++if(NIGHTSHADE_PSP_HOMEBREW)
++  set_property(SOURCE Common/UI/ScrollView.cpp Core/PSPLoaders.cpp APPEND PROPERTY COMPILE_OPTIONS -frtti)
++endif()
+--- a/Common/MemoryUtil.cpp
++++ b/Common/MemoryUtil.cpp
+@@ -223,9 +223,14 @@
+ 
+ void *AllocateMemoryPages(size_t size, uint32_t memProtFlags) {
+ #if defined(NIGHTSHADE_PSP_HOMEBREW)
+-	if (memProtFlags & MEM_PROT_EXEC)
++	if (memProtFlags != (MEM_PROT_READ | MEM_PROT_WRITE))
+ 		return nullptr;
+-#endif
++	size = ppsspp_round_page(size);
++	void *ptr = AllocateAlignedMemory(size, GetMemoryProtectPageSize());
++	if (ptr)
++		std::memset(ptr, 0, size);
++	return ptr;
++#else
+ #ifdef _WIN32
+ 	if (sys_info.dwPageSize == 0)
+ 		GetSystemInfo(&sys_info);
+@@ -254,6 +259,7 @@
+ 	// printf("Mapped memory at %p (size %ld)\n", ptr,
+ 	//	(unsigned long)size);
+ 	return ptr;
++#endif
+ }
+ 
+ void *AllocateAlignedMemory(size_t size, size_t alignment) {
+@@ -275,6 +281,9 @@
+ void FreeMemoryPages(void *ptr, size_t size) {
+ 	if (!ptr)
+ 		return;
++#if defined(NIGHTSHADE_PSP_HOMEBREW)
++	FreeAlignedMemory(ptr);
++#else
+ 	uintptr_t page_size = GetMemoryProtectPageSize();
+ 	size = (size + page_size - 1) & (~(page_size - 1));
+ #ifdef _WIN32
+@@ -283,6 +292,7 @@
+ 	}
+ #else
+ 	munmap(ptr, size);
++#endif
+ #endif
+ }
+ 
+@@ -315,9 +325,9 @@
+ 
+ bool ProtectMemoryPages(const void* ptr, size_t size, uint32_t memProtFlags) {
+ #if defined(NIGHTSHADE_PSP_HOMEBREW)
+-	if (memProtFlags & MEM_PROT_EXEC)
+-		return false;
+-#endif
++	// This build allocates only ordinary read-write heap buffers.
++	return false;
++#else
+ 	VERBOSE_LOG(Log::JIT, "ProtectMemoryPages: %p (%d) : r%d w%d x%d", ptr, (int)size,
+ 			(memProtFlags & MEM_PROT_READ) != 0, (memProtFlags & MEM_PROT_WRITE) != 0, (memProtFlags & MEM_PROT_EXEC) != 0);
+ 
+@@ -360,6 +370,7 @@
+ 	}
+ 	return true;
+ #endif
++#endif
+ }
+ 
+ int GetMemoryProtectPageSize() {
+--- a/Core/Config.cpp
++++ b/Core/Config.cpp
+@@ -60,7 +60,9 @@
+ #include "GPU/Common/FramebufferManagerCommon.h"
+ 
+ // TODO: Find a better place for this.
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ http::RequestManager g_DownloadManager;
++#endif
+ 
+ Config g_Config;
+ 
+@@ -545,7 +547,7 @@
+ 	if (failed.count((GPUBackend)iGPUBackend)) {
+ 		ERROR_LOG(Log::Loader, "Graphics backend failed for %d, trying another", iGPUBackend);
+ 
+-#if !PPSSPP_PLATFORM(UWP)
++#if !PPSSPP_PLATFORM(UWP) && !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 		if (!failed.count(GPUBackend::VULKAN) && VulkanMayBeAvailable()) {
+ 			return (int)GPUBackend::VULKAN;
+ 		}
+@@ -577,6 +579,9 @@
+ }
+ 
+ bool Config::IsBackendEnabled(GPUBackend backend) {
++#if defined(NIGHTSHADE_PSP_HOMEBREW)
++	return false;
++#else
+ 	std::vector<std::string> split;
+ 
+ 	SplitString(sDisabledGPUBackends, ',', split);
+@@ -609,6 +614,7 @@
+ 	if (backend == GPUBackend::VULKAN && !VulkanMayBeAvailable())
+ 		return false;
+ 	return true;
++#endif
+ }
+ 
+ template <typename T, std::string (*FTo)(T), T (*FFrom)(std::string_view)>
+@@ -1320,7 +1326,9 @@
+ 		bUpdatedInstanceCounter = true;
+ 	}
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	g_DownloadManager.SetUserAgent(StringFromFormat("PPSSPP/%s", PPSSPP_GIT_VERSION));
++#endif
+ 
+ 	UpdateIniLocation(iniFileName, controllerIniFilename);
+ 
+@@ -1416,7 +1424,9 @@
+ 		}
+ 	}
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	CheckForUpdate();
++#endif
+ 
+ 	INFO_LOG(Log::Loader, "Loading controller config: %s", controllerIniFilename_.c_str());
+ 	bSaveSettings = true;
+@@ -1653,6 +1663,7 @@
+ constexpr int UPDATE_CHECK_FREQ = 5;
+ #endif
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ void Config::CheckForUpdate() {
+ 	if (!bCheckForNewVersion || !SupportsUpgradeCheck()) {
+ 		return;
+@@ -1737,6 +1748,7 @@
+ 		g_Config.sDismissedVersion.clear();
+ 	}
+ }
++#endif
+ 
+ bool Config::ShowUpgradeReminder() {
+ 	return !sUpgradeMessage.empty() && !sUpgradeVersion.empty() && sUpgradeVersion != sDismissedVersion;
+--- a/Core/Core.cpp
++++ b/Core/Core.cpp
+@@ -368,7 +368,9 @@
+ 	Core_StateProcessed();
+ 
+ 	// Check if there's any pending save state actions.
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	SaveState::Process();
++#endif
+ 
+ 	switch (coreState) {
+ 	case CORE_STEPPING_CPU:
+--- a/Core/HLE/sceDisplay.cpp
++++ b/Core/HLE/sceDisplay.cpp
+@@ -358,11 +358,14 @@
+ 
+ // TOOD: Should return 59.997?
+ static int FrameTimingLimit() {
++#if defined(NIGHTSHADE_PSP_HOMEBREW)
++	constexpr bool challenge = false;
++#else
+ 	if (!NetworkAllowSpeedControl()) {
+ 		return 60;
+ 	}
+-
+-	bool challenge = Achievements::HardcoreModeActive();
++	const bool challenge = Achievements::HardcoreModeActive();
++#endif
+ 
+ 	auto fixRate = [=](int limit) {
+ 		int minRate = challenge ? 60 : 1;
+--- a/Core/HLE/sceIo.cpp
++++ b/Core/HLE/sceIo.cpp
+@@ -2013,6 +2013,7 @@
+ 		}
+ 	}
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	if (!strcmp(name, "kemulator:") || !strcmp(name, "emulator:")) {
+ 		// Emulator special tricks!
+ 		
+@@ -2108,6 +2109,7 @@
+ 
+ 		return hleLogError(Log::sceIo, 0, "UNKNOWN PARAMETERS");
+ 	}
++#endif
+ 
+ 	//089c6d1c weird branch
+ 	/*
+--- a/Core/HLE/sceKernel.cpp
++++ b/Core/HLE/sceKernel.cpp
+@@ -140,8 +140,12 @@
+ 	__DisplayInit();
+ 	__GeInit();
+ 	__PowerInit();
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	__UtilityInit();
++#endif
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	__UmdInit();
++#endif
+ 	__MpegInit();
+ 	__PsmfInit();
+ 	__CtrlInit();
+@@ -220,7 +224,9 @@
+ #endif
+ 
+ 	__CtrlShutdown();
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	__UtilityShutdown();
++#endif
+ 	__GeShutdown();
+ 	__SasShutdown();
+ 	__DisplayShutdown();
+@@ -239,12 +245,15 @@
+ 
+ 	CoreTiming::ClearPendingEvents();
+ 	CoreTiming::UnregisterAllEvents();
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	Reporting::Shutdown();
+ 	SaveState::Shutdown();
++#endif
+ 
+ 	kernelRunning = false;
+ }
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ void __KernelDoState(PointerWrap &p)
+ {
+ 	{
+@@ -332,6 +341,7 @@
+ 		Reporting::DoState(p);
+ 	}
+ }
++#endif
+ 
+ bool __KernelIsRunning() {
+ 	return kernelRunning;
+--- a/Core/Loaders.cpp
++++ b/Core/Loaders.cpp
+@@ -51,6 +51,9 @@
+ };
+ 
+ FileLoader *ConstructFileLoader(const Path &filename) {
++#if defined(NIGHTSHADE_PSP_HOMEBREW)
++	return nullptr;
++#else
+ 	if (filename.Type() == PathType::HTTP) {
+ 		FileLoader *baseLoader = new RetryingFileLoader(new HTTPFileLoader(filename));
+ 		// For headless, avoid disk caching since it's usually used for tests that might mutate.
+@@ -61,6 +64,7 @@
+ 	}
+ 
+ 	return new LocalFileLoader(filename);
++#endif
+ }
+ 
+ // TODO : improve, look in the file more
+--- a/Core/PSPLoaders.cpp
++++ b/Core/PSPLoaders.cpp
+@@ -101,6 +101,10 @@
+ }
+ 
+ bool MountGameISO(FileLoader *fileLoader, std::string *errorString) {
++#if defined(NIGHTSHADE_PSP_HOMEBREW)
++	*errorString = "The PSP homebrew adapter supports an in-memory ELF only.";
++	return false;
++#else
+ 	std::shared_ptr<IFileSystem> fileSystem;
+ 	std::shared_ptr<IFileSystem> blockSystem;
+ 
+@@ -124,6 +128,7 @@
+ 	pspFileSystem.Mount("umd:", blockSystem);
+ 	pspFileSystem.Mount("disc0:", fileSystem);
+ 	return true;
++#endif
+ }
+ 
+ bool LoadParamSFOFromDisc() {
+--- a/GPU/Common/GPUStateUtils.cpp
++++ b/GPU/Common/GPUStateUtils.cpp
+@@ -586,6 +586,7 @@
+ 	}
+ }
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ void ConvertViewportAndScissor(const DisplayLayoutConfig &config, bool useBufferedRendering, float renderWidth, float renderHeight, int bufferWidth, int bufferHeight, ViewportAndScissor &out) {
+ 	out.throughMode = gstate.isModeThrough();
+ 
+@@ -803,6 +804,7 @@
+ 		out.depthRangeMax = std::min(out.depthRangeMax, 1.0f);
+ 	}
+ }
++#endif
+ 
+ void UpdateCachedViewportState(const ViewportAndScissor &vpAndScissor) {
+ 	if (vpAndScissor.throughMode)
+--- a/GPU/Common/SoftwareTransformCommon.cpp
++++ b/GPU/Common/SoftwareTransformCommon.cpp
+@@ -145,6 +145,7 @@
+ 	projMatrix_.translateAndScale(trans, scale);
+ }
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ void SoftwareTransform::Transform(int prim, u32 vertType, const DecVtxFormat &decVtxFormat, int numDecodedVerts, SoftwareTransformResult *result) {
+ 	u8 *decoded = params_.decoded;
+ 	TransformedVertex *transformed = params_.transformed;
+@@ -414,6 +415,7 @@
+ 		}
+ 	}
+ }
++#endif
+ 
+ void SoftwareTransform::BuildDrawingParams(int prim, int vertexCount, u32 vertType, u16 *&inds, int indsSize, int &numDecodedVerts, int vertsSize, SoftwareTransformResult *result) {
+ 	TransformedVertex *transformed = params_.transformed;
+--- a/GPU/GPU.cpp
++++ b/GPU/GPU.cpp
+@@ -25,7 +25,7 @@
+ #include "GPU/GPU.h"
+ #include "GPU/GPUCommon.h"
+ 
+-#if PPSSPP_API(ANY_GL)
++#if PPSSPP_API(ANY_GL) && !defined(NIGHTSHADE_PSP_HOMEBREW)
+ #include "GPU/GLES/GPU_GLES.h"
+ #endif
+ #include "GPU/Vulkan/GPU_Vulkan.h"
+--- a/GPU/GPUCommon.cpp
++++ b/GPU/GPUCommon.cpp
+@@ -1316,6 +1316,7 @@
+ 
+ 	gstate_c.UpdateUVScaleOffset();
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	VirtualFramebuffer *vfb = nullptr;
+ 	if (framebufferManager_) {
+ 		bool changed;
+@@ -1324,6 +1325,7 @@
+ 	if (vfb) {
+ 		CheckDepthUsage(vfb);
+ 	}
++#endif
+ 
+ 	bool antialias = (immFlags_ & GE_IMM_ANTIALIAS) != 0;
+ 	bool prevAntialias = gstate.isAntiAliasEnabled();
+@@ -1610,7 +1612,9 @@
+ 		return;
+ 	}
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	Reporting::NotifyDebugger();
++#endif
+ 	dls[listID].pc = pc;
+ 	downcount = 0;
+ }
+@@ -1621,7 +1625,9 @@
+ 		return;
+ 	}
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	Reporting::NotifyDebugger();
++#endif
+ 	dls[listID].stall = stall;
+ 	downcount = 0;
+ }
+@@ -1632,7 +1638,9 @@
+ 		return;
+ 	}
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	Reporting::NotifyDebugger();
++#endif
+ 	dls[listID].state = state;
+ 	downcount = 0;
+ }
+@@ -1692,7 +1700,9 @@
+ 	u32 cmd = op >> 24;
+ 	u32 diff = op ^ gstate.cmdmem[cmd];
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	Reporting::NotifyDebugger();
++#endif
+ 	PreExecuteOp(op, diff);
+ 	gstate.cmdmem[cmd] = op;
+ 	ExecuteOp(op, diff);
+@@ -1743,7 +1753,11 @@
+ 	size_t tagSize = 0;
+ 
+ 	// Tell the framebuffer manager to take action if possible. If it does the entire thing, let's just return.
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	if (!framebufferManager_ || !framebufferManager_->NotifyBlockTransferBefore(dstBasePtr, dstStride, dstX, dstY, srcBasePtr, srcStride, srcX, srcY, width, height, bpp, skipDrawReason)) {
++#else
++	{
++#endif
+ 		// Do the copy! (Hm, if we detect a drawn video frame (see below) then we could maybe skip this?)
+ 		// Can use GetPointerUnchecked because we checked the addresses above. We could also avoid them
+ 		// entirely by walking a couple of pointers...
+@@ -1897,11 +1911,14 @@
+ 			ERROR_LOG_REPORT_ONCE(invalidtransfer, Log::G3D, "Block transfer invalid: %08x/%x -> %08x/%x, %ix%ix%i (%i,%i)->(%i,%i)", srcBasePtr, srcStride, dstBasePtr, dstStride, width, height, bpp, srcX, srcY, dstX, dstY);
+ 		}
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 		if (framebufferManager_) {
+ 			// Fixes Gran Turismo's funky text issue, since it overwrites the current texture.
+ 			textureCache_->Invalidate(dstBasePtr + (dstY * dstStride + dstX) * bpp, height * dstStride * bpp, GPU_INVALIDATE_HINT);
+ 			framebufferManager_->NotifyBlockTransferAfter(dstBasePtr, dstStride, dstX, dstY, srcBasePtr, srcStride, srcX, srcY, width, height, bpp, skipDrawReason);
+ 		}
++#endif
++
+ 	}
+ 
+ 	// TODO: Correct timing appears to be 1.9, but erring a bit low since some of our other timing is inaccurate.
+@@ -1926,6 +1943,7 @@
+ 		size = Memory::ClampValidSizeAt(dest, size);
+ 	}
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	// Track stray copies of a framebuffer in RAM. MotoGP does this.
+ 	if (framebufferManager_->MayIntersectFramebufferColor(src) || framebufferManager_->MayIntersectFramebufferColor(dest)) {
+ 		if (!framebufferManager_->NotifyFramebufferCopy(src, dest, size, flags, gstate_c.skipDrawReason)) {
+@@ -1943,6 +1961,7 @@
+ 		InvalidateCache(dest, size, GPU_INVALIDATE_HINT);
+ 		return true;
+ 	}
++#endif
+ 
+ 	if (MemBlockInfoDetailed(size)) {
+ 		NotifyMemInfoCopy(dest, src, size, "GPUMemcpy/");
+@@ -1971,6 +1990,7 @@
+ 		size = Memory::ClampValidSizeAt(dest, size);
+ 	}
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	// This may indicate a memset, usually to 0, of a framebuffer.
+ 	if (framebufferManager_->MayIntersectFramebufferColor(dest)) {
+ 		Memory::Memset(dest, v, size, "GPUMemset");
+@@ -1979,6 +1999,7 @@
+ 		}
+ 		return true;
+ 	}
++#endif
+ 
+ 	NotifyMemInfo(MemBlockFlags::WRITE, dest, size, "GPUMemset");
+ 	// Or perhaps a texture, let's invalidate.
+@@ -2003,18 +2024,24 @@
+ }
+ 
+ void GPUCommon::PerformWriteFormattedFromMemory(u32 addr, int size, int frameWidth, GEBufferFormat format) {
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	if (Memory::IsVRAMAddress(addr)) {
+ 		framebufferManager_->PerformWriteFormattedFromMemory(addr, size, frameWidth, format);
+ 	}
+ 	textureCache_->NotifyWriteFormattedFromMemory(addr, size, frameWidth, format);
++#endif
++
+ 	InvalidateCache(addr, size, GPU_INVALIDATE_SAFE);
+ }
+ 
+ bool GPUCommon::PerformWriteStencilFromMemory(u32 dest, int size, WriteStencil flags) {
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	if (framebufferManager_->MayIntersectFramebufferColor(dest)) {
+ 		framebufferManager_->PerformWriteStencilFromMemory(dest, size, flags);
+ 		return true;
+ 	}
++#endif
++
+ 	return false;
+ }
+ 
+--- a/GPU/Software/RasterizerRectangle.cpp
++++ b/GPU/Software/RasterizerRectangle.cpp
+@@ -491,6 +491,7 @@
+ 
+ 	g_DarkStalkerStretch = DSStretch::Off;
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	// Eliminate the stretch blit in DarkStalkers.
+ 	// We compensate for that when blitting the framebuffer in SoftGpu.cpp.
+ 	if (PSP_CoreParameter().compat.flags().DarkStalkersPresentHack && v0.texturecoords.x == 64.0f && v0.texturecoords.y == 16.0f && v1.texturecoords.x == 448.0f && v1.texturecoords.y == 240.0f) {
+@@ -517,6 +518,7 @@
+ 			g_needsClearAfterDialog = true;
+ 		}
+ 	}
++#endif
+ 
+ 	// Check for 1:1 texture mapping. In that case we can call DrawSprite.
+ 	int xdiff = v1.screenpos.x - v0.screenpos.x;
+--- a/GPU/Software/SoftGpu.cpp
++++ b/GPU/Software/SoftGpu.cpp
+@@ -44,7 +44,9 @@
+ #include "GPU/Software/SoftGpu.h"
+ #include "GPU/Software/TransformUnit.h"
+ #include "GPU/Common/DrawEngineCommon.h"
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ #include "GPU/Common/PresentationCommon.h"
++#endif
+ #include "Common/GPU/ShaderTranslation.h"
+ #include "GPU/Common/SplineCommon.h"
+ #include "GPU/Debugger/Record.h"
+@@ -442,12 +444,14 @@
+ 	// No need to flush for simple parameter changes.
+ 	flushOnParams_ = false;
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	if (gfxCtx && draw) {
+ 		presentation_ = new PresentationCommon(draw_);
+ 		presentation_->SetLanguage(draw_->GetShaderLanguageDesc().shaderLanguage);
+ 		presentation_->UpdateDisplaySize(PSP_CoreParameter().pixelWidth, PSP_CoreParameter().pixelHeight);
+ 		presentation_->UpdateRenderSize(PSP_CoreParameter().renderWidth, PSP_CoreParameter().renderHeight);
+ 	}
++#endif
+ 
+ 	NotifyConfigChanged();
+ 	NotifyDisplayResized();
+@@ -455,8 +459,10 @@
+ }
+ 
+ void SoftGPU::DeviceLost() {
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	if (presentation_)
+ 		presentation_->DeviceLost();
++#endif
+ 	draw_ = nullptr;
+ 	if (fbTex) {
+ 		fbTex->Release();
+@@ -466,8 +472,10 @@
+ 
+ void SoftGPU::DeviceRestore(Draw::DrawContext *draw) {
+ 	draw_ = draw;
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	if (presentation_)
+ 		presentation_->DeviceRestore(draw_);
++#endif
+ 	PPGeSetDrawContext(draw_);
+ }
+ 
+@@ -477,7 +485,9 @@
+ 		fbTex = nullptr;
+ 	}
+ 
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	delete presentation_;
++#endif
+ 	delete drawEngine_;
+ 
+ 	Sampler::Shutdown();
+@@ -531,6 +541,7 @@
+ }
+ 
+ // Copies RGBA8 data from RAM to the currently bound render target.
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ void SoftGPU::CopyToCurrentFboFromDisplayRam(const DisplayLayoutConfig &config, int srcwidth, int srcheight) {
+ 	if (!draw_ || !presentation_)
+ 		return;
+@@ -644,27 +655,38 @@
+ 	presentation_->SourceTexture(fbTex, desc.width, desc.height);
+ 	presentation_->RunPostshaderPasses(config, outputFlags, config.iInternalScreenRotation, u0, v0, u1, v1);
+ }
++#endif
+ 
+ void SoftGPU::PrepareCopyDisplayToOutput(const DisplayLayoutConfig &config) {
+ 	drawEngine_->transformUnit.Flush(this, "output");
+ 	// The display always shows 480x272.
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	CopyToCurrentFboFromDisplayRam(config, FB_WIDTH, FB_HEIGHT);
++#endif
+ }
+ 
+ void SoftGPU::CopyDisplayToOutput(const DisplayLayoutConfig &config) {
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	presentation_->CopyToOutput(config);
++#endif
+ 	MarkDirty(displayFramebuf_, displayStride_, 272, displayFormat_, SoftGPUVRAMDirty::CLEAR);
+ }
+ 
+ void SoftGPU::BeginHostFrame(const DisplayLayoutConfig &config) {
+ 	GPUCommon::BeginHostFrame(config);
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	if (presentation_) {
+ 		presentation_->BeginFrame(config);
+ 	}
++#endif
+ }
+ 
+ bool SoftGPU::PresentedThisFrame() const {
++#if defined(NIGHTSHADE_PSP_HOMEBREW)
++	return false;
++#else
+ 	return presentation_ ? presentation_->PresentedThisFrame() : false;
++#endif
+ }
+ 
+ void SoftGPU::MarkDirty(uint32_t addr, uint32_t stride, uint32_t height, GEBufferFormat fmt, SoftGPUVRAMDirty value) {
+@@ -740,20 +762,25 @@
+ }
+ 
+ void SoftGPU::CheckDisplayResized() {
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 	if (displayResized_ && presentation_) {
+ 		presentation_->UpdateDisplaySize(PSP_CoreParameter().pixelWidth, PSP_CoreParameter().pixelHeight);
+ 		presentation_->UpdateRenderSize(PSP_CoreParameter().renderWidth, PSP_CoreParameter().renderHeight);
+ 		displayResized_ = false;
+ 	}
++#endif
++
+ }
+ 
+ void SoftGPU::CheckConfigChanged(const DisplayLayoutConfig &config) {
+ 	if (configChanged_) {
+ 		drawEngineCommon_->NotifyConfigChanged();
+ 		BuildReportingInfo();
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ 		if (presentation_) {
+ 			presentation_->UpdatePostShader(config);
+ 		}
++#endif
+ 		configChanged_ = false;
+ 	}
+ }
+--- a/ext/CMakeLists.txt
++++ b/ext/CMakeLists.txt
+@@ -8,7 +8,7 @@
+ 	add_subdirectory(armips)
+ endif()
+ 
+-if(NOT USING_GLES2)
++if(NOT USING_GLES2 AND NOT NIGHTSHADE_PSP_HOMEBREW)
+ 	add_subdirectory(glew)
+ endif()
+ 
+--- a/ext/libpng17/pngtrans.c
++++ b/ext/libpng17/pngtrans.c
+@@ -13,7 +13,7 @@
+ #include "pngpriv.h"
+ #define PNG_SRC_FILE PNG_SRC_FILE_pngtrans
+ 
+-#ifdef _XOPEN_SOURCE
++#if defined(_XOPEN_SOURCE) && !defined(NIGHTSHADE_PSP_HOMEBREW)
+ #  include <unistd.h>
+ #endif /* for swab */
+ 
+@@ -1674,7 +1674,7 @@
+    tc->bit_depth = tr->bit_depth;
+    tc->sp = dp;
+ 
+-#  ifdef _XOPEN_SOURCE
++#  if defined(_XOPEN_SOURCE) && !defined(NIGHTSHADE_PSP_HOMEBREW)
+       /* byte swapping often has incredibly fast implementations because of the
+        * importance in handling ethernet traffic.  X/Open defines swab() for
+        * this purpose and it is widely supported and normally incredibly fast:
+--- a/ext/xxhash.h
++++ b/ext/xxhash.h
+@@ -1548,7 +1548,7 @@
+ #ifndef XXH_STATIC_ASSERT
+ #  if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)    /* C11 */
+ #    include <assert.h>
+-#    define XXH_STATIC_ASSERT_WITH_MESSAGE(c,m) do { static_assert((c),m); } while(0)
++#    define XXH_STATIC_ASSERT_WITH_MESSAGE(c,m) do { _Static_assert((c),m); } while(0)
+ #  elif defined(__cplusplus) && (__cplusplus >= 201103L)            /* C++11 */
+ #    define XXH_STATIC_ASSERT_WITH_MESSAGE(c,m) do { static_assert((c),m); } while(0)
+ #  else
+--- a/libretro/LibretroGraphicsContext.cpp
++++ b/libretro/LibretroGraphicsContext.cpp
+@@ -1,10 +1,12 @@
+ 
+ #include "libretro/LibretroGraphicsContext.h"
++#if !defined(NIGHTSHADE_PSP_HOMEBREW)
+ #include "libretro/LibretroGLContext.h"
+ #include "libretro/LibretroGLCoreContext.h"
+ #include "libretro/LibretroVulkanContext.h"
+ #ifdef _WIN32
+ #include "libretro/LibretroD3D11Context.h"
++#endif
+ #endif
+ 
+ #include "Common/Log.h"

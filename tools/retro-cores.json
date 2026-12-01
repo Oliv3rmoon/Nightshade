@@ -666,9 +666,7 @@
         "fonts",
         "resources"
       ]
-    }
-  },
-  "host_assessments": {
+    },
     "ppsspp": {
       "repository": "https://github.com/hrydgard/ppsspp.git",
       "revision": "fa50bb1976065c4f8b1b47af227d367fe9771555",
@@ -753,6 +751,10 @@
           "sha256": "f14e9ea454977b8f8d418e329ba7e296d1ac2504ab52e8b297506ab3a4390e3f"
         },
         {
+          "path": "tools/retro-patches/ppsspp-offline-core.patch",
+          "sha256": "8a6949079e0e104b89c84f1f243d9e04f15c931ba9be1c0f68fbc31cdbdc32e3"
+        },
+        {
           "path": "tools/retro-patches/ppsspp-pinned-build.patch",
           "sha256": "896c2349b57252c08ecbb1fa06478facd4cf8072533b21c12ff34b39f371ec4f"
         }
@@ -764,7 +766,29 @@
       "excluded_source_paths": [
         "assets",
         "source_assets"
-      ]
+      ],
+      "ps5_configure": {
+        "NIGHTSHADE_PSP_STATIC": "ON"
+      },
+      "static_link_libraries": [
+        "libCore.a",
+        "libCommon.a",
+        "lib7zip.a",
+        "libzlib.a",
+        "libpng17.a",
+        "liblibzstd_static.a",
+        "libchdr.a",
+        "libcityhash.a",
+        "libcpu_features.a",
+        "libat3_standalone.a",
+        "liblibzip.a",
+        "libsnappy.a",
+        "libkirk.a",
+        "libnative.a",
+        "libudis86.a",
+        "libxxhash.a"
+      ],
+      "static_link_exports": "libretro/libretro.osx.def"
     }
   }
 }
