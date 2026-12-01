@@ -1105,13 +1105,13 @@ write_derived("${PORT_BUILD_DIR}/physical_core.cpp"
 file(READ "${PROJECT_SOURCE_DIR}/src/core/core_timing.cpp" core_timing_source)
 # Publish the stop request before waking either wait. Otherwise the timing thread can
 # consume the wake, re-enter Wait(), and leave Reset permanently blocked in join().
-set(timing_stop_old "    paused = true;\n    pause_event.Set();\n    event.Set();\n    if (timer_thread.joinable()) {\n        timer_thread.request_stop();\n        timer_thread.join();\n    }")
+set(timing_stop_old "    SetPauseRequest(true);\n    pause_event.Set();\n    event.Set();\n    if (timer_thread.joinable()) {\n        timer_thread.request_stop();\n        timer_thread.join();\n    }")
 string(FIND "${core_timing_source}" "${timing_stop_old}" timing_stop_at)
 if(timing_stop_at LESS 0)
     message(FATAL_ERROR "Pinned CoreTiming::Reset changed")
 endif()
 string(REPLACE "${timing_stop_old}"
-    "    paused = true;\n    if (timer_thread.joinable()) {\n        timer_thread.request_stop();\n    }\n    pause_event.Set();\n    event.Set();\n    if (timer_thread.joinable()) {\n        timer_thread.join();\n    }"
+    "    SetPauseRequest(true);\n    if (timer_thread.joinable()) {\n        timer_thread.request_stop();\n    }\n    pause_event.Set();\n    event.Set();\n    if (timer_thread.joinable()) {\n        timer_thread.join();\n    }"
     core_timing_source "${core_timing_source}")
 set(guest_clock_old "    if (::Settings::values.sync_core_speed.GetValue()) {")
 string(FIND "${core_timing_source}" "${guest_clock_old}" guest_clock_at)
@@ -3682,6 +3682,13 @@ write_derived("${PORT_BUILD_DIR}/version/update_repository.h"
     "// Generated update configuration (headless/CMakeLists.txt).\n#pragma once\n#define EDEN_UPDATE_REPOSITORY \"${EDEN_UPDATE_REPOSITORY}\"\n#define EDEN_UPDATE_GITHUB_PUBLIC_KEY \"${EDEN_UPDATE_GITHUB_PUBLIC_KEY}\"\n")
 target_include_directories(eden-headless PRIVATE "${PORT_BUILD_DIR}/version")
 target_link_libraries(eden-headless PRIVATE core eden-pad)
+if(NOT PS5_NATIVE)
+    # The guest fixture inspects real KThreads. Match the generated core header.
+    target_include_directories(eden-headless BEFORE PRIVATE "${PORT_BUILD_DIR}/include")
+    add_executable(eden-switch-timing-check EXCLUDE_FROM_ALL "${EDEN_PORT_DIR}/switch_timing_worker_check.cpp")
+    target_include_directories(eden-switch-timing-check PRIVATE "${EDEN_PORT_DIR}" "${PROJECT_SOURCE_DIR}/src")
+    target_link_libraries(eden-switch-timing-check PRIVATE core)
+endif()
 # A game's text entry on the PS5's own on-screen keyboard (system_keyboard.h, keyboard_applet.h).
 target_sources(eden-headless PRIVATE "${EDEN_PORT_DIR}/system_keyboard.cpp")
 target_sources(eden-headless PRIVATE "${EDEN_PORT_DIR}/multiplayer.cpp")

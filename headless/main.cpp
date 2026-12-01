@@ -156,6 +156,7 @@ extern "C" unsigned long long eden_dmb_dropped, eden_checkbit_fused;
 #include "profiles.h"
 #include "stop_limit.h"
 #include "guest_progress.h"
+#include "switch_pause_eden_fixture.h"
 namespace Common {
 bool SparseTablesAvailable() noexcept; // src/memory_pages.cpp
 void SetGuestMemoryService(bool on, bool scan, bool dedup) noexcept; // src/guest_memory_service.inc
@@ -2121,6 +2122,17 @@ int main(int argc, char** argv) {
                         completion->wake.notify_one();
                     });
                 system.Run();
+#if !defined(PS5_NATIVE) && !defined(EDEN_PS5_OPENGL)
+                if (std::getenv("EDEN_CHECK_SWITCH_OWNER_PAUSE")) {
+                    try {
+                        Eden::SwitchPause::CheckEdenOwnerPause(system);
+                    } catch (...) {
+                        Eden::StopLimit::Begin();
+                        system.ShutdownMainProcess();
+                        throw;
+                    }
+                }
+#endif
                 // While it runs: EDEN_STUCK and EDEN_PROGRESS in stderr.log say what a frozen game's
                 // cores and service requests are held in (guest_progress.h).
                 Eden::Progress::Start();

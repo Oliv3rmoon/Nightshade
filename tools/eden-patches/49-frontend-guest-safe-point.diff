@@ -1,0 +1,170 @@
+--- a/src/core/hle/kernel/k_light_lock.cpp
++++ b/src/core/hle/kernel/k_light_lock.cpp
+@@ -41,6 +41,13 @@
+             break;
+         }
+     }
++}
++
++bool KLightLock::TryLock() {
++    const auto current = reinterpret_cast<uintptr_t>(GetCurrentThreadPointer(m_kernel));
++    uintptr_t unlocked = 0;
++    return m_tag.compare_exchange_strong(unlocked, current, std::memory_order_acquire,
++                                         std::memory_order_relaxed);
+ }
+
+ void KLightLock::Unlock() {
+--- a/src/core/hle/kernel/k_light_lock.h
++++ b/src/core/hle/kernel/k_light_lock.h
+@@ -16,6 +16,8 @@
+     explicit KLightLock(KernelCore& kernel) : m_kernel{kernel} {}
+
+     void Lock();
++
++    bool TryLock();
+
+     void Unlock();
+
+--- a/src/core/hle/kernel/k_scheduler_lock.h
++++ b/src/core/hle/kernel/k_scheduler_lock.h
+@@ -46,6 +46,21 @@
+         m_lock_count++;
+     }
+
++    bool TryLock() {
++        if (!this->IsLockedByCurrentThread()) {
++            SchedulerType::DisableScheduling(m_kernel);
++            if (!m_spin_lock.TryLock()) {
++                GetCurrentThread(m_kernel).EnableDispatch(m_kernel);
++                return false;
++            }
++            ASSERT(m_lock_count == 0);
++            ASSERT(m_owner_thread == nullptr);
++            m_owner_thread = GetCurrentThreadPointer(m_kernel);
++        }
++        ++m_lock_count;
++        return true;
++    }
++
+     void Unlock() {
+         ASSERT(this->IsLockedByCurrentThread());
+         ASSERT(m_lock_count > 0);
+--- a/src/core/hle/kernel/k_thread.h
++++ b/src/core/hle/kernel/k_thread.h
+@@ -69,6 +69,7 @@
+     Backtrace = 3,
+     Init = 4,
+     System = 5,
++    Frontend = 6,
+
+     Count,
+ };
+@@ -89,7 +90,9 @@
+     InitSuspended = (1 << (4 + SuspendShift)),
+     SystemSuspended = (1 << (5 + SuspendShift)),
+
+-    SuspendFlagMask = ((1 << 6) - 1) << SuspendShift,
++    FrontendSuspended = (1 << (6 + SuspendShift)),
++
++    SuspendFlagMask = ((1 << 7) - 1) << SuspendShift,
+ };
+ DECLARE_ENUM_FLAG_OPERATORS(ThreadState);
+
+--- a/src/core/hle/kernel/k_process.cpp
++++ b/src/core/hle/kernel/k_process.cpp
+@@ -3,6 +3,8 @@
+
+ // SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
++
++#include <algorithm>
+
+ #include <random>
+ #include "common/scope_exit.h"
+@@ -840,10 +842,65 @@
+     }
+ }
+
++bool KProcess::TrySetFrontendPaused(KernelCore& kernel, bool paused) {
++    if (!m_list_lock.TryLock()) {
++        return false;
++    }
++    KScopedLightLock list{&m_list_lock};
++
++    // Preserve the ordinary process path's lock order. Return to the timing
++    // loop when the scheduler is busy and let the owner retry later.
++    auto& scheduler_lock = kernel.GlobalSchedulerContext().SchedulerLock();
++    if (!scheduler_lock.TryLock()) {
++        return false;
++    }
++    KScopedLock schedule{&scheduler_lock};
++
++    // The applet manager can publish the process before it starts its main thread.
++    // An empty, unstarted or exiting application cannot acknowledge a pause.
++    if (paused && std::none_of(m_thread_list.begin(), m_thread_list.end(), [](const auto& thread) {
++            return thread.IsUserThread() && !thread.IsTerminationRequested() &&
++                   thread.GetState() != ThreadState::Initialized;
++        })) {
++        return false;
++    }
++
++    if (m_frontend_paused != paused) {
++        m_frontend_paused = paused;
++        for (auto& thread : m_thread_list) {
++            if (paused) {
++                thread.RequestSuspend(kernel, SuspendType::Frontend);
++            } else {
++                thread.Resume(kernel, SuspendType::Frontend);
++            }
++        }
++    }
++    if (!paused) {
++        return true;
++    }
++
++    // A thread that still holds a kernel lock for a waiter may continue running.
++    for (const auto& thread : m_thread_list) {
++        if (thread.GetRawState() == ThreadState::Runnable) {
++            return false;
++        }
++    }
++    for (size_t core = 0; core < Core::Hardware::NUM_CPU_CORES; ++core) {
++        auto* const thread = kernel.Scheduler(core).GetSchedulerCurrentThread();
++        if (thread && thread->GetOwnerProcess() == this) {
++            return false;
++        }
++    }
++    return true;
++}
++
+ void KProcess::RegisterThread(KernelCore& kernel, KThread* thread) {
+     KScopedLightLock lk(m_list_lock);
+
+     m_thread_list.push_back(*thread);
++    if (m_frontend_paused) {
++        thread->RequestSuspend(kernel, SuspendType::Frontend);
++    }
+ }
+
+ void KProcess::UnregisterThread(KernelCore& kernel, KThread* thread) {
+--- a/src/core/hle/kernel/k_process.h
++++ b/src/core/hle/kernel/k_process.h
+@@ -139,6 +139,7 @@
+     bool m_is_suspended : 1 = false;
+     bool m_is_immortal : 1 = false;
+     bool m_is_handle_table_initialized : 1 = false;
++    bool m_frontend_paused = false; // Protected by m_list_lock.
+
+ private:
+     Result StartTermination(KernelCore& kernel);
+@@ -451,6 +452,10 @@
+         return m_running_thread_switch_counts[core];
+     }
+
++    // A host worker may retry until the scheduler has switched all application threads out.
++    // Resuming removes only the frontend's own request.
++    [[nodiscard]] bool TrySetFrontendPaused(KernelCore& kernel, bool paused);
++
+     void RegisterThread(KernelCore& kernel, KThread* thread);
+     void UnregisterThread(KernelCore& kernel, KThread* thread);
+     Result Run(KernelCore& kernel, s32 priority, size_t stack_size);
