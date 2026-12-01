@@ -20,8 +20,8 @@ while their engines are being integrated.
 | Status | Systems |
 | --- | --- |
 | Runs on PS5 | Nintendo Switch |
-| In development | Nintendo Switch 2, Nintendo 3DS, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, PSP, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES |
-| Planned | Wii U, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PlayStation Vita |
+| In development | Nintendo Switch 2, Nintendo 3DS, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, PSP, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES, PlayStation Vita |
+| Planned | Wii U, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3 |
 
 ### Library and launcher
 
@@ -75,7 +75,7 @@ while their engines are being integrated.
 - **PlayStation 2** - the Library recognizes PS2 disc images and R5900 homebrew ELFs. The original Harbor Lights diagnostic ran through the macOS host Session with Play!, including OpenGL video and Cross input. Native PS5 playback remains planned.
 - **PlayStation** - the optional SwanStation core opens games from the PlayStation library with software rendering, save states and a memory card for each game and profile. Physical PS5 gameplay remains to be verified. *In progress.*
 - **PSP** - the optional PPSSPP interpreter opens PSP-1000 homebrew in ELF and plaintext PBP packages from the PSP library and renders in software. The native SDK build linked, and video and input passed on Linux. Physical PS5 gameplay is pending. *In progress.*
-- **PlayStation Vita** - the library identifies homebrew VPKs and unpacked homebrew folders. Ripple Lights passed browser delivery and ran with video and input through the Linux Nightshade Session. The default optimized guest also completed in the portable CPU harness, and the CPU bridge linked against the PS5 SDK. An opt-in Vita3K CPU adapter passed host component checks. The bridge-enabled libretro Session and PS5 playback still need qualification.
+- **PlayStation Vita** - the library identifies homebrew VPKs and unpacked homebrew folders. Ripple Lights passed browser delivery and ran through the interpreter-enabled Vita3K core in the Linux Nightshade Session. The test covered mapped input, framebuffer changes, close and reopen, and scoped storage. PS5 playback still needs qualification.
 - **Master System and Game Gear** - the optional Gearsystem core opens cartridges and single-game archives from their own libraries. It uses Nightshade's save states, per-profile battery saves and standard controller mapping. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Genesis / Mega Drive and Sega CD / Mega-CD** - the optional BlastEm interpreter opens cartridges, single-cartridge archives, and compatible CUE and CHD disc images from their own libraries. It supports two controllers, per-profile game saves and save states. A Sega CD disc requires a BIOS for its region. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Sega Saturn** - the optional Beetle Saturn interpreter opens compatible CUE and CHD discs. It uses player-supplied regional firmware, software video, two controllers, save states and internal backup RAM for each game and profile. Physical PS5 gameplay remains to be verified. *In progress.*

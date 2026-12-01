@@ -5,7 +5,7 @@ index 9705da9..c22ecb1 100644
 @@ -46,0 +47 @@ fn main() {
 +            CpuState::WaitForInterrupt => break,
 diff --git a/src/interpreter/arm.rs b/src/interpreter/arm.rs
-index 3ee055e..55ed5be 100644
+index 3ee055e..4d51b58 100644
 --- a/src/interpreter/arm.rs
 +++ b/src/interpreter/arm.rs
 @@ -103,0 +104,4 @@ impl super::InterpreterCpu {
@@ -13,6 +13,27 @@ index 3ee055e..55ed5be 100644
 +            return Some(result);
 +        }
 +
+@@ -376,5 +379,0 @@ impl super::InterpreterCpu {
+-                // Writing PC. In user code: ALUWritePC (branch). If S — exception
+-                // return (not modelled here); we approximate with branch + flags
+-                // from result is not standard, but S+PC is rare in app code. Do a
+-                // plain branch (bx semantics for ARM DP write to PC keeps ARM
+-                // state); set flags if S as best-effort.
+@@ -381,0 +381 @@ impl super::InterpreterCpu {
++                    // Preserve the existing exception-return approximation.
+@@ -386,0 +387,8 @@ impl super::InterpreterCpu {
++                    self.bx_write_pc(result & !1);
++                } else {
++                    // ARMv7 ALUWritePC in ARM state uses BXWritePC. In
++                    // particular, MOV pc, lr can return to a Thumb caller.
++                    if result & 3 == 2 {
++                        return Some(CpuState::Error(CpuError::UndefinedInstruction));
++                    }
++                    self.bx_write_pc(result);
+@@ -388,3 +395,0 @@ impl super::InterpreterCpu {
+-                // BXWritePC in ARMv7 for DP write: actually BranchWritePC (stays
+-                // ARM, aligns to 4). Use bx_write_pc with bit0 cleared.
+-                self.bx_write_pc(result & !1);
 diff --git a/src/interpreter/mod.rs b/src/interpreter/mod.rs
 index 2b7eace..455d9f7 100644
 --- a/src/interpreter/mod.rs

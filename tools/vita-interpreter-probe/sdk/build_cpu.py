@@ -41,7 +41,7 @@ def prepare(interpreter, build):
     shutil.copytree(ROOT / "src", build / "src")
 
 
-def build_cpu(build, target=None, sysroot=None, offline=False):
+def build_cpu(build, target=None, sysroot=None, offline=False, *, linker="ld.lld", archiver="llvm-ar"):
     target_path = build / ("cross-target" if target else "host-target")
     env = os.environ.copy()
     env["CARGO_TARGET_DIR"] = str(target_path)
@@ -53,7 +53,19 @@ def build_cpu(build, target=None, sysroot=None, offline=False):
     if offline:
         cargo.append("--offline")
     run(*cargo, cwd=build, env=env)
-    return (target_path / target if target else target_path) / "release" / ARCHIVE
+    if target is None:
+        return target_path / "release" / ARCHIVE
+
+    # Retain the C entry points and their actual closure. Prebuilt compiler
+    # builtins can otherwise bring an unused Rust unwind personality into a
+    # shared core when the rest of Vita3K references the same builtin archive.
+    object_file = build / "bridge.o"
+    archive = build / ARCHIVE
+    run(linker, "-r", "--gc-sections", "-u", "nightshade_vita_cpu_run_v1",
+        "-u", "nightshade_vita_cpu_run_v2", target_path / target / "release" / ARCHIVE,
+        "-o", object_file)
+    run(archiver, "crsD", archive, object_file)
+    return archive
 
 
 def main():
@@ -63,13 +75,16 @@ def main():
     parser.add_argument("--target", choices=(LINUX_TARGET, PS5_TARGET))
     parser.add_argument("--rust-sysroot", type=Path)
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--linker", default="ld.lld")
+    parser.add_argument("--archiver", default="llvm-ar")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Give a new output directory.")
     with tempfile.TemporaryDirectory(prefix="nightshade-vita-cpu-") as temporary:
         build = Path(temporary)
         prepare(args.interpreter, build)
-        library = build_cpu(build, args.target, args.rust_sysroot, args.offline)
+        library = build_cpu(build, args.target, args.rust_sysroot, args.offline,
+                            linker=args.linker, archiver=args.archiver)
         args.output.mkdir()
         shutil.copyfile(library, args.output / ARCHIVE)
         shutil.copyfile(build / "vita_cpu_bridge.h", args.output / "vita_cpu_bridge.h")

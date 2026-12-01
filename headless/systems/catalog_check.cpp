@@ -1241,7 +1241,7 @@ static void VitaCatalog(const fs::path& base) {
     const auto& d = Describe(System::psvita);
     assert(kSystems.back().system == System::psvita && d.id == "psvita" &&
            d.name == "PlayStation Vita" && d.short_name == "PS Vita" && d.engine == Engine::vita3k &&
-           d.core == "vita3k" && d.status == Status::planned && !NativeCoreIncluded(System::psvita));
+           d.core == "vita3k" && d.status == Status::development && !NativeCoreIncluded(System::psvita));
     assert(Accepts(System::psvita, "Original.VPK") && !Accepts(System::psvita, "Original.zip") &&
            !Accepts(System::psvita, "Original.pkg") && !Accepts(System::psvita, "PSVUPDAT.PUP"));
     const auto root = base / "systems/psvita/games";
@@ -1322,7 +1322,7 @@ static void VitaCatalog(const fs::path& base) {
     assert(Tree(root) == before);
     Put(root / "Nested/Package.VPK", "Changed since scan");
     assert(!Resolve(archive->key, roots));
-    std::cout << "PASS: planned PS Vita catalog, bounded VPK and folder recognition, SFO title and filename fallback, read-only and no launch\n";
+    std::cout << "PASS: in-development PS Vita catalog, bounded VPK and folder recognition, SFO title and filename fallback, read-only and no launch\n";
 }
 
 int main(int argc, char** argv) {
