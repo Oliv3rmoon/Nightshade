@@ -30,6 +30,7 @@
 #include "wallpapers.h"
 #include "cover_art.h"
 #include "automatic_covers.h"
+#include "remote/phone_server.h"
 #include "recent_frames.h"
 #include "video_core/post_processing/fx_preset.h"
 #include "../system_keyboard.h"
@@ -776,6 +777,7 @@ EdenServices::EdenServices(std::string launch_error, Eden::Multiplayer::RoomClie
     setup_ = eden_startup_error();
     if (Eden::FilesystemAccess()) {
         library_roots_ = Nightshade::Systems::ReadLibraryRoots(Eden::kDataDir);
+        phone_transfer_configured_ = Eden::FileExists(Eden::ConfigFile("phone-transfer.json"));
         const auto cover_origin = Nightshade::Network::ConfiguredOrigin(Eden::ConfigFile("cover-service.txt"));
         if (!cover_origin.empty())
             automatic_covers_ = std::make_unique<Nightshade::AutomaticCovers::Worker>(
@@ -805,6 +807,8 @@ EdenServices::EdenServices(std::string launch_error, Eden::Multiplayer::RoomClie
 }
 
 EdenServices::~EdenServices() {
+    stop_phone_transfer();
+    if (phone_transfer_thread_.joinable()) phone_transfer_thread_.join();
     automatic_covers_.reset();
     if (Eden::FilesystemAccess()) Eden::Remote::Stop();
     {
@@ -1767,6 +1771,64 @@ pe::ui::SystemSetup EdenServices::system_setup(Nightshade::Systems::System syste
                 tr("Firmware ready") : tr("No required firmware");
     }
     return result;
+}
+
+pe::ui::PhoneTransferSession EdenServices::start_phone_transfer(Nightshade::Systems::System system,
+                                                                const std::string& selected_folder) {
+    if (!phone_transfer_configured_ || !Eden::FilesystemAccess())
+        return {{}, {}, tr("Not set up")};
+    if (phone_receiver_ || !phone_transfer_finished_.load())
+        return {{}, {}, tr("Try again")};
+    if (phone_transfer_thread_.joinable()) phone_transfer_thread_.join();
+    auto folder = selected_folder;
+    if (system == Nightshade::Systems::System::switch1) {
+        folder = Eden::GamesPath("roms");
+    } else {
+        const auto roots = LibraryRootsSnapshot();
+        const auto match = std::find_if(roots.roots.begin(), roots.roots.end(), [&](const auto& root) {
+            return root.system == system && (selected_folder.empty() || root.path == selected_folder);
+        });
+        if (match == roots.roots.end()) return {{}, {}, tr("This folder cannot be opened.")};
+        folder = match->path;
+    }
+    std::vector<std::uint8_t> config_bytes;
+    if (!Nightshade::CoverArt::Read(Eden::ConfigFile("phone-transfer.json"), 2048, config_bytes))
+        return {{}, {}, tr("Not set up")};
+    try {
+        const auto json = nlohmann::json::parse(config_bytes);
+        Nightshade::PhoneTransfer::ServerConfig config;
+        config.system = system;
+        config.game_directory = folder;
+        config.page_directory = Eden::AppFile("ui/phone");
+        config.address = json.at("address").get<std::string>();
+        config.hostname = json.value("hostname", std::string{});
+        if (const auto port = json.find("port"); port != json.end()) {
+            if (!port->is_number_unsigned() || port->get<std::uint64_t>() > 65535)
+                return {{}, {}, tr("Not set up")};
+            config.port = port->get<std::uint16_t>();
+        }
+        config.certificate = Eden::ConfigFile("phone-transfer.crt");
+        config.private_key = Eden::ConfigFile("phone-transfer.key");
+        auto receiver = std::make_shared<Nightshade::PhoneTransfer::Server>(config);
+        const auto url = receiver->Url();
+        phone_transfer_finished_ = false;
+        phone_transfer_thread_ = std::thread([receiver, this] {
+            try { (void)receiver->Serve(); } catch (...) {}
+            phone_transfer_finished_ = true;
+        });
+        phone_receiver_ = std::move(receiver);
+        return {url, folder, {}};
+    } catch (const std::exception&) {
+        phone_transfer_finished_ = true;
+        return {{}, {}, tr("Connection failed")};
+    }
+}
+
+void EdenServices::stop_phone_transfer() {
+    if (phone_receiver_) {
+        phone_receiver_->Stop();
+        phone_receiver_.reset();
+    }
 }
 
 std::vector<Nightshade::Systems::Root> EdenServices::managed_game_folders(Nightshade::Systems::System system) {

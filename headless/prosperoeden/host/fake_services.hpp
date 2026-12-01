@@ -529,6 +529,18 @@ class FakeServices : public ui::Services
     }
     bool folders(const std::string &directory, std::vector<std::string> *names) override;
     ui::SystemSetup system_setup(Nightshade::Systems::System system) override;
+    bool phone_test_enabled = false;
+    int phone_test_starts = 0, phone_test_stops = 0;
+    Nightshade::Systems::System phone_test_system = Nightshade::Systems::System::switch1;
+    std::string phone_test_directory;
+    bool phone_transfer_available() override { return phone_test_enabled; }
+    ui::PhoneTransferSession start_phone_transfer(Nightshade::Systems::System system, const std::string& directory) override {
+        ++phone_test_starts;
+        phone_test_system = system;
+        phone_test_directory = directory;
+        return {"https://ps5.test:9443/#" + std::string(64, 'a'), directory, {}};
+    }
+    void stop_phone_transfer() override { ++phone_test_stops; }
     std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System system) override;
     Nightshade::Systems::DiscoveryResult discover_game_folders(
         Nightshade::Systems::System system, const std::string& directory, const std::atomic<bool>& stop) override;

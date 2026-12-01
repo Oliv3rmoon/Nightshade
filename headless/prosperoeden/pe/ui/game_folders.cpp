@@ -94,6 +94,30 @@ void Launcher::poll_game_folders() {
 }
 
 void Launcher::press_game_folders(Key key) {
+    if (!folder_phone_.url.empty()) {
+        if (key == Key::circle) {
+            services_.stop_phone_transfer();
+            folder_phone_ = {};
+            folder_phone_qr_ = {};
+            library_refresh_pending_ = true;
+            cue(Cue::back);
+        }
+        return;
+    }
+    if (key == Key::triangle && folder_mode_ == FolderMode::saved && !folder_remove_armed_ &&
+        services_.phone_transfer_available()) {
+        const auto row = static_cast<std::size_t>(folder_rows_.selected);
+        const auto folder = row > 0 && row <= managed_folders_.size() ? managed_folders_[row - 1].path : std::string{};
+        folder_phone_ = services_.start_phone_transfer(folder_system_, folder);
+        if (folder_phone_.url.empty()) {
+            folder_notice_ = folder_phone_.error.empty() ? tr("Connection failed") : folder_phone_.error;
+            cue(Cue::error);
+        } else {
+            folder_phone_qr_ = make_qr_code(folder_phone_.url);
+            cue(Cue::open);
+        }
+        return;
+    }
     if (folder_scan_.valid()) {
         if (key == Key::circle) folder_stop_ = true;
         return;
@@ -171,6 +195,27 @@ void Launcher::press_game_folders(Key key) {
 
 void Launcher::draw_game_folders(Canvas& c, float opened) {
     const auto& t = th();
+    if (!folder_phone_.url.empty()) {
+        c.list.push_opacity(opened);
+        glass(c, kPanel, t.radius_card, t.panel.with_alpha(0.98f), t.accent.with_alpha(0.5f), 1.0f);
+        text_fit(c, tr("Phone transfer"), kRows.x, 198.0f, 40.0f, t.title, kRows.w);
+        text_fit(c, std::string(Nightshade::Systems::Describe(folder_system_).name), kRows.x, 244.0f, 28.0f, t.accent_pale, kRows.w);
+        qr_code(c, folder_phone_qr_, {kRows.x, 320.0f, 382.0f, 382.0f});
+        constexpr float left = 780.0f, width = 770.0f;
+        text_fit(c, tr("Scan the code with your phone, or open the address below."),
+                 left, 380.0f, 25.0f, t.copy, width);
+        const auto divider = folder_phone_.url.find('#');
+        text_fit(c, folder_phone_.url.substr(0, divider), left, 443.0f, 29.0f, t.title, width);
+        text_fit(c, folder_phone_.directory, left, 508.0f, 24.0f, t.copy, width);
+        if (divider != std::string::npos) {
+            text_fit(c, folder_phone_.url.substr(divider + 1, 32), left, 580.0f, 25.0f, t.accent_pale, width);
+            text_fit(c, folder_phone_.url.substr(divider + 33), left, 622.0f, 25.0f, t.accent_pale, width);
+        }
+        static constexpr Hint hints[] = {{Pad::circle, TR("Close")}};
+        draw_menu_hints(c, hints, 1, kRows.x, 894.0f, t.copy, kRows.w);
+        c.list.pop_opacity();
+        return;
+    }
     const bool browsing = folder_mode_ == FolderMode::browse;
     const bool results = folder_mode_ == FolderMode::results;
     const char* title = results ? tr("Folders found") : browsing ? tr("Find games") : tr("Game folders");
@@ -205,12 +250,14 @@ void Launcher::draw_game_folders(Canvas& c, float opened) {
     if (notice.empty() && results && folder_results_.limited) notice = tr("Scan limit reached. Results may be incomplete.");
     if (notice.empty() && results && folder_results_.folders.empty()) notice = tr("No ROM files found.");
     text_fit(c, notice, kRows.x, 826.0f, 25.0f, t.copy, kRows.w);
-    Hint hints[3];
+    Hint hints[4];
     int count = 0;
     if (!folder_scan_.valid()) {
         if (folder_rows_.count > 0)
             hints[count++] = {Pad::cross, results ? TR("Add folder") : browsing || folder_rows_.selected == 0 ? TR("Open") : folder_remove_armed_ ? TR("Confirm") : TR("Remove")};
         if (browsing && folder_directory_ != "/") hints[count++] = {Pad::square, TR("Search this folder")};
+        if (!browsing && !results && !folder_remove_armed_ && services_.phone_transfer_available())
+            hints[count++] = {Pad::triangle, TR("Phone transfer")};
     }
     hints[count++] = {Pad::circle, folder_scan_.valid() ? TR("Cancel") : TR("Back")};
     draw_menu_hints(c, hints, count, kRows.x, 894.0f, t.copy, kRows.w);

@@ -893,6 +893,8 @@ class Launcher
     Nightshade::Systems::System folder_system_ = Nightshade::Systems::System::switch1;
     ListView folder_rows_;
     std::string folder_directory_, folder_notice_;
+    PhoneTransferSession folder_phone_;
+    QrCode folder_phone_qr_;
     std::vector<std::string> folder_entries_;
     std::vector<Nightshade::Systems::Root> managed_folders_;
     Nightshade::Systems::DiscoveryResult folder_results_;

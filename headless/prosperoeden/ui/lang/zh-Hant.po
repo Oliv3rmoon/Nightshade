@@ -3133,3 +3133,7 @@ msgstr "匯出 JSON"
 #: pe/ui/compatibility_prompt.cpp
 msgid "Send to public log"
 msgstr "傳送到公開記錄"
+
+#: pe/ui/game_folders.cpp
+msgid "Phone transfer"
+msgstr "從手機傳輸"

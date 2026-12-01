@@ -3941,6 +3941,8 @@ endif()
                 "${EDEN_PORT_DIR}/remote/remote.cpp"
                 "${EDEN_PORT_DIR}/remote/backends.cpp"
                 "${EDEN_PORT_DIR}/remote/ftp.cpp"
+                "${EDEN_PORT_DIR}/remote/phone_server.cpp"
+                "${EDEN_PORT_DIR}/remote/phone_store.cpp"
                 "${EDEN_PORT_DIR}/remote/stream_check.cpp"
                 "${EDEN_PORT_DIR}/remote/stream_file.cpp"
                 "${EDEN_PORT_DIR}/streamed_game.cpp"
@@ -3971,7 +3973,7 @@ endif()
             # download's contents are checked with (remote/stream_check.h). Its include folder, for
             # these files only: the prefix it is in has older FFmpeg headers as well.
             set_source_files_properties("${launcher_dir}/pe/ui/launcher_updates.cpp" "${EDEN_PORT_DIR}/remote/save_archive.cpp"
-                "${EDEN_PORT_DIR}/remote/stream_check.cpp"
+                "${EDEN_PORT_DIR}/remote/stream_check.cpp" "${EDEN_PORT_DIR}/remote/phone_server.cpp"
                 PROPERTIES INCLUDE_DIRECTORIES "${OPENSSL_INCLUDE_DIR}")
             # The update check (update_notice.h). Its network side is the boilerplate's
             # update_check.c and console_curl.c with libcurl and libpsl from the pinned PacBrew

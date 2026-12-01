@@ -96,17 +96,6 @@ std::string Lower(std::string value) {
     for (char& c : value) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
     return value;
 }
-std::string Extension(std::string_view filename) {
-    const auto slash = filename.rfind('/');
-    if (slash != filename.npos) filename.remove_prefix(slash + 1);
-    const auto dot = filename.rfind('.');
-    if (dot == filename.npos || dot == 0 || dot + 1 == filename.size()) return {};
-    return Lower(std::string(filename.substr(dot + 1)));
-}
-bool HasExtension(const Descriptor& system, std::string_view extension) {
-    if (extension.empty() || extension.find('|') != extension.npos) return false;
-    return system.extensions.find("|" + std::string(extension) + "|") != std::string_view::npos;
-}
 bool Regular(const fs::path& path) {
     std::error_code error;
     return fs::is_regular_file(fs::symlink_status(path, error)) && !error;
@@ -334,11 +323,6 @@ bool ProbeCache::save(const std::string& path) {
     if (!WriteCache(path, contents)) return false;
     dirty_ = false;
     return true;
-}
-
-bool Accepts(System system, std::string_view filename) {
-    const auto& descriptor = Describe(system);
-    return descriptor.system == system && HasExtension(descriptor, Extension(filename));
 }
 
 bool AcceptsArchiveMember(System system, std::string_view filename) {

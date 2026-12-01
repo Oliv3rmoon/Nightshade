@@ -4,6 +4,7 @@
 
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -82,7 +83,24 @@ inline constexpr const Descriptor& Describe(System system) {
     for (const auto& descriptor : kSystems) if (descriptor.system == system) return descriptor;
     return kSystems.front();
 }
-bool Accepts(System system, std::string_view filename);
+inline std::string Extension(std::string_view filename) {
+    const auto slash = filename.rfind('/');
+    if (slash != filename.npos) filename.remove_prefix(slash + 1);
+    const auto dot = filename.rfind('.');
+    if (dot == filename.npos || dot == 0 || dot + 1 == filename.size()) return {};
+    auto extension = std::string(filename.substr(dot + 1));
+    for (char& character : extension)
+        character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+    return extension;
+}
+inline bool HasExtension(const Descriptor& system, std::string_view extension) {
+    if (extension.empty() || extension.find('|') != extension.npos) return false;
+    return system.extensions.find("|" + std::string(extension) + "|") != std::string_view::npos;
+}
+inline bool Accepts(System system, std::string_view filename) {
+    const auto& descriptor = Describe(system);
+    return descriptor.system == system && HasExtension(descriptor, Extension(filename));
+}
 // An archive member name, relative to the archive root. This matches the ROM types
 // the selected core can receive in memory and filters out auxiliary entries.
 bool AcceptsArchiveMember(System system, std::string_view filename);
