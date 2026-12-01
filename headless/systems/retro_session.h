@@ -250,7 +250,7 @@ private:
     bool (*update_option_display_)() = nullptr;
     bool updating_option_display_ = false;
     std::string save_base_, error_, core_error_;
-    std::string homebrew3ds_work_directory_;
+    std::string homebrew_work_directory_;
     std::string save_files_directory_;
     SaveFiles save_files_;
     SaveReadiness save_readiness_ = SaveReadiness::current;
