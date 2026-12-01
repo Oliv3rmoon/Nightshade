@@ -623,7 +623,7 @@ public:
     bool SupportsSaveStates() const { return system != System::gamewatch; }
     bool Present(const Retro::Session& session, const std::string& name, const std::string& notice, unsigned selection, unsigned slot,
                  const std::vector<Retro::CoreOption>* settings = nullptr, bool launch_failed = false,
-                 bool settings_only = false) {
+                 bool settings_only = false, bool saving = false) {
         glClearColor(0.012f, 0.012f, 0.018f, 1); glClear(GL_COLOR_BUFFER_BIT);
         pe::gfx::DrawList list;
         const auto viewport = pe::gfx::fit_viewport(display.width(), display.height());
@@ -716,6 +716,15 @@ public:
             list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.82f)));
             panel({400, 155, 1120, 770}, 24);
             text("NIGHTSHADE", 470, 220, 22, 0xef5275);
+            if (saving) text("Saving game...", 1040, 220, 22, 0xa4e1c8, 410);
+            else if (!launch_failed) {
+                switch (session.SaveStatus()) {
+                case Retro::SaveReadiness::unavailable: break;
+                case Retro::SaveReadiness::current: text("No game save pending", 1040, 220, 22, 0xa4e1c8, 410); break;
+                case Retro::SaveReadiness::pending: text("Game save pending", 1040, 220, 22, 0xc9c3d1, 410); break;
+                case Retro::SaveReadiness::failed: text("Last game save failed", 1040, 220, 22, 0xffb46c, 410); break;
+                }
+            }
             text(name, 470, 280, 32, 0xffffff, 980);
             const bool save_states = SupportsSaveStates();
             std::vector<std::string> labels;
@@ -961,6 +970,8 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                 else if (save_states && selection == 1) notice = session.SaveState(slot) ? "State saved." : session.Error();
                 else if (save_states && selection == 2) notice = session.LoadState(slot) ? "State restored." : session.Error();
                 else if (selection == save_and_return) {
+                    if (session.SaveStatus() != Retro::SaveReadiness::unavailable &&
+                        !host.Present(session, game.name, {}, selection, slot, nullptr, false, false, true)) break;
                     if (session.SaveRamForExit()) break;
                     notice = session.Error(); // retain the live session so the player can retry
                 } else if (selection == count - 1) {

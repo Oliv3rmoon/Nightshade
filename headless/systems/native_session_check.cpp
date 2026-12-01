@@ -27,6 +27,7 @@
 
 namespace {
 unsigned poll_count = 0, swaps = 0, remembered = 0;
+unsigned saving_frames = 0, last_saving_poll = 0;
 std::atomic<std::uint64_t> audio_energy{0};
 std::string output_path;
 bool saving_blocked = false;
@@ -374,6 +375,21 @@ bool Display::swap() {
         if (scripted_captures.contains(poll_count)) Capture(scripted_captures.at(poll_count));
         return true;
     }
+#ifdef NIGHTSHADE_CORE_FCEUMM
+    const bool first_attempt = poll_count == (disk_mode ? 76 : 43);
+    const bool retry = saving_blocked && poll_count == (disk_mode ? 80 : 47);
+    if ((first_attempt || retry) && last_saving_poll != poll_count) {
+        last_saving_poll = poll_count;
+        ++saving_frames;
+        bool saved_ram = false, staged_save = false;
+        for (const auto& entry : std::filesystem::directory_iterator(output_path + "/saves")) {
+            saved_ram |= entry.path().extension() == ".srm";
+            staged_save |= entry.path().extension() == ".pending";
+        }
+        assert(saved_ram == saving_blocked && staged_save == (saving_blocked && first_attempt));
+        Capture(retry ? "SV03-saving-retry" : saving_blocked ? "SV02-saving-before-failure" : "SV01-saving-before-write");
+    }
+#endif
     if (vb_mode) {
         if (poll_count == 25) Capture("VB01-gameplay");
         if (poll_count == 32) Capture("VB02-pause");
@@ -717,6 +733,7 @@ int main(int argc, char** argv) {
     }
     const auto run = [&] {
         poll_count = swaps = 0;
+        saving_frames = last_saving_poll = 0;
         const auto error = Nightshade::Systems::RunPresentedSession(game, launch, argv[1], Eden::Preferences{}, [] { ++remembered; return true; });
         if (!error.empty()) std::cerr << error << '\n';
         assert(error.empty() && swaps > (scripted_buttons.empty() ? 30u : 0u) && remembered > 0);
@@ -961,6 +978,7 @@ int main(int argc, char** argv) {
 #endif
     run();
     assert(poll_count == (disk_mode ? 76 : 43) && audio_energy > 10000);
+    if (core == "fceumm") assert(saving_frames == 1);
     if (sgb_mode) std::cout << "PASS: Super Game Boy palette and bordered gameplay use the production launch defaults\n";
     if (vs_mode) std::cout << "PASS: VS. System cabinet coin slots, prelaunch DIP settings and state restoration\n";
     if (satellaview_mode) std::cout << "PASS: Satellaview mapped pack code, PSRAM and flash, A input and state restoration\n";
@@ -992,6 +1010,10 @@ int main(int argc, char** argv) {
     saving_blocked = true;
     run();
     assert(poll_count == (disk_mode ? 80 : 47) && remembered == 2);
+    if (core == "fceumm") {
+        assert(saving_frames == 2);
+        std::cout << "PASS: Saving frame presented before writes and displayed again before successful retry\n";
+    }
     if (pokemini_mode) {
         const auto first_save_directory = launch.save_directory;
         CheckPokeMiniSave(first_save_directory, 0xb8);
