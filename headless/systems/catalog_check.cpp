@@ -392,6 +392,75 @@ static void ThreeDsHomebrewTitles(const fs::path& base) {
     assert(renamed->path == original->path && renamed->cover == original->cover);
 }
 
+// An original WUHB listing fixture with a header-shaped program and a menu name.
+// No executable instructions, game data or copyrighted assets enter this bundle.
+static std::string WiiUBundle(std::string_view metadata) {
+    constexpr std::size_t partition = 0x200, program_size = 32;
+    const auto directory_hash = (partition + program_size + metadata.size() + 3) & ~std::size_t{3};
+    const auto directory_table = directory_hash + 4;
+    const auto file_hash = directory_table + 80;
+    const auto file_table = file_hash + 4;
+    std::string bytes(file_table + 80, '\0');
+    const auto write = [&](std::size_t at, std::uint64_t value, unsigned count = 4) {
+        for (unsigned i = 0; i < count; ++i) bytes[at + i] = static_cast<char>(value >> (8 * (count - 1 - i)));
+    };
+    bytes.replace(0, 4, "WUHB");
+    write(4, 80);
+    write(8, directory_hash, 8); write(16, 4, 8);
+    write(24, directory_table, 8); write(32, 80, 8);
+    write(40, file_hash, 8); write(48, 4, 8);
+    write(56, file_table, 8); write(64, 80, 8);
+    write(72, partition, 8);
+    bytes.replace(partition, 9, "\x7f" "ELF\x01\x02\x01\xca\xfe");
+    bytes.replace(partition + program_size, metadata.size(), metadata);
+    constexpr auto none = 0xffffffffu;
+    const auto directory = [&](unsigned at, unsigned sibling, unsigned child, unsigned file, std::string_view name) {
+        const auto record = directory_table + at;
+        write(record + 4, sibling); write(record + 8, child); write(record + 12, file);
+        write(record + 16, none); write(record + 20, name.size());
+        bytes.replace(record + 24, name.size(), name);
+    };
+    directory(0, none, 24, none, "");
+    directory(24, 52, none, 0, "code");
+    directory(52, none, none, 40, "meta");
+    const auto entry = [&](unsigned at, unsigned parent, std::size_t offset, std::size_t size, std::string_view name) {
+        const auto record = file_table + at;
+        write(record, parent); write(record + 4, none);
+        write(record + 8, offset, 8); write(record + 16, size, 8);
+        write(record + 24, none); write(record + 28, name.size());
+        bytes.replace(record + 32, name.size(), name);
+    };
+    entry(0, 24, 0, program_size, "root.rpx");
+    entry(40, 52, program_size, metadata.size(), "meta.ini");
+    return bytes;
+}
+
+static void WiiUHomebrewTitles(const fs::path& base) {
+    const auto folder = base / "wiiu-homebrew";
+    const auto original = WiiUBundle("[ignored]\nshortname=Ignore me\n[menu]\r\nlongname=Frostfall Studio\r\nshortname=Frostfall\r\n");
+    Put(folder / "original.WUHB", original);
+    Put(folder / "fallback.wuhb", WiiUBundle("[menu]\nshortname=\xff\n"));
+    Put(folder / "long.wuhb", WiiUBundle("[menu]\nlongname=Frostfall Studio\n"));
+    Put(folder / "truncated.wuhb", original.substr(0, original.size() - 1));
+    auto invalid = original;
+    invalid[0x200] = 0;
+    Put(folder / "program.wuhb", invalid);
+    invalid = original;
+    invalid.replace(24, 8, 8, '\xff');
+    Put(folder / "range.wuhb", invalid);
+    assert(Describe(System::wiiu).status == Status::planned);
+    const std::vector<Root> roots{{System::wiiu, "homebrew", folder.string()}};
+    const auto scan = Scan(roots);
+    assert(scan.issues.empty() && scan.games.size() == 3);
+    const auto named = Resolve(Key({System::wiiu, "homebrew", "original.WUHB"}), roots);
+    assert(named && named->format == "WUHB" && named->name == "Frostfall" && named->bytes == original.size());
+    assert(Resolve(Key({System::wiiu, "homebrew", "fallback.wuhb"}), roots)->name == "fallback");
+    assert(Resolve(Key({System::wiiu, "homebrew", "long.wuhb"}), roots)->name == "Frostfall Studio");
+    assert(!Resolve(Key({System::wiiu, "homebrew", "program.wuhb"}), roots));
+    assert(!Resolve(Key({System::wiiu, "homebrew", "range.wuhb"}), roots));
+    std::cout << "PASS: Wii U homebrew container, bounded catalog title, UTF-8 fallback and malformed media rejection\n";
+}
+
 static void AdditionalCatalogFormats(const fs::path& base) {
     const auto optical = base / "optical";
     const std::vector<Root> discs{{System::gamecube, "usb", optical.string()},
@@ -1195,6 +1264,7 @@ int main(int argc, char** argv) {
     ClassicFirmware(base / "firmware");
     AdditionalCatalogFormats(base);
     ThreeDsHomebrewTitles(base);
+    WiiUHomebrewTitles(base);
     ArchiveCatalogFormats(base);
     IncrementalProbes(base);
     std::cout << "PASS: 33-system catalog, stable identities, planned roots and launch gating, mixed library, folder dumps, media removal, symlink replacement, limits, cancellation, strict configuration, disc classification, 3DSX titles, Wii U casing, Switch 2 NUP listing, classic ZIP and 7z routing, media pruning and incremental header probes\n";
