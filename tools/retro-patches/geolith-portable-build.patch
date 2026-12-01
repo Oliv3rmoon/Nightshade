@@ -1,0 +1,98 @@
+diff --git a/libretro/Makefile b/libretro/Makefile
+index 29b57daee962c4fa3fc59e05ef8abb7c68e2bbe3..f54ef3f1e2e97e9604ab24ee03f5bc2f6df31062 100644
+--- a/libretro/Makefile
++++ b/libretro/Makefile
+@@ -60,7 +60,7 @@ unixcygpath = /$(subst :,,$(call unixpath,$1))
+ ifeq ($(platform), unix)
+ 	TARGET := $(TARGET_NAME)_libretro.so
+ 	fpic := -fPIC
+-	SHARED := -shared -Wl,--no-undefined -Wl,--version-script=link.T
++	SHARED = -shared -Wl,--no-undefined -Wl,--version-script=$(CORE_DIR)/libretro/link.T
+ 	CFLAGS+=-fsigned-char
+ 
+ # OS X
+@@ -644,9 +644,9 @@ else
+ 
+ endif
+ 
+-CORE_DIR := ..
++CORE_DIR := $(abspath $(dir $(firstword $(MAKEFILE_LIST)))/..)
+ 
+-include Makefile.common
++include $(CORE_DIR)/libretro/Makefile.common
+ 
+ OBJECTS := $(SOURCES_C:.c=.o)
+ 
+@@ -667,11 +667,18 @@ ifneq (,$(findstring msvc,$(platform)))
+    CFLAGS   += -MT
+    CXXFLAGS += -MT
+ endif
++ifeq ($(NIGHTSHADE_GEOLITH),1)
++   CFLAGS   += -O2 -DNDEBUG -fno-common -ffunction-sections -fdata-sections
++else
+    CFLAGS   += -O2 -flto -DNDEBUG
+    CXXFLAGS += -O2 -flto -DNDEBUG
+ endif
++endif
+ 
+-LDFLAGS += $(fpic) $(SHARED) -flto
++LDFLAGS += $(fpic) $(SHARED)
++ifneq ($(NIGHTSHADE_GEOLITH),1)
++LDFLAGS += -flto
++endif
+ FLAGS += $(fpic) 
+ FLAGS += $(INCFLAGS)
+ FLAGS += $(EXTRA_INCLUDES) 
+diff --git a/libretro/Makefile.common b/libretro/Makefile.common
+index 577addcd06a6d326c2574dd2c292992e69ce7815..c957a15aa04da6f7a02c85e824d20d879fcd1c4b 100644
+--- a/libretro/Makefile.common
++++ b/libretro/Makefile.common
+@@ -6,9 +6,13 @@ INCFLAGS := -I$(CORE_DIR)/deps \
+ 	-I$(CORE_DIR)/src \
+ 	-I$(CORE_DIR)/libretro
+ 
++ifeq ($(NIGHTSHADE_GEOLITH),1)
++FLAGS += -DNIGHTSHADE_GEOLITH -DMINIZ_NO_STDIO -DMINIZ_NO_ARCHIVE_WRITING_APIS
++else
+ LIBS += -lz
+ FLAGS += -DHAVE_ZLIB -DHAVE_7ZIP -DHAVE_DR_FLAC -DHAVE_FLAC -DHAVE_ZSTD \
+ 	-DZSTD_DISABLE_ASM -DHAVE_CHDR
++endif
+ 
+ SOURCES_C := \
+ 	$(CORE_DIR)/libretro/libretro.c \
+@@ -70,3 +74,12 @@ SOURCES_C := \
+ 	$(CORE_DIR)/src/ymfm/ymfm_opn.c \
+ 	$(CORE_DIR)/src/ymfm/ymfm_ssg.c \
+ 	$(CORE_DIR)/src/z80/z80.c
++
++
++ifeq ($(NIGHTSHADE_GEOLITH),1)
++# The AES cartridge profile never opens optical media.
++SOURCES_C := $(filter-out $(CORE_DIR)/deps/libretro-common/formats/libchdr/% \
++	$(CORE_DIR)/deps/lzma/% $(CORE_DIR)/deps/zstd/% \
++	$(CORE_DIR)/src/geo_chd.c $(CORE_DIR)/src/geo_cue.c,$(SOURCES_C))
++SOURCES_C += $(CORE_DIR)/src/nightshade_media.c
++endif
+diff --git a/src/geo_disc.c b/src/geo_disc.c
+index 7fa8dacdfb466c4610b1d558ce1eba99654e6d30..cc6159e8ab43d794c248f4e177d46c5fad5fb6e5 100644
+--- a/src/geo_disc.c
++++ b/src/geo_disc.c
+@@ -112,6 +112,9 @@ static uint32_t stub_leadout(void) {
+ 
+ int geo_disc_open(const char *path) {
+     int ok = 0;
++#ifdef NIGHTSHADE_GEOLITH
++    (void)path;
++#else
+     int backend = detect_backend(path);
+ 
+ #ifdef HAVE_CHDR
+@@ -159,6 +162,7 @@ int geo_disc_open(const char *path) {
+         fn_leadout = geo_cue_leadout;
+         fn_close = geo_cue_close;
+     }
++#endif
+ #endif
+ 
+     if (!ok) { // Set stubs so callers don't need NULL checks

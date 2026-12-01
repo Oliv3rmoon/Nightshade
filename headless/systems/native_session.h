@@ -55,6 +55,9 @@ inline bool NativeCoreIncluded(System system) {
 #ifdef NIGHTSHADE_CORE_BLASTEM
     if (system == System::genesis || system == System::segacd) return true;
 #endif
+#ifdef NIGHTSHADE_CORE_GEOLITH
+    if (system == System::neogeo) return true;
+#endif
     (void)system;
     return false;
 }

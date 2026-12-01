@@ -12,6 +12,9 @@
 #ifdef NIGHTSHADE_CORE_BLASTEM
 #include "diagnostic_genesis.h"
 #endif
+#ifdef NIGHTSHADE_CORE_GEOLITH
+#include "diagnostic_neogeo.h"
+#endif
 #include "diagnostic_gw.h"
 #include "diagnostic_n64.h"
 #include "diagnostic_pce.h"
@@ -143,7 +146,8 @@ void Capture(const std::string& name) {
         assert(matching > 100);
     }
     if (name == "MD01-gameplay" || name == "MD02-first-controller" || name == "MD03-second-controller" ||
-        name == "SCD01-gameplay" || name == "SCD02-first-controller") {
+        name == "SCD01-gameplay" || name == "SCD02-first-controller" ||
+        name == "NG01-gameplay" || name == "NG02-first-controller" || name == "NG03-second-controller") {
         const auto count_color = [&](unsigned first, unsigned last, bool red, bool green, bool blue) {
             unsigned count = 0;
             for (unsigned y = 275; y < 450; y += 5) {
@@ -157,7 +161,7 @@ void Capture(const std::string& name) {
             return count;
         };
         const bool first_held = name.ends_with("02-first-controller");
-        const bool second_held = name == "MD03-second-controller";
+        const bool second_held = name.ends_with("03-second-controller");
         assert(count_color(365, 525, !first_held, first_held, false) > 100);
         assert(count_color(745, 905, second_held, second_held, !second_held) > 100);
     }
@@ -629,6 +633,9 @@ int main(int argc, char** argv) {
     const bool sega_cd = system == "segacd";
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::genesis));
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::segacd));
+#elif defined(NIGHTSHADE_CORE_GEOLITH)
+    const std::string system = "neogeo", core = "geolith";
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::neogeo));
 #else
     const std::string system = argv[3], core = "mgba";
     sgb_mode = system == "sgb";
@@ -653,6 +660,9 @@ int main(int argc, char** argv) {
     const auto media = sega_cd ? Nightshade::Retro::Test::WriteGenesisDisc(std::filesystem::path(output_path) / "disc") : cartridge;
     const std::string filename = media.filename().string(), rom_path = media.string();
     if (!sega_cd) Nightshade::Retro::Test::GenesisFixture::Write(cartridge, Nightshade::Retro::Test::DiagnosticGenesis());
+#elif defined(NIGHTSHADE_CORE_GEOLITH)
+    const auto cartridge = Nightshade::Retro::Test::WriteNeoGeoCartridge(std::filesystem::path(output_path) / "games");
+    const auto filename = cartridge.filename().string(), rom_path = cartridge.string();
 #else
 #ifdef NIGHTSHADE_CORE_GEARSYSTEM
     const std::string filename = handheld ? "diagnostic.gg" : "diagnostic.sms";
@@ -665,8 +675,10 @@ int main(int argc, char** argv) {
     Nightshade::Systems::Game game;
     game.system = Nightshade::Systems::Find(system)->system;
     game.name = core == "gw" ? "Orbital Survey" : "Nightshade diagnostic cartridge";
+    if (core == "geolith") game.name = "Tile Beacon";
     const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode || system == "ps1" ||
-        core == "gearsystem" || core == "mednafen_pce" || core == "gw" || core == "blastem" ? filename : "diagnostic." + system;
+        core == "gearsystem" || core == "mednafen_pce" || core == "gw" || core == "blastem" || core == "geolith" ?
+        filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
     if (core == "mgba") Nightshade::Systems::ApplyMgbaDefaults(game.system, launch);
@@ -675,7 +687,7 @@ int main(int argc, char** argv) {
         launch.options.clear();
         assert(Nightshade::Systems::NativeSetupProblem(game.system, output_path).empty());
     }
-    if (core == "mednafen_pce" || core == "blastem") launch.options.clear();
+    if (core == "mednafen_pce" || core == "blastem" || core == "geolith") launch.options.clear();
     if (core == "gw") {
         launch.options.clear();
         launch.settings_directory = output_path + "/gw-settings";
@@ -1104,6 +1116,75 @@ int main(int argc, char** argv) {
         check_saves();
         assert(!fs::exists(launch.system_directory));
         std::cout << "PASS: Genesis / Mega Drive production presenter, independent pads, audio, pause, state restore and battery save\n";
+        return 0;
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_GEOLITH
+    {
+        using namespace ps5::pad;
+        using namespace Nightshade::Retro::Test;
+        namespace fs = std::filesystem;
+        WriteNeoGeoAesBios(launch.system_directory);
+        auto guest_pad = neutral_data();
+        guest_pad.connected = 1;
+        guest_devices.emplace(2, MockGuestPad{2, true, guest_pad});
+        signed_in = {{1, 2, -1, -1}};
+        scripted_primary_pad = true;
+        const auto api = Nightshade::Systems::CoreApi(core);
+        const auto memory = [&] {
+            auto* ram = api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+            assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == kNeoGeoWorkRamSize);
+            assert(NeoGeoWorkWord(ram, kNeoGeoMarker) == kNeoGeoMarkerFirst);
+            assert(NeoGeoWorkWord(ram, kNeoGeoMarker + 2) == kNeoGeoMarkerSecond);
+            return ram;
+        };
+        const auto pads = [&](std::uint16_t first, std::uint16_t second) {
+            const auto* ram = memory();
+            assert(NeoGeoWorkWord(ram, kNeoGeoPad1) == first);
+            assert(NeoGeoWorkWord(ram, kNeoGeoPad2) == second);
+        };
+        constexpr unsigned ready = 18;
+        scripted_buttons.resize(ready + 33);
+        const auto button = [&](unsigned frame, std::uint32_t value) { scripted_buttons.at(frame - 1) = value; };
+        scripted_actions[ready] = [&] {
+            pads(kNeoGeoPadReleased, kNeoGeoPadReleased);
+            SetNeoGeoWorkWord(memory(), kNeoGeoState, 0x3542);
+            auto* card = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SAVE_RAM));
+            assert(card && api.get_memory_size(RETRO_MEMORY_SAVE_RAM) == 2048);
+            card[21] = 0x6d;
+        };
+        for (unsigned frame = ready + 2; frame <= ready + 6; ++frame) button(frame, kButtonCross);
+        scripted_actions[ready + 6] = [&] { pads(kNeoGeoPadPressed, kNeoGeoPadReleased); };
+        scripted_actions[ready + 8] = [&] { guest_devices.at(2).sample.buttons = kButtonCross; };
+        scripted_actions[ready + 13] = [&] {
+            pads(kNeoGeoPadReleased, kNeoGeoPadPressed);
+            guest_devices.at(2).sample.buttons = 0;
+        };
+        button(ready + 18, kButtonTouchPad | kButtonL1);
+        button(ready + 20, kButtonDown);
+        button(ready + 22, kButtonCross);
+        button(ready + 24, kButtonDown);
+        scripted_actions[ready + 24] = [&] { SetNeoGeoWorkWord(memory(), kNeoGeoState, 0x9584); };
+        button(ready + 26, kButtonCross);
+        scripted_actions[ready + 27] = [&] { assert(NeoGeoWorkWord(memory(), kNeoGeoState) == 0x3542); };
+        button(ready + 28, kButtonDown);
+        button(ready + 30, kButtonCross);
+        scripted_captures = {{ready, "NG01-gameplay"}, {ready + 6, "NG02-first-controller"},
+                             {ready + 12, "NG03-second-controller"}, {ready + 19, "NG04-pause"}};
+        run();
+        assert(poll_count == ready + 30 && remembered == 1);
+        bool found_save = false, found_state = false;
+        for (const auto& entry : fs::directory_iterator(launch.save_directory)) {
+            if (entry.path().extension() == ".state0") found_state = true;
+            if (entry.path().extension() != ".srm") continue;
+            assert(!found_save && fs::file_size(entry.path()) == 2048);
+            std::ifstream save(entry.path(), std::ios::binary);
+            save.seekg(21);
+            assert(save.get() == 0x6d);
+            found_save = true;
+        }
+        assert(found_save && found_state);
+        std::cout << "PASS: Neo Geo AES production presenter, independent pads, pause, state restore and memory card\n";
         return 0;
     }
 #endif
