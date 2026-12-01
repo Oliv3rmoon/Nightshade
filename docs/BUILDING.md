@@ -498,21 +498,15 @@ EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-se
 
 #### Portable CPU evaluation
 
-The standalone evaluation uses a pinned ARMv7 software interpreter on macOS
-arm64. It checks ARM and Thumb interworking, guest reads and writes, supervisor
-calls, instruction budgets, floating-point state, and two vector memory
-instructions from Ripple Lights.
+The patched software interpreter ran the default optimized Ripple Lights ELF
+from its VitaSDK entry to exit. The standalone diagnostic supplies its Vita
+services and checks all pixels in three 960×544 framebuffers for idle, Cross
+press, and release. The C guest-memory bridge also passed host checks, and the
+freestanding x86-64 interpreter linked against the native PS5 SDK.
 
-```sh
-cargo test --locked --release --manifest-path tools/vita-interpreter-probe/Cargo.toml
-```
-
-The current interpreter reports an undefined instruction for the Thumb-2
-`VDUP.32` and `VMULL.U32` forms emitted by the original Ripple Lights build.
-Integrating it requires additional instruction coverage, shared Vita3K guest
-memory, and CPU thread and exclusive-access semantics. The full diagnostic
-then needs to run through that backend. The native PS5 build needs a
-reproducible SDK link and import audit followed by a console playback test.
+[Reproduce the guest run and SDK link](../tools/vita-interpreter-probe/README.md).
+Vita3K CPU backend selection, thread and memory integration, and console
+playback remain in development.
 
 ### Wii U homebrew host assessment
 
