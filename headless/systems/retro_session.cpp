@@ -9,6 +9,7 @@
 #include "catalog.h"
 #include "directory_fd.h"
 #include "homebrew_dol.h"
+#include "homebrew_ps2.h"
 #include "homebrew_psp.h"
 #include "homebrew_vita.h"
 #include "homebrew_wiiu.h"
@@ -25,6 +26,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -125,8 +127,13 @@ void LimitWiiuDiagnosticOutput(retro_system_av_info& av) {
     av.geometry.max_width = std::min(av.geometry.max_width, 1920u);
     av.geometry.max_height = std::min(av.geometry.max_height, 1080u);
 }
+void LimitPlayDiagnosticOutput(retro_system_av_info& av) {
+    av.geometry.max_width = std::min(av.geometry.max_width, 640u);
+    av.geometry.max_height = std::min(av.geometry.max_height, 448u);
+}
 bool RunsWithoutGameSaves(std::string_view core) {
-    return core == "ppsspp" || core == "azahar" || core == "vita3k" || core == "cemu" || core == "dolphin";
+    return core == "ppsspp" || core == "azahar" || core == "vita3k" || core == "cemu" || core == "dolphin" ||
+           core == "play";
 }
 std::string CreateHomebrewWorkDirectory(const std::string& profile, std::string_view prefix) {
     namespace fs = std::filesystem;
@@ -350,8 +357,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool homebrew_vita = launch.core_id == "vita3k";
     const bool homebrew_wiiu = launch.core_id == "cemu";
     const bool homebrew_dol = launch.core_id == "dolphin";
-    const bool staged_homebrew = homebrew_vita || homebrew_wiiu || homebrew_dol;
-    const auto core_extension = homebrew_vita ? "vpk" : homebrew_wiiu ? "rpx" : "dol";
+    const bool homebrew_ps2 = launch.core_id == "play";
+    const bool staged_homebrew = homebrew_vita || homebrew_wiiu || homebrew_dol || homebrew_ps2;
+    const auto core_extension = homebrew_vita ? "vpk" : homebrew_wiiu ? "rpx" : homebrew_ps2 ? "elf" : "dol";
     const bool transient_homebrew = homebrew3ds || staged_homebrew;
     const bool without_game_saves = RunsWithoutGameSaves(launch.core_id);
     if (without_game_saves && resume) return Fail("Frame resume is unavailable in this homebrew adapter.");
@@ -368,6 +376,19 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     if (homebrew_dol && ((system != Systems::System::gamecube && system != Systems::System::wii) ||
                           LowerExtension(std::filesystem::path(launch.game_path)) != ".dol"))
         return Fail("Choose a GameCube or Wii diagnostic DOL program from its own Library.");
+    if (homebrew_ps2) {
+#if defined(NIGHTSHADE_PLAY_HOST_CHECK) && defined(__APPLE__) && defined(__aarch64__) && !defined(PS5_NATIVE)
+        // Stock Play! uses Foundation's Documents path instead of the libretro save directory.
+        const auto* home = std::getenv("HOME");
+        const auto* foundation_home = std::getenv("CFFIXED_USER_HOME");
+        if (!home || !*home || !foundation_home || std::strcmp(home, foundation_home) != 0)
+            return Fail("Start the PlayStation 2 check with its disposable home directory.");
+        if (system != Systems::System::ps2 || LowerExtension(launch.game_path) != ".elf")
+            return Fail("Choose a PlayStation 2 homebrew ELF from its own Library.");
+#else
+        return Fail("The Play! diagnostic is available through the macOS arm64 host check.");
+#endif
+    }
     const bool probe_firmware = inspect_identity && (sega_cd || neogeo || saturn);
     if (without_game_saves && inspect_identity) return Fail("Save snapshots are unavailable in this homebrew adapter.");
     if (inspect_identity && (launch.save_profile_key.empty() || !identity ||
@@ -460,6 +481,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         if (dreamcast) rom_limit = 16u << 20;
         if (staged_homebrew) rom_limit = 8u << 20;
         if (homebrew_dol) rom_limit = Systems::HomebrewDol::kMaxDolBytes;
+        if (homebrew_ps2) rom_limit = Systems::HomebrewPs2::kMaxElfBytes;
         const auto extension = LowerExtension(game_path);
         const bool psp_pbp = psp && extension == ".pbp";
         if (psp) rom_limit = psp_pbp ? Systems::HomebrewPsp::kMaxPbpBytes : Systems::HomebrewPsp::kMaxElfBytes;
@@ -471,14 +493,16 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
             Fail(std::string(Systems::kPspMediaProblem));
             return failed();
         }
-        if ((read_regular_file || pc_engine || sega_cd || saturn) && (Systems::Describe(system).core != launch.core_id ||
-                                           !Systems::Accepts(system, game_path.filename().string()))) {
+        if ((read_regular_file || pc_engine || sega_cd || saturn) &&
+            ((!homebrew_ps2 && Systems::Describe(system).core != launch.core_id) ||
+             !Systems::Accepts(system, game_path.filename().string()))) {
             if (gamewatch) Fail("Choose an MGW simulator from the Game & Watch library.");
             else if (gearsystem) Fail("Choose a Master System or Game Gear cartridge from its matching library.");
             else if (genesis) Fail("Choose a supported cartridge from the Genesis / Mega Drive library.");
             else if (sega_cd) Fail("Choose a supported disc image from the Sega CD library.");
             else if (neogeo) Fail("Choose a .neo cartridge from the Neo Geo library.");
             else if (saturn) Fail(std::string(Systems::kSaturnMediaProblem));
+            else if (homebrew_ps2) Fail("Choose a PlayStation 2 homebrew ELF from its own Library.");
             else Fail("Choose a supported PC Engine cartridge or CD image from the PC Engine library.");
             return failed();
         }
@@ -614,6 +638,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
             Fail("The Wii U diagnostic program has an invalid RPX header.");
             return failed();
         }
+        if (homebrew_ps2 && !Systems::HomebrewPs2::IsElf(rom_)) {
+            Fail("The PlayStation 2 diagnostic has an invalid R5900 ELF layout.");
+            return failed();
+        }
         if (homebrew_dol) {
             const auto target = Systems::HomebrewDol::Identify(rom_);
             const auto expected = system == Systems::System::wii ? Systems::HomebrewDol::Console::wii :
@@ -671,7 +699,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     if (load_game && transient_homebrew) {
         const auto dolphin_prefix = system == Systems::System::wii ? ".wii-work-" : ".gamecube-work-";
         const auto prefix = homebrew_vita ? ".vita-work-" : homebrew_wiiu ? ".wiiu-work-" :
-                            homebrew_dol ? dolphin_prefix : ".3ds-work-";
+                            homebrew_dol ? dolphin_prefix : homebrew_ps2 ? ".ps2-work-" : ".3ds-work-";
         homebrew_work_directory_ = CreateHomebrewWorkDirectory(launch.save_directory, prefix);
         if (homebrew_work_directory_.empty()) {
             Fail("A private homebrew working directory could not be opened.");
@@ -800,8 +828,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         Fail("The PSP homebrew core must run without persistent game saves or save states.");
         return failed();
     }
-    // The stock Dolphin host core exports save functions. This adapter never uses them.
-    if (transient_homebrew && !homebrew_dol &&
+    // The stock Dolphin and Play! builds export save functions outside the diagnostic scope.
+    if (transient_homebrew && !homebrew_dol && !homebrew_ps2 &&
         (api_.serialize_size() || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) || api_.get_memory_size(RETRO_MEMORY_RTC))) {
         Fail("This homebrew core reported unsupported saves or save states.");
         return failed();
@@ -864,6 +892,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     }
     api_.get_system_av_info(&av_);
     if (homebrew_wiiu) LimitWiiuDiagnosticOutput(av_);
+    if (homebrew_ps2) LimitPlayDiagnosticOutput(av_);
     if (!ValidAV(av_)) { Fail("The emulator returned unsupported video or audio timing."); return failed(); }
     if (staged_homebrew && !hardware_requested_) {
         Fail("The homebrew core did not request an OpenGL context.");
@@ -1270,7 +1299,7 @@ bool Session::OpenFrameResume(const BatterySnapshot::Members& loaded) {
 }
 bool Session::SaveState(unsigned slot) {
     if (!loaded_ || shutdown_ || slot > 9) return Fail("No game or invalid save-state slot.");
-    if (launch_.core_id == "ppsspp" || launch_.core_id == "azahar")
+    if (RunsWithoutGameSaves(launch_.core_id))
         return Fail("Save states are unavailable in this homebrew adapter.");
     if (!AllowsSaveStates()) return Fail("Hardcore mode disables save states.");
     const auto size = api_.serialize_size();
@@ -1308,7 +1337,7 @@ bool Session::SaveState(unsigned slot) {
 }
 bool Session::LoadState(unsigned slot) {
     if (!loaded_ || shutdown_ || slot > 9) return Fail("No game or invalid save-state slot.");
-    if (launch_.core_id == "ppsspp" || launch_.core_id == "azahar")
+    if (RunsWithoutGameSaves(launch_.core_id))
         return Fail("Save states are unavailable in this homebrew adapter.");
     if (!AllowsSaveStates()) return Fail("Hardcore mode disables save states.");
     std::vector<std::uint8_t> bytes;
@@ -1340,6 +1369,7 @@ bool Session::LoadState(unsigned slot) {
     return true;
 }
 bool Session::UndoLoadState() {
+    if (RunsWithoutGameSaves(launch_.core_id)) return Fail("Save states are unavailable in this homebrew adapter.");
     if (!AllowsSaveStates()) return Fail("Hardcore mode disables save states.");
     if (!CanUndoLoadState()) return Fail("Load a save state before using Undo.");
     SavedState previous;
@@ -1660,7 +1690,7 @@ bool Session::Environment(unsigned command, void* data) {
     }
     case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
         if (self->launch_.core_id != "vita3k" && self->launch_.core_id != "cemu" &&
-            self->launch_.core_id != "dolphin") return false;
+            self->launch_.core_id != "dolphin" && self->launch_.core_id != "play") return false;
         *static_cast<unsigned*>(data) = RETRO_HW_CONTEXT_OPENGL_CORE;
         return true;
     case RETRO_ENVIRONMENT_SET_HW_RENDER: {
@@ -1767,6 +1797,14 @@ bool Session::Environment(unsigned command, void* data) {
             else variable->value = nullptr;
             return variable->value != nullptr;
         }
+        if (self->launch_.core_id == "play") {
+            const std::string_view key(variable->key);
+            if (key == "play_res_multi") variable->value = "1x";
+            else if (key == "play_presentation_mode") variable->value = "Fill Screen";
+            else if (key == "play_bilinear_filtering") variable->value = "false";
+            else variable->value = nullptr;
+            return variable->value != nullptr;
+        }
         const auto found = self->options_.find(variable->key);
         variable->value = found == self->options_.end() ? nullptr : found->second.selected.c_str();
         return variable->value != nullptr;
@@ -1776,6 +1814,7 @@ bool Session::Environment(unsigned command, void* data) {
     case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: {
         auto av = *static_cast<retro_system_av_info*>(data);
         if (self->launch_.core_id == "cemu") LimitWiiuDiagnosticOutput(av);
+        if (self->launch_.core_id == "play") LimitPlayDiagnosticOutput(av);
         if (!self->ValidAV(av)) return false;
         // A live hardware target has a fixed allocation for this session.
         if (self->hardware_open_ && (av.geometry.max_width != self->av_.geometry.max_width ||

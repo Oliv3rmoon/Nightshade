@@ -20,6 +20,7 @@
 #define NIGHTSHADE_CORE_POKEMINI 1
 #include "catalog.h"
 #include "config.h"
+#include "homebrew_ps2.h"
 #include "native_firmware.h"
 #include "native_session.h"
 #include "vita_catalog_fixture.h"
@@ -1179,6 +1180,62 @@ static void ArchiveCatalogFormats(const fs::path& base) {
     assert(NativeSetupProblem(System::gamewatch, base.string()).empty());
 }
 
+static void Ps2HomebrewCatalog(const fs::path& base) {
+    const auto folder = base / "ps2-elf-fixtures";
+    const std::vector<Root> roots{{System::ps2, "usb", folder.string()}, {System::nes, "same", folder.string()}};
+    std::string elf(0x200, '\0');
+    const auto put = [](std::string& bytes, std::size_t at, std::uint32_t value, unsigned width = 4) {
+        for (unsigned i = 0; i < width; ++i) bytes[at + i] = static_cast<char>((value >> (8 * i)) & 255);
+    };
+    const char magic[]{0x7f, 'E', 'L', 'F', 1, 1, 1, 0, 1};
+    std::copy(std::begin(magic), std::end(magic), elf.begin());
+    put(elf, 16, 2, 2); put(elf, 18, 8, 2); put(elf, 20, 1);
+    put(elf, 24, 0x00100000); put(elf, 28, 52); put(elf, 32, 0x180);
+    put(elf, 36, 0x20920025); put(elf, 40, 52, 2); put(elf, 42, 32, 2);
+    put(elf, 44, 2, 2); put(elf, 46, 40, 2); put(elf, 48, 3, 2); put(elf, 50, 2, 2);
+    // Match PS2SDK's ABIFLAGS alias within a normal LOAD segment.
+    const std::uint32_t abi[]{0x70000003, 0x120, 0x00100020, 0x00100020, 24, 24, 4, 8};
+    const std::uint32_t load[]{1, 0x100, 0x00100000, 0x00100000, 0x40, 0x80, 5, 0x80};
+    for (unsigned i = 0; i < std::size(load); ++i) {
+        put(elf, 52 + 4 * i, abi[i]);
+        put(elf, 84 + 4 * i, load[i]);
+    }
+    const char names[] = "\0.text\0.shstrtab";
+    std::copy(std::begin(names), std::end(names), elf.begin() + 0x160);
+    const std::uint32_t text[]{1, 1, 6, 0x00100000, 0x100, 0x20, 0, 0, 4, 0};
+    const std::uint32_t strings[]{7, 3, 0, 0, 0x160, sizeof(names), 0, 0, 1, 0};
+    for (unsigned i = 0; i < std::size(text); ++i) {
+        put(elf, 0x1a8 + 4 * i, text[i]);
+        put(elf, 0x1d0 + 4 * i, strings[i]);
+    }
+    const auto valid_elf = [&](const std::string& bytes) {
+        return HomebrewPs2::IsElf({reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()});
+    };
+    assert(valid_elf(elf));
+    auto psp = elf;
+    put(psp, 36, 0x10000001);
+    assert(!valid_elf(psp) && !valid_elf(elf.substr(0, 0x1e0)));
+    Put(folder / "Original Homebrew.ELF", elf);
+    Put(folder / "Portable Title.elf", psp);
+    Put(folder / "Truncated.elf", elf.substr(0, 0x1e0));
+    Put(folder / "Plain Text.elf", "not an executable");
+    Put(folder / "Normal Disc.iso");
+    fs::create_symlink(folder / "Original Homebrew.ELF", folder / "Linked.elf");
+
+    assert(Accepts(System::ps2, "Original Homebrew.ELF") && !Accepts(System::nes, "Original Homebrew.ELF"));
+    const auto scanned = Scan(roots);
+    assert(scanned.issues.empty() && scanned.games.size() == 2);
+    const auto key = Key({System::ps2, "usb", "Original Homebrew.ELF"});
+    const auto game = Resolve(key, roots);
+    assert(game && game->key == key && game->system == System::ps2 && game->format == "ELF" &&
+           game->name == "Original Homebrew" && game->bytes == elf.size() && !game->folder);
+    assert(!NativeCoreIncluded(game->system) && Describe(game->system).status == Status::planned);
+    for (const auto* file : {"Portable Title.elf", "Truncated.elf", "Plain Text.elf", "Linked.elf"})
+        assert(!Resolve(Key({System::ps2, "usb", file}), roots));
+    assert(Resolve(Key({System::ps2, "usb", "Normal Disc.iso"}), roots));
+    std::cout << "PASS: typed PS2SDK ELF catalog and resolution, wrong-media and truncation checks, planned launch gate\n";
+}
+
 static void VitaCatalog(const fs::path& base) {
     using namespace Nightshade::Systems::Test;
     const auto& d = Describe(System::psvita);
@@ -1378,6 +1435,7 @@ int main(int argc, char** argv) {
     const std::string twice = R"({"version":1,"roots":[{"system":"nes","id":"usb","path":"/one"},{"system":"nes","id":"usb","path":"/two"}]})";
     assert(!ParseConfiguration(twice, base.string()).error.empty());
     PlannedSystems(base);
+    Ps2HomebrewCatalog(base);
     VitaCatalog(base);
     DeferredCatalogSystems(base / "deferred");
     PlayStationCatalog(base / "playstation");

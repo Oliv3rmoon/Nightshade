@@ -54,11 +54,11 @@ inline constexpr std::array<Descriptor, 34> kSystems{{
     {System::gamewatch, "gamewatch", "Game & Watch", "Game & Watch", Engine::libretro, "|mgw|zip|7z|", "gw", Status::development},
     {System::ique, "ique", "iQue Player", "iQue Player", Engine::libretro, "|z64|n64|v64|", "mupen64plus_next"},
     // Planned: listed and refused at launch until their engines exist (NativeCoreIncluded).
-    // Single-file images only; a .cue/.mds companion is not listed, so a single-track .bin/.cue
-    // is one game. These extensions are generic: BIOS dumps and memory-card images share them.
+    // Disc images and structurally recognized standalone PS2SDK ELF homebrew.
+    // A .cue/.mds companion is part of its disc. BIOS and memory-card dumps can share disc suffixes.
     // Before any PS2 engine may start a file, check that it is a real disc image (ISO9660
     // header or SYSTEM.CNF).
-    {System::ps2, "ps2", "PlayStation 2", "PS2", Engine::pcsx2, "|iso|chd|cso|zso|gz|bin|img|mdf|nrg|", "pcsx2"},
+    {System::ps2, "ps2", "PlayStation 2", "PS2", Engine::pcsx2, "|iso|chd|cso|zso|gz|bin|img|mdf|nrg|elf|", "pcsx2"},
     // Also PS3_GAME/PARAM.SFO (disc) and PARAM.SFO + USRDIR/EBOOT.BIN (installed) folders.
     {System::ps3, "ps3", "PlayStation 3", "PS3", Engine::rpcs3, "|iso|", "rpcs3"},
     // Disc systems list the cue or other descriptor when tracks are separate files.
