@@ -303,6 +303,8 @@ Open a classic game's **Game settings** from the Library or its pause menu. Pres
 
 A game's own choices take precedence over the current player's system defaults. When neither scope has a choice, Nightshade uses the factory value. The game settings screen marks inherited values as **System default**. **Reset game settings to system defaults** clears the game's core and picture overrides. **Reset system defaults to factory values** clears the player's defaults for that system. Button mapping has its own reset.
 
+For Nintendo DS, open the **Audio** category to choose **Sound interpolation** before launch. None matches the original DS audio. Linear, Cosine, Cubic, and Gaussian smooth the sound between samples.
+
 ## Video profiles
 
 A video profile sets several of the Video and Performance settings at once: **Settings > Video > Video profile** for every game, and **Video profile** in a game's own Video (or its Quick settings) for one game.

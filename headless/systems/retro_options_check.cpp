@@ -3,6 +3,7 @@
 // Exercise the real session through the libretro environment contract. No game or firmware assets.
 #include "retro_session.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -391,6 +392,37 @@ int main(int argc, char** argv) {
     std::cout << "PASS: classic player-one mapping migration, profile and game isolation, atomic failure and reset\n";
     CheckSystemDefaults(base, api, host, launch);
     std::cout << "PASS: per-system core and picture defaults, factory/game reset, read-only inspection, profile and system isolation, stale writes and symlink refusal\n";
+
+    {
+        auto ds_api = api;
+        ds_api.set_environment = [](retro_environment_t) { assert(false); };
+        ds_api.init = [] { assert(false); };
+        auto ds = launch;
+        ds.core_id = "melondsds";
+        ds.game_key = "nightshade-system:ds:fixture:first.nds";
+        ds.game_path = (base / "ds-audio/no-game.nds").string();
+        ds.save_profile_key = "player-one";
+        ds.save_directory = (base / "ds-audio/saves").string();
+        ds.system_directory = (base / "ds-audio/bios").string();
+        ds.settings_directory = (base / "ds-audio/config").string();
+        constexpr char sound[] = "melonds_audio_interpolation";
+        Session session(host);
+        const auto chosen = [&] {
+            const auto options = session.Options();
+            const auto option = std::find_if(options.begin(), options.end(), [&](const auto& value) { return value.key == sound; });
+            assert(option != options.end() && option->values.size() == 5);
+            return option->next_launch;
+        };
+        assert(session.InspectOptions(ds_api, ds) && chosen() == "disabled");
+        assert(!fs::exists(base / "ds-audio"));
+        assert(session.SaveOption(sound, "cubic", OptionScope::system));
+        assert(chosen() == "cubic");
+        assert(session.SaveOption(sound, "gaussian") && chosen() == "gaussian");
+        ds.game_key = "nightshade-system:ds:fixture:second.nds";
+        assert(session.InspectOptions(ds_api, ds) && chosen() == "cubic");
+        assert(!fs::exists(ds.save_directory) && !fs::exists(ds.system_directory));
+        std::cout << "PASS: DS sound interpolation in cold game settings, with system defaults and per-game overrides\n";
+    }
 
     struct PortsHost : TestHost {
         std::vector<unsigned> reads, rumbles;

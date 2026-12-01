@@ -5,7 +5,7 @@
 
 namespace Nightshade::Retro {
 // melonDS DS registers options only inside LoadGame, and set_environment creates
-// directories. These six setup controls are an explicit frontend adapter for the
+// directories. These setup controls are an explicit frontend adapter for the
 // pinned core. The real-core check verifies every value/default against live metadata.
 // Full dynamic options remain available in pause/recovery after a launch attempt.
 inline std::vector<CoreOption> DSPrelaunchOptions() {
@@ -20,8 +20,10 @@ inline std::vector<CoreOption> DSPrelaunchOptions() {
          {{"auto", "Use host"}, {"en", "English"}, {"ja", "Japanese"}, {"fr", "French"}, {"de", "German"}, {"it", "Italian"}, {"es", "Spanish"}, {"default", "Use firmware setting"}}},
         {"melonds_jit_enable", "CPU JIT", "Use the core's native-code recompiler, or its interpreter. Applies next launch.", "Processor", "enabled", {}, {},
          {{"disabled", "Disabled"}, {"enabled", "Enabled"}}},
-        {"melonds_touch_mode", "Stylus input", "Auto switches between the controller's right stick and touchpad. Pointer uses the touchpad; Joystick uses the right stick.", "Controls", "auto", {}, {},
-         {{"joystick", "Joystick"}, {"touch", "Pointer"}, {"auto", "Auto"}}}
+        {"melonds_touch_mode", "Stylus input", "Auto switches between the controller's right stick and touchpad. Pointer uses the touchpad. Joystick uses the right stick.", "Controls", "auto", {}, {},
+         {{"joystick", "Joystick"}, {"touch", "Pointer"}, {"auto", "Auto"}}},
+        {"melonds_audio_interpolation", "Sound interpolation", "Smooths the sound between samples. None matches the original DS hardware.", "Audio", "disabled", {}, {},
+         {{"disabled", "None"}, {"linear", "Linear"}, {"cosine", "Cosine"}, {"cubic", "Cubic"}, {"gaussian", "Gaussian"}}}
     };
 }
 }
