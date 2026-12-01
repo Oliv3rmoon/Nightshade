@@ -3,7 +3,7 @@
 ProsperoEden is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). It
 builds on the following projects, each under its own license.
 
-## Launcher and catalog source notices
+## Launcher, catalog, and diagnostics source notices
 
 - **[PlayTendoh](https://github.com/premohq/PlayTendoh)** by premohq and
   contributors, GPL-3.0-or-later. The following adaptations use source from
@@ -27,6 +27,8 @@ builds on the following projects, each under its own license.
   - Accessibility rules from `port/app/menu_access.h` and
     `port/app/menu_canvas.h` in `headless/systems/pause_menu_access.h` and
     `headless/systems/native_session.cpp`.
+  - Symbol parsing and function-range lookup in `tools/symbolize-crash.py`, adapted from
+    [`tools/triage/symbols.py` at `1bd959a97f74f41cfbe73b754863f63d4da2dcb6`](https://github.com/premohq/PlayTendoh/blob/1bd959a97f74f41cfbe73b754863f63d4da2dcb6/tools/triage/symbols.py).
   Nightshade modified these sources through 30 November 2026. The adaptations
   are distributed under GPL-3.0-or-later with the notice in [LICENSE](LICENSE).
 

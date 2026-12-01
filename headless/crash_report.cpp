@@ -36,6 +36,8 @@ std::uintptr_t eden_guest_write_refused(unsigned* why, unsigned* state) noexcept
 // The app's code, from the link (tools/unwind.ld).
 extern const char __eden_text_start[];
 extern const char __eden_text_end[];
+extern const unsigned char __eden_build_note_start[];
+extern const unsigned char __eden_build_note_end[];
 }
 
 namespace Eden::Crash {
@@ -78,6 +80,7 @@ std::time_t started_at = 0;
 long utc_offset = 0;
 char logs[200];
 char version[40];
+char build_id[41];
 char sessions[2][400];
 std::atomic<unsigned> session_now{0};
 std::atomic<bool> reported{false};  // the report is written: the helper threads act
@@ -314,7 +317,13 @@ void Compose(const Kind* kind, int code, std::uint64_t address, const Registers&
     t.Put(version);
     t.Put(" (code size 0x");
     t.Hex(CodeEnd() - CodeStart());
-    t.Put(")\ntime: ");
+    t.Put(")\n");
+    if (build_id[0]) {
+        t.Put("build-id: ");
+        t.Put(build_id);
+        t.Put('\n');
+    }
+    t.Put("time: ");
     t.Dec(static_cast<std::uint64_t>(stamp.year), 4);
     t.Put('-');
     t.Dec(stamp.month, 2);
@@ -589,6 +598,21 @@ void CopyText(char* target, std::size_t size, const char* text) noexcept {
     target[length] = '\0';
 }
 
+void ReadBuildId() noexcept {
+    // ELF64 little-endian: name size, descriptor size, GNU build-id type, and owner.
+    constexpr unsigned char header[]{4, 0, 0, 0, 20, 0, 0, 0, 3, 0, 0, 0, 'G', 'N', 'U', 0};
+    const auto first = reinterpret_cast<std::uintptr_t>(__eden_build_note_start);
+    const auto last = reinterpret_cast<std::uintptr_t>(__eden_build_note_end);
+    if (last - first != sizeof(header) + 20 ||
+        std::memcmp(__eden_build_note_start, header, sizeof(header)) != 0) return;
+    constexpr char digits[] = "0123456789abcdef";
+    for (unsigned i = 0; i < 20; ++i) {
+        const unsigned char byte = __eden_build_note_start[sizeof(header) + i];
+        build_id[2 * i] = digits[byte >> 4];
+        build_id[2 * i + 1] = digits[byte & 15];
+    }
+}
+
 } // namespace
 
 bool Readable(const void* address, std::size_t bytes) noexcept {
@@ -600,6 +624,7 @@ void Install(const std::string& logs_folder, const char* app_version, bool resta
     if (installed) return;
     CopyText(logs, sizeof(logs), logs_folder.c_str());
     CopyText(version, sizeof(version), app_version);
+    ReadBuildId();
     CopyText(sessions[0], sizeof(sessions[0]), "starting");
     restarted_process = restarted;
     started_at = std::time(nullptr);
