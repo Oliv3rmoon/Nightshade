@@ -1,0 +1,85 @@
+diff --git a/src/core/config.c b/src/core/config.c
+index 0388c9f..d548aee 100644
+--- a/src/core/config.c
++++ b/src/core/config.c
+@@ -171,6 +171,10 @@ void mCoreConfigDeinit(struct mCoreConfig* config) {
+ bool mCoreConfigLoad(struct mCoreConfig* config) {
+ 	char path[PATH_MAX + 1];
+ 	mCoreConfigDirectory(path, PATH_MAX);
++	if (!path[0]) {
++		/* Nightshade 2026-11-11: no configuration folder (PS5); the frontend supplies the settings. */
++		return false;
++	}
+ 	strncat(path, PATH_SEP "config.ini", PATH_MAX - strlen(path));
+ 	return mCoreConfigLoadPath(config, path);
+ }
+@@ -178,6 +182,9 @@ bool mCoreConfigLoad(struct mCoreConfig* config) {
+ bool mCoreConfigSave(const struct mCoreConfig* config) {
+ 	char path[PATH_MAX + 1];
+ 	mCoreConfigDirectory(path, PATH_MAX);
++	if (!path[0]) {
++		return false;
++	}
+ 	strncat(path, PATH_SEP "config.ini", PATH_MAX - strlen(path));
+ 	return mCoreConfigSavePath(config, path);
+ }
+@@ -255,6 +262,12 @@ void mCoreConfigDirectory(char* out, size_t outLength) {
+ 		}
+ 	}
+ 	WideCharToMultiByte(CP_UTF8, 0, wpath, -1, out, outLength, 0, 0);
++#elif defined(__PROSPERO__)
++	/* Nightshade 2026-11-11: the PS5 has no HOME or XDG_CONFIG_HOME, and the libretro frontend
++	 * supplies the system and save folders. An empty result means "no configuration folder". */
++	if (outLength) {
++		out[0] = '\0';
++	}
+ #elif defined(PSP2)
+ 	snprintf(out, outLength, "ux0:data/%s", projectName);
+ 	sceIoMkdir(out, 0777);
+@@ -297,7 +310,8 @@ void mCoreConfigPortableIniPath(char* out, size_t outLength) {
+ 	}
+ 	WideCharToMultiByte(CP_UTF8, 0, wpath, -1, out, outLength, 0, 0);
+ 	StringCchCatA(out, outLength, PATH_SEP "portable.ini");
+-#elif defined(PSP2) || defined(GEKKO) || defined(__SWITCH__) || defined(__3DS__)
++#elif defined(PSP2) || defined(GEKKO) || defined(__SWITCH__) || defined(__3DS__) || defined(__PROSPERO__)
++	/* Nightshade 2026-11-11: no portable.ini on PS5, so getcwd is never called there. */
+ 	UNUSED(outLength);
+ 	out[0] = '\0';
+ #else
+diff --git a/src/gb/core.c b/src/gb/core.c
+index 32fe3ed..43f30b8 100644
+--- a/src/gb/core.c
++++ b/src/gb/core.c
+@@ -673,7 +673,9 @@ static void _GBCoreReset(struct mCore* core) {
+ 				bios = NULL;
+ 			}
+ 		}
+-#if defined(ENABLE_VFS) && defined(ENABLE_DIRECTORIES)
++		/* Nightshade 2026-11-11: PS5 has no configuration folder; BIOS files come from the
++		 * frontend's system folder (libretro.c), not from <empty>/gb_bios.bin at the root. */
++#if defined(ENABLE_VFS) && defined(ENABLE_DIRECTORIES) && !defined(__PROSPERO__)
+ 		if (!found) {
+ 			char path[PATH_MAX];
+ 			mCoreConfigDirectory(path, PATH_MAX);
+diff --git a/src/gba/core.c b/src/gba/core.c
+index 8450f0d..4b85c5a 100644
+--- a/src/gba/core.c
++++ b/src/gba/core.c
+@@ -822,6 +822,9 @@ static void _GBACoreReset(struct mCore* core) {
+ 				bios = NULL;
+ 			}
+ 		}
++		/* Nightshade 2026-11-11: PS5 has no configuration folder; BIOS files come from the
++		 * frontend's system folder (libretro.c), not from <empty>/gba_bios.bin at the root. */
++#ifndef __PROSPERO__
+ 		if (!found) {
+ 			char path[PATH_MAX];
+ 			mCoreConfigDirectory(path, PATH_MAX);
+@@ -834,6 +837,7 @@ static void _GBACoreReset(struct mCore* core) {
+ 				bios = NULL;
+ 			}
+ 		}
++#endif
+ 		if (found && bios) {
+ 			GBALoadBIOS(gba, bios);
+ 		}

@@ -2849,3 +2849,146 @@ msgstr "Henüz favori yok. Hızlı ayarlar'dan ekleyin."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Oyunu Kütüphane'de Favoriler altında gösterir."
+
+msgid "All systems"
+msgstr "Tüm sistemler"
+
+msgid "Choose a system"
+msgstr "Bir sistem seçin"
+
+msgid "Experimental"
+msgstr "Deneysel"
+
+msgid "Remove from favorites"
+msgstr "Favorilerden kaldır"
+
+msgid "Add to favorites"
+msgstr "Favorilere ekle"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Otomatik kapak geri yüklendi."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Geri / iptal"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "İptal istendi. Kapak işleminin bitmesi bekleniyor..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Bu oyun için yerel bir görsel seçip önizleyin veya otomatik kapağını geri yükleyin."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Bir konum seçin"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Görsel seç"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "KAPAK GÖRSELİ"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Kapak görseli"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "GEÇERLİ OTOMATİK KAPAK"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "GEÇERLİ ÖZEL KAPAK"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Özel kapak kaydedildi. Orijinal görsel korundu."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Önceki kapak işlemi tamamlanıyor. Yeniden deneyin."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Klasör sınırına ulaşıldı. Tüm görselleri görmek için daha az dosya içeren bir klasör kullanın."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "GÖRSEL"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Görsel açılamadı"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "GÖRSEL ÖNİZLEMESİ"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Konumlar"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Henüz kapak yok"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Burada klasör veya desteklenen görsel yok."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Aç / önizle"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Önizlemek için önce bir görsel açın."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Bir görsel açın, önizlemeyi kontrol edin ve Görseli kullan seçeneğini seçin. En fazla 16 MiB / 16 megapiksel."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - oranları korunarak sığdırılır"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Yalnızca önizleme. Bu kapağı kaydetmek için Görseli kullan seçeneğini seçin."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Klasör okunuyor..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Otomatik kapak geri yükleniyor..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Kapak kaydediliyor..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Oyundan alınan veya eşlik eden dosyadaki kapağı geri yüklemek için Otomatik seçeneğini tekrar seçin."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Kapak değiştirilemedi. Yeniden deneyin."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Kapak klasörü okunamadı."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Bu oyun zaten otomatik kapağını kullanıyor."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Görseli kullan"

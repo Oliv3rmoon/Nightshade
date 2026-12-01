@@ -37,6 +37,7 @@ enum QuickRow : int
     // Nightshade's layout (Theme::showcase): the game among the Library's favorites, a row of its
     // own after the overlay's (before frame generation).
     quick_favorite = kQuickRows,
+    quick_cover,
 };
 constexpr int kFavoriteRow = quick_frame_gen;
 
@@ -68,12 +69,13 @@ int cycle(int value, int count, int step)
 int Launcher::quick_rows() const
 {
     return (services_.frame_gen_state() == 0 && services_.mihawkgen_state() == 0 ? kQuickRows - 1 : kQuickRows) +
-           (th().showcase ? 1 : 0);
+           (th().showcase ? 1 : 0) + 1;
 }
 
 // What a row of Quick settings is: its place, with Nightshade's Favorite row before frame generation.
-static int quick_kind(int row)
+static int quick_kind(int row, int rows)
 {
+    if (row == rows-1) return quick_cover;
     if (!th().showcase || row < kFavoriteRow)
         return row;
     return row == kFavoriteRow ? quick_favorite : row - 1;
@@ -87,8 +89,13 @@ void Launcher::open_quick(int index, bool after_failure)
         return;
     }
     const Game &game = games_[static_cast<std::size_t>(index)];
+    if (game.system != Nightshade::Systems::System::switch1) {
+        open_system_game(index);
+        return;
+    }
     // As the game's settings page: a game that is not on the console has none yet.
-    if (game.remote || game.title_id == 0)
+    if (!game.remote && game.title_id == 0) { open_system_game(index); return; }
+    if (game.remote)
     {
         say(game.remote ? tr("Download the game to change its settings.")
                         : tr("This game's settings cannot be saved (no title ID)."),
@@ -183,7 +190,8 @@ void Launcher::press_quick(Key key)
     default:
         return;
     }
-    const int row = quick_kind(std::clamp(quick_rows_.selected, 0, quick_rows() - 1));
+    const int row = quick_kind(std::clamp(quick_rows_.selected, 0, quick_rows() - 1), quick_rows());
+    if (row == quick_cover) { if (key == Key::cross || key == Key::right) open_cover_art(game); return; }
     if (row == quick_favorite)
     {
         message_.clear();
@@ -289,7 +297,7 @@ void Launcher::draw_quick(Canvas &c, float open)
         y += 40.0f * static_cast<float>(std::max(1, lines)) + 10.0f;
     }
     const int rows = quick_rows();
-    const int focused = quick_kind(std::clamp(quick_rows_.selected, 0, rows - 1));
+    const int focused = quick_kind(std::clamp(quick_rows_.selected, 0, rows - 1), rows);
     const bool docked = game_docked_;
     std::string about;
     bool warning = false;
@@ -302,6 +310,9 @@ void Launcher::draw_quick(Canvas &c, float open)
     {
         switch (focused)
         {
+        case quick_cover:
+            about = tr("Choose a local image for this game, preview it, or restore its automatic cover.");
+            break;
         case quick_play:
             about = fill(tr("Starts with: {0}"), {session_line(game_settings_, docked)});
             break;
@@ -362,7 +373,7 @@ void Launcher::draw_quick(Canvas &c, float open)
         (method == 0 ? services_.frame_gen_state() : services_.mihawkgen_state()) != 2;
     for (int place = quick_rows_.first_row(); place <= quick_rows_.last_row() && place < rows; ++place)
     {
-        const int row = quick_kind(place);
+        const int row = quick_kind(place, rows);
         const float top = row_top(place);
         const bool on = place == std::clamp(quick_rows_.selected, 0, rows - 1);
         const float line = baseline(top, kRowHeight, t.size_text);
@@ -388,6 +399,8 @@ void Launcher::draw_quick(Canvas &c, float open)
         bool locked = false;
         switch (row)
         {
+        case quick_cover:
+            name = tr("Cover art"); value = tr("Choose image"); break;
         case quick_profile:
         {
             name = tr("Video profile");

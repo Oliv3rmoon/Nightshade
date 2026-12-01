@@ -4,7 +4,8 @@
 
 #include "diagnostics.h"
 
-std::string SelectProsperoEdenGame(const std::string&) {
+std::string SelectProsperoEdenGame(Eden::Multiplayer::RoomClient&, const std::string&, bool* system_settings) {
+    if (system_settings) *system_settings = false;
     Eden::Report("menu", "This build has no launcher (it needs the PS5 OpenGL SDK)");
     return {};
 }

@@ -2849,3 +2849,146 @@ msgstr "Belum ada kegemaran. Tambah dari Tetapan pantas."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Memaparkan game di bawah Kegemaran dalam Perpustakaan."
+
+msgid "All systems"
+msgstr "Semua sistem"
+
+msgid "Choose a system"
+msgstr "Pilih sistem"
+
+msgid "Experimental"
+msgstr "Eksperimen"
+
+msgid "Remove from favorites"
+msgstr "Alih keluar daripada kegemaran"
+
+msgid "Add to favorites"
+msgstr "Tambah ke kegemaran"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Kulit automatik dipulihkan."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Kembali / batal"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Pembatalan diminta. Menunggu operasi kulit selesai..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Pilih imej setempat untuk permainan ini, lihat pratontonnya atau pulihkan kulit automatik."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Pilih lokasi"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Pilih imej"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "IMEJ KULIT"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Imej kulit"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "KULIT AUTOMATIK SEMASA"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "KULIT TERSUAI SEMASA"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Kulit tersuai disimpan. Imej asal dikekalkan."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Operasi kulit sebelumnya sedang diselesaikan. Cuba lagi."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Had folder dicapai. Gunakan folder yang lebih kecil untuk melihat semua imej."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "IMEJ"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Imej tidak dapat dibuka"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "PRATONTON IMEJ"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Lokasi"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Belum ada kulit"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Tiada folder atau imej yang disokong di sini."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Buka / pratonton"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Buka imej untuk melihat pratontonnya dahulu."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Buka imej, semak pratontonnya, kemudian pilih Guna imej. Maksimum 16 MiB / 16 megapiksel."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - muat tanpa diregangkan"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Pratonton sahaja. Pilih Guna imej untuk menyimpan kulit ini."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Sedang membaca folder..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Sedang memulihkan kulit automatik..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Sedang menyimpan kulit..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Pilih Automatik sekali lagi untuk memulihkan kulit yang diekstrak atau disimpan bersama fail permainan."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Kulit tidak dapat ditukar. Cuba lagi."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Folder kulit tidak dapat dibaca."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Permainan ini sudah menggunakan kulit automatiknya."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Guna imej"

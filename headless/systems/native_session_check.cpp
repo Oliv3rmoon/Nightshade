@@ -1,0 +1,358 @@
+// SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The production session loop/rendering/audio with only PS5 device calls replaced.
+// This is host evidence; it cannot qualify the console's GPU/audio drivers.
+#include "native_session.cpp"
+#include "diagnostic_rom.h"
+#include "diagnostic_nes.h"
+#include "diagnostic_snes.h"
+#include "diagnostic_ds.h"
+#include "diagnostic_n64.h"
+#include <cassert>
+#include <fstream>
+#include <iostream>
+#include <EGL/eglext.h>
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
+
+namespace {
+unsigned poll_count = 0, swaps = 0, remembered = 0;
+std::atomic<std::uint64_t> audio_energy{0};
+std::string output_path;
+bool saving_blocked = false;
+bool disk_mode = false;
+bool snes_mode = false;
+bool ds_mode = false;
+unsigned initial_disk_status = 0;
+std::vector<std::uint32_t> scripted_buttons;
+std::map<unsigned, std::function<void()>> scripted_actions;
+std::map<unsigned, std::string> scripted_captures;
+void Capture(const std::string& name) {
+    std::vector<unsigned char> pixels(1280 * 720 * 4);
+    glReadPixels(0, 0, 1280, 720, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    assert(glGetError() == GL_NO_ERROR);
+    const auto maximum = *std::max_element(pixels.begin(), pixels.end());
+    assert(maximum == 255);
+    stbi_flip_vertically_on_write(1);
+    assert(stbi_write_png((output_path + "/" + name + ".png").c_str(), 1280, 720, 4, pixels.data(), 1280*4));
+}
+}
+
+extern "C" {
+std::int32_t sceUserServiceInitialize(void*) { return 0; }
+std::int32_t sceUserServiceTerminate() { return 0; }
+std::int32_t sceUserServiceGetInitialUser(std::int32_t* user) { *user = 1; return 0; }
+std::int32_t scePadInit() { return 0; }
+std::int32_t scePadGetHandle(std::int32_t, std::int32_t, std::int32_t) { return -1; }
+std::int32_t scePadOpen(std::int32_t, std::int32_t, std::int32_t, const void*) { return 1; }
+std::int32_t scePadClose(std::int32_t) { return 0; }
+std::int32_t scePadSetVibrationMode(std::int32_t, std::int32_t) { return 0; }
+std::int32_t scePadGetControllerInformation(std::int32_t, ps5::pad::ControllerInformation* info) {
+    *info={}; info->touchpad.resolution_x=1920; info->touchpad.resolution_y=942; return 0;
+}
+std::int32_t scePadSetVibration(std::int32_t, const ps5::pad::Vibration*) { return 0; }
+std::int32_t scePadReadState(std::int32_t, ps5::pad::Data* pad) {
+    using namespace ps5::pad;
+    *pad = neutral_data(); pad->connected = 1;
+    ++poll_count;
+    if (!scripted_buttons.empty()) {
+        assert(poll_count <= scripted_buttons.size());
+        pad->buttons = scripted_buttons[poll_count - 1];
+        if (scripted_actions.contains(poll_count)) scripted_actions.at(poll_count)();
+        return 0;
+    }
+    if (ds_mode && poll_count >= 5 && poll_count <= 28) {
+        const auto api = Nightshade::Systems::CoreApi("melondsds");
+        const auto* ram = static_cast<const std::uint32_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+        const auto value = [&](unsigned offset) { assert(ram); return ram[(0xff000+offset)/4]; };
+        if (poll_count >= 5 && poll_count <= 7) pad->buttons = kButtonCircle;
+        if (poll_count == 7) assert(value(12) & 1);
+        if (poll_count >= 9 && poll_count <= 12) {
+            pad->touch.count=1; pad->touch.points[0].x=320; pad->touch.points[0].y=235;
+        }
+        if (poll_count == 12) assert(value(0)==1 && value(4)>500 && value(4)<850 && value(8)>600 && value(8)<950);
+        if (poll_count == 15) pad->buttons = kButtonR3;
+        if (poll_count == 18) { retro_system_av_info av{}; api.get_system_av_info(&av); assert(av.geometry.base_width==512 && av.geometry.base_height==192); }
+        if (poll_count >= 20 && poll_count <= 23) {
+            pad->touch.count=1; pad->touch.points[0].x=1440; pad->touch.points[0].y=706;
+        }
+        if (poll_count == 23) assert(value(0)==1 && value(4)>2800 && value(4)<3300 && value(8)>2100 && value(8)<2500);
+        if (poll_count >= 24 && poll_count <= 28) { pad->buttons=kButtonR2; pad->right_stick.x=0; }
+        if (poll_count == 28) assert(value(0)==1 && value(4)<2800);
+    }
+    if (disk_mode && (poll_count == 30 || poll_count == 47 || poll_count == 60 || poll_count == 72)) {
+        auto* ram = static_cast<std::uint8_t*>(Nightshade::Systems::CoreApi("fceumm").get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+        assert(ram);
+        if (poll_count == 30) initial_disk_status = ram[2] & 1;
+        else assert((ram[2] & 1) == (poll_count == 60 ? initial_disk_status : 1 - initial_disk_status));
+    }
+    if (poll_count == 31) pad->buttons = kButtonTouchPad | kButtonL1;
+    if (poll_count == 33 || poll_count == 37 || poll_count == 41) pad->buttons = kButtonDown;
+    if (poll_count == 35 || poll_count == 39 || (!disk_mode && poll_count == 43)) pad->buttons = kButtonCross;
+    if (disk_mode) {
+        if (poll_count == 43 || poll_count == 50 || poll_count == 62) pad->buttons = kButtonDown;
+        if (poll_count == 56 || poll_count == 68 || poll_count == 74) pad->buttons = kButtonUp;
+        if (poll_count == 48 || poll_count == 54 || poll_count == 60 || poll_count == 66 || poll_count == 72)
+            pad->buttons = kButtonTouchPad | kButtonL1;
+        if (poll_count == 45 || poll_count == 52 || poll_count == 58 || poll_count == 64 || poll_count == 70 || poll_count == 76)
+            pad->buttons = kButtonCross;
+    }
+    // In the failure case, the save-and-return action must retain the session.
+    if (saving_blocked && poll_count == (disk_mode ? 78 : 45)) {
+        Capture(ds_mode ? "DS04-save-error-preserves-session" : snes_mode ? "SN04-save-error-preserves-session" : "S04-save-error-preserves-session");
+        for (const auto& entry : std::filesystem::directory_iterator(output_path + "/saves"))
+            if (entry.path().extension() == ".pending") std::filesystem::remove(entry.path());
+    }
+    if (saving_blocked && poll_count == (disk_mode ? 80 : 47)) pad->buttons = kButtonCross;
+    assert(poll_count < 100); // a broken return-to-library path cannot hang the check
+    return 0;
+}
+int sceAudioOutInit() { return 0; }
+int sceAudioOutOpen(int, int, int, unsigned, unsigned, unsigned) { return 1; }
+int sceAudioOutOutput(int, const void* samples) {
+    const auto* data = static_cast<const std::int16_t*>(samples);
+    if (data) for (unsigned i = 0; i < 512; ++i) audio_energy += std::abs(static_cast<int>(data[i]));
+    std::this_thread::sleep_for(std::chrono::microseconds(5333));
+    return 0;
+}
+int sceAudioOutClose(int) { return 0; }
+int sceKernelUsleep(unsigned us) { std::this_thread::sleep_for(std::chrono::microseconds(us)); return 0; }
+}
+
+namespace pe::ps5 {
+Display::~Display() { close(); }
+bool Display::open(int, int) {
+    width_ = 1280; height_ = 720;
+    display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    EGLint major, minor, count;
+    if (!eglInitialize(display_, &major, &minor) || !eglBindAPI(EGL_OPENGL_API)) return false;
+    const EGLint attributes[]{EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
+        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
+    EGLConfig config;
+    if (!eglChooseConfig(display_, attributes, &config, 1, &count) || !count) return false;
+    const EGLint surface[]{EGL_WIDTH, width_, EGL_HEIGHT, height_, EGL_NONE};
+    surface_ = eglCreatePbufferSurface(display_, config, surface);
+    const EGLint context[]{EGL_CONTEXT_MAJOR_VERSION, 4, EGL_CONTEXT_MINOR_VERSION, 5,
+        EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT, EGL_NONE};
+    context_ = eglCreateContext(display_, config, EGL_NO_CONTEXT, context);
+    return context_ != EGL_NO_CONTEXT && eglMakeCurrent(display_, surface_, surface_, context_);
+}
+bool Display::swap() {
+    glFinish(); assert(glGetError() == GL_NO_ERROR); ++swaps;
+    if (!scripted_buttons.empty()) {
+        if (scripted_captures.contains(poll_count)) Capture(scripted_captures.at(poll_count));
+        return true;
+    }
+    if (poll_count == 25) Capture(ds_mode ? "DS01-gameplay" : snes_mode ? "SN01-gameplay" : "S01-gameplay");
+    if (poll_count == 32) Capture(ds_mode ? "DS02-pause" : snes_mode ? "SN02-pause" : "S02-pause");
+    if (poll_count == 40) Capture(ds_mode ? "DS03-restored-state" : snes_mode ? "SN03-restored-state" : "S03-restored-state");
+    if (disk_mode && poll_count == 44) Capture("F01-disk-actions");
+    if (disk_mode && poll_count == 71) Capture("F02-disk-feedback");
+    return true;
+}
+void Display::close() {
+    if (display_ == EGL_NO_DISPLAY) return;
+    eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    if (context_ != EGL_NO_CONTEXT) eglDestroyContext(display_, context_);
+    if (surface_ != EGL_NO_SURFACE) eglDestroySurface(display_, surface_);
+    eglTerminate(display_);
+    display_ = EGL_NO_DISPLAY; context_ = EGL_NO_CONTEXT; surface_ = EGL_NO_SURFACE;
+}
+}
+
+int main(int argc, char** argv) {
+    assert(argc == 4);
+    output_path = argv[2];
+    std::filesystem::create_directories(output_path + "/saves");
+#ifdef NIGHTSHADE_CORE_MUPEN64PLUS_NEXT
+    const std::string system = "n64", core = "mupen64plus_next";
+    const auto rom = Nightshade::Retro::Test::DiagnosticN64();
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::n64));
+#elif defined(NIGHTSHADE_CORE_FCEUMM)
+    const std::string system = argv[3], core = "fceumm";
+    disk_mode = system == "fds";
+    const auto rom = disk_mode ? Nightshade::Retro::Test::DiagnosticFDS() : Nightshade::Retro::Test::DiagnosticNES();
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::nes));
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::fds));
+#elif defined(NIGHTSHADE_CORE_MELONDSDS)
+    const std::string system = "ds", core = "melondsds";
+    ds_mode = true;
+    const auto rom = Nightshade::Retro::Test::DiagnosticDS();
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::nds));
+#elif defined(NIGHTSHADE_CORE_BSNES)
+    const std::string system = "snes", core = "bsnes";
+    snes_mode = true;
+    const auto rom = Nightshade::Retro::Test::DiagnosticSNES();
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::snes));
+#else
+    const std::string system = "gb", core = "mgba";
+    const auto rom = Nightshade::Retro::Test::DiagnosticGB();
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::gb));
+#endif
+    const auto rom_path = output_path + "/diagnostic." + (ds_mode ? "nds" : snes_mode ? "sfc" : system);
+    { std::ofstream file(rom_path, std::ios::binary); file.write(reinterpret_cast<const char*>(rom.data()), rom.size()); }
+    Nightshade::Systems::Game game;
+    game.system = Nightshade::Systems::Find(system)->system;
+    game.name = "Nightshade diagnostic cartridge";
+    Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:diagnostic." + system, core, "host-check",
+        output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
+    if (ds_mode) {
+        std::filesystem::create_directories(launch.system_directory);
+        launch.options={{"melonds_console_mode","ds"}, {"melonds_sysfile_mode","builtin"},
+            {"melonds_boot_mode","direct"}, {"melonds_network_mode","disabled"},
+            {"melonds_screen_layout1","top-bottom"}, {"melonds_screen_gap","0"},
+            {"melonds_touch_mode","auto"}, {"melonds_number_of_screen_layouts","2"},
+            {"melonds_screen_layout2","left-right"}};
+    }
+    // Configuration is reachable with absent media/firmware and does not start gameplay,
+    // write saves, emit audio or count as a recently played game.
+    {
+        using namespace ps5::pad;
+        using namespace Nightshade::Retro;
+        struct ProbeHost : Host {
+            void Video(const Frame&) override { assert(false); }
+            void Audio(std::span<const std::int16_t>, double) override { assert(false); }
+            void PollInput() override { assert(false); }
+            std::int16_t Input(unsigned, unsigned, unsigned, unsigned) override { assert(false); return 0; }
+        } probe;
+        auto setup = launch;
+        setup.game_path += ".absent";
+        setup.system_directory = output_path + "/unconfigured/bios";
+        setup.save_directory = output_path + "/unconfigured/saves";
+        setup.settings_directory = output_path + "/unconfigured/config";
+        Session inspected(probe);
+        assert(inspected.InspectOptions(Nightshade::Systems::CoreApi(core), setup));
+        const auto options = inspected.Options(); assert(!options.empty());
+        const unsigned index = ds_mode ? 3 : 0;
+        const auto& option = options[index];
+        const auto before = std::find_if(option.values.begin(), option.values.end(), [&](const auto& v) { return v.value == option.next_launch; });
+        assert(before != option.values.end());
+        const unsigned changes = ds_mode ? 4 : 1;
+        const auto expected = option.values[((before - option.values.begin()) + changes) % option.values.size()].value;
+        scripted_buttons = {0, 0};
+        const auto tap = [&](std::uint32_t button) { scripted_buttons.push_back(button); scripted_buttons.push_back(0); };
+        for (unsigned i = 0; i <= index; ++i) tap(kButtonDown);
+        for (unsigned i = 0; i < changes; ++i) tap(kButtonRight);
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "AT01-settings-before-launch";
+        tap(kButtonCircle);
+        const auto error = Nightshade::Systems::RunPresentedSession(game, setup, argv[1], Eden::Preferences{}, [&] { ++remembered; return true; }, true);
+        assert(error.empty() && remembered == 0 && audio_energy == 0);
+        assert(!std::filesystem::exists(setup.save_directory) && !std::filesystem::exists(setup.system_directory));
+        assert(inspected.InspectOptions(Nightshade::Systems::CoreApi(core), setup));
+        assert(inspected.Options()[index].next_launch == expected && (!ds_mode || expected == "de"));
+        scripted_buttons.clear(); scripted_captures.clear();
+        poll_count = swaps = 0;
+        std::cout << "PASS: pre-launch settings UI, persisted choices, no game frames/audio/history/save or BIOS directories\n";
+    }
+    if (disk_mode) {
+        const auto problem = [&] { return Nightshade::Systems::NativeSetupProblem(game.system, output_path); };
+        assert(!problem().empty());
+        launch.system_directory = output_path + "/systems/fds/bios";
+        std::filesystem::create_directories(launch.system_directory);
+        const auto path = launch.system_directory + "/disksys.rom";
+        { std::ofstream file(path); file << "wrong size"; }
+        assert(!problem().empty());
+        const auto bios = Nightshade::Retro::Test::DiagnosticFDSBios();
+        { std::ofstream file(path, std::ios::binary); file.write(reinterpret_cast<const char*>(bios.data()), bios.size()); }
+        assert(problem().empty());
+    }
+    const auto run = [&] {
+        poll_count = swaps = 0;
+        const auto error = Nightshade::Systems::RunPresentedSession(game, launch, argv[1], Eden::Preferences{}, [] { ++remembered; return true; });
+        if (!error.empty()) std::cerr << error << '\n';
+        assert(error.empty() && swaps > (scripted_buttons.empty() ? 30u : 0u) && remembered > 0);
+    };
+    run();
+    assert(poll_count == (disk_mode ? 76 : 43) && audio_energy > 10000);
+    {
+        Nightshade::Systems::CoreActivity activity;
+        assert(activity.Phase(true, false) == 0);
+        activity.Frame();
+        const std::int16_t loud[]{32767, 32767}; activity.Audio(loud);
+        assert(activity.Phase(true, false) > 0 && activity.Glow(true, false) > .4f);
+        assert(activity.Phase(false, false) == 0 && activity.Phase(true, true) == 0);
+        assert(activity.Glow(false, false) == .18f && activity.Glow(true, true) == .18f);
+        std::cout << "PASS: core art responds to actual frame/audio signals; pause and reduced motion remain static\n";
+    }
+    bool found_state = false, found_save = false;
+    for (const auto& entry : std::filesystem::directory_iterator(output_path + "/saves")) {
+        if (entry.path().extension() == ".state0") found_state = true;
+        if (entry.path().extension() == (snes_mode ? ".savefs" : ".srm")) {
+            found_save = true;
+            std::ofstream guard(entry.path().string() + ".pending"); guard << "existing staged save";
+        }
+    }
+    assert(found_state && found_save);
+    saving_blocked = true;
+    run();
+    assert(poll_count == (disk_mode ? 80 : 47) && remembered == 2);
+    if (ds_mode) {
+        using namespace ps5::pad;
+        using namespace Nightshade::Retro;
+        saving_blocked = false;
+        launch.settings_directory = output_path + "/config";
+        struct ProbeHost : Host {
+            void Video(const Frame&) override {}
+            void Audio(std::span<const std::int16_t>, double) override {}
+            void PollInput() override {}
+            std::int16_t Input(unsigned, unsigned, unsigned, unsigned) override { return 0; }
+        } probe;
+        const auto api = Nightshade::Systems::CoreApi(core);
+        Session session(probe); assert(session.Open(api, launch));
+        const auto options = session.Options();
+        const auto gap = std::find_if(options.begin(), options.end(), [](const auto& option) { return option.key == "melonds_screen_gap"; });
+        assert(gap != options.end() && gap->next_launch == "0" && gap->values.size() > 1);
+        const auto choice = std::find_if(gap->values.begin(), gap->values.end(), [](const auto& value) { return value.value == "0"; });
+        assert(choice != gap->values.end());
+        const auto next_gap = gap->values[(choice - gap->values.begin() + 1) % gap->values.size()].value;
+        assert(std::stoi(next_gap) > 0);
+        assert(session.ResetOptions());
+        const auto config_file = session.OptionsFile();
+        const auto read_config = [&] { std::ifstream f(config_file); nlohmann::json j; f >> j; return j; };
+        const auto original_config = read_config();
+        assert(session.Close());
+        const auto wait = [&](unsigned frames) { scripted_buttons.insert(scripted_buttons.end(), frames, 0); };
+        const auto tap = [&](std::uint32_t button) { scripted_buttons.push_back(button); scripted_buttons.push_back(0); };
+        const auto check_next = [&](std::function<void()> check) { scripted_actions[static_cast<unsigned>(scripted_buttons.size()) + 1] = std::move(check); wait(1); };
+        wait(30); tap(kButtonTouchPad | kButtonL1); tap(kButtonUp); tap(kButtonCross);
+        // Category shortcuts work from the Back row and from the final category.
+        tap(kButtonL1); tap(kButtonR1); tap(kButtonCircle); tap(kButtonCross);
+        for (unsigned i = 0; i <= static_cast<unsigned>(gap - options.begin()); ++i) tap(kButtonDown);
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "DS05-game-settings";
+        check_next([&] { std::ofstream guard(config_file + ".pending"); guard << "interrupted settings save"; });
+        tap(kButtonRight);
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "DS06-settings-save-error";
+        check_next([&] { assert(read_config() == original_config); std::filesystem::remove(config_file + ".pending"); });
+        tap(kButtonRight);
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "DS07-settings-saved";
+        check_next([&] {
+            assert(read_config()["values"]["melonds_screen_gap"] == next_gap);
+            retro_system_av_info av{}; api.get_system_av_info(&av); assert(av.geometry.base_height == 384);
+        });
+        tap(kButtonCircle); tap(kButtonUp); tap(kButtonCross);
+        run(); assert(remembered == 3);
+        // The real DS core reads the saved option on the next launch and changes its geometry.
+        assert(session.Open(api, launch));
+        for (unsigned i = 0; i < 3; ++i) assert(session.Run());
+        assert(session.AV().geometry.base_height == 384 + static_cast<unsigned>(std::stoi(next_gap)));
+        assert(session.SaveOption("melonds_console_mode", "dsi"));
+        assert(session.Close());
+        // Missing DSi firmware causes a real load failure; reset and retry from the recovery UI.
+        scripted_buttons.clear(); scripted_actions.clear(); scripted_captures.clear();
+        wait(2); scripted_captures[2] = "DS08-launch-recovery";
+        tap(kButtonDown); tap(kButtonCross); tap(kButtonUp); tap(kButtonCross);
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "DS09-reset-confirmation";
+        tap(kButtonCross);
+        check_next([&] { assert(read_config()["values"].empty()); });
+        tap(kButtonCircle); tap(kButtonUp); tap(kButtonCross); wait(20);
+        check_next([&] {
+            assert(remembered == 4 && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == (4u << 20));
+            retro_system_av_info av{}; api.get_system_av_info(&av); assert(av.geometry.base_height == 384);
+        });
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "DS10-recovered-gameplay";
+        tap(kButtonTouchPad | kButtonL1); tap(kButtonDown); tap(kButtonDown); tap(kButtonDown); tap(kButtonCross);
+        run(); assert(remembered == 4);
+        std::cout << "PASS: controller settings navigation, failed-write retry, next-launch DS geometry, failed-load settings reset and successful retry\n";
+    }
+    std::cout << "PASS: real core, rendered gameplay/pause, stereo output, state save/restore, repeat session, failed-save retry, return to library\n";
+}

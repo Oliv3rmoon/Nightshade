@@ -1,0 +1,666 @@
+// SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "native_session.h"
+#include "config.h"
+#include "presentation.h"
+#include "core_activity.h"
+#include "hardware_gl.h"
+#include "pause_menu_access.h"
+#include "assets_dir.h"
+#include "profiles.h"
+#include "audio_out_init.h"
+#include "pe/audio/mixer.hpp"
+#include "pe/core/file.hpp"
+#include "pe/gfx/gl_batch.hpp"
+#include "pe/gfx/image.hpp"
+#include "pe/platform/audio_out.hpp"
+#include "pe/platform/display_egl.hpp"
+#include <algorithm>
+#include <chrono>
+#include <functional>
+#include <string_view>
+#include <thread>
+
+namespace Nightshade::Systems {
+namespace {
+using Clock = std::chrono::steady_clock;
+using namespace ps5::pad;
+
+#ifdef NIGHTSHADE_CORE_MUPEN64PLUS_NEXT
+extern "C" {
+#define CORE_DECL(name) decltype(retro_##name) mupen64plus_next_retro_##name
+CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
+CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
+CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
+CORE_DECL(get_system_av_info); CORE_DECL(set_controller_port_device); CORE_DECL(load_game);
+CORE_DECL(unload_game); CORE_DECL(run); CORE_DECL(reset); CORE_DECL(serialize_size);
+CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_DECL(get_memory_size);
+#undef CORE_DECL
+}
+#endif
+#ifdef NIGHTSHADE_CORE_MGBA
+extern "C" {
+#define CORE_DECL(name) decltype(retro_##name) mgba_retro_##name
+CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
+CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
+CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
+CORE_DECL(get_system_av_info); CORE_DECL(set_controller_port_device); CORE_DECL(load_game);
+CORE_DECL(unload_game); CORE_DECL(run); CORE_DECL(reset); CORE_DECL(serialize_size);
+CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_DECL(get_memory_size);
+#undef CORE_DECL
+}
+#endif
+#ifdef NIGHTSHADE_CORE_MELONDSDS
+extern "C" {
+#define CORE_DECL(name) decltype(retro_##name) melondsds_retro_##name
+CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
+CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
+CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
+CORE_DECL(get_system_av_info); CORE_DECL(set_controller_port_device); CORE_DECL(load_game);
+CORE_DECL(unload_game); CORE_DECL(run); CORE_DECL(reset); CORE_DECL(serialize_size);
+CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_DECL(get_memory_size);
+#undef CORE_DECL
+}
+#endif
+#ifdef NIGHTSHADE_CORE_FCEUMM
+extern "C" {
+#define CORE_DECL(name) decltype(retro_##name) fceumm_retro_##name
+CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
+CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
+CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
+CORE_DECL(get_system_av_info); CORE_DECL(set_controller_port_device); CORE_DECL(load_game);
+CORE_DECL(unload_game); CORE_DECL(run); CORE_DECL(reset); CORE_DECL(serialize_size);
+CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_DECL(get_memory_size);
+#undef CORE_DECL
+}
+#endif
+#ifdef NIGHTSHADE_CORE_BSNES
+extern "C" {
+void bsnes_retro_nightshade_save_files();
+#define CORE_DECL(name) decltype(retro_##name) bsnes_retro_##name
+CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
+CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
+CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
+CORE_DECL(get_system_av_info); CORE_DECL(set_controller_port_device); CORE_DECL(load_game);
+CORE_DECL(unload_game); CORE_DECL(run); CORE_DECL(reset); CORE_DECL(serialize_size);
+CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_DECL(get_memory_size);
+#undef CORE_DECL
+}
+#endif
+Retro::Api CoreApi(std::string_view id) {
+    Retro::Api api;
+    (void)id;
+#ifdef NIGHTSHADE_CORE_MUPEN64PLUS_NEXT
+    if (id == "mupen64plus_next") {
+#define BIND(name) api.name = &mupen64plus_next_retro_##name
+    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
+    BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
+    BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
+    BIND(get_system_av_info); BIND(set_controller_port_device); BIND(load_game);
+    BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size); BIND(serialize);
+    BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#undef BIND
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_MGBA
+    if (id == "mgba") {
+#define BIND(name) api.name = &mgba_retro_##name
+    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
+    BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
+    BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
+    BIND(get_system_av_info); BIND(set_controller_port_device); BIND(load_game);
+    BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size); BIND(serialize);
+    BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#undef BIND
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_MELONDSDS
+    if (id == "melondsds") {
+#define BIND(name) api.name = &melondsds_retro_##name
+    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
+    BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
+    BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
+    BIND(get_system_av_info); BIND(set_controller_port_device); BIND(load_game);
+    BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size); BIND(serialize);
+    BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#undef BIND
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_FCEUMM
+    if (id == "fceumm") {
+#define BIND(name) api.name = &fceumm_retro_##name
+    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
+    BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
+    BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
+    BIND(get_system_av_info); BIND(set_controller_port_device); BIND(load_game);
+    BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size); BIND(serialize);
+    BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#undef BIND
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_BSNES
+    if (id == "bsnes") {
+#define BIND(name) api.name = &bsnes_retro_##name
+    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
+    BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
+    BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
+    BIND(get_system_av_info); BIND(set_controller_port_device); BIND(load_game);
+    BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size); BIND(serialize);
+    BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#undef BIND
+    api.save_files = &bsnes_retro_nightshade_save_files;
+    }
+#endif
+    return api;
+}
+
+class NativeHost final : public Retro::Host {
+public:
+    ~NativeHost() override {
+        audio.stop();
+        if (pad_handle >= 0) {
+            const Vibration off{}; scePadSetVibration(pad_handle, &off);
+            if (owns_pad) scePadClose(pad_handle);
+        }
+        if (owns_users) sceUserServiceTerminate();
+        if (texture) batch.delete_texture(texture);
+        if (core_texture) batch.delete_texture(core_texture);
+        if (font_texture) batch.delete_texture(font_texture);
+    }
+    bool Open(const std::string& font_path, const Eden::Preferences& preferences) {
+        if (!display.open() || !batch.init()) return Fail("The game display could not open.");
+        std::string font_data;
+        if (!pe::read_file(font_path, &font_data) || !font.load(font_data))
+            return Fail("The pause menu font could not load. Reinstall the Nightshade app files.");
+        font_texture = batch.create_font_texture(font);
+        if (!font_texture) return Fail("The pause menu font texture could not load.");
+        pe::gfx::Image art;
+        const auto art_path = (std::filesystem::path(font_path).parent_path().parent_path() / "cores/core-emblems.png").string();
+        if (pe::gfx::load_image(art_path, &art) && art.width == 1024 && art.height == 1024)
+            core_texture = batch.create_texture(art.width, art.height, art.rgba.data());
+        menu_access = {preferences.large_text, preferences.high_contrast, preferences.reduce_motion};
+        owns_users = sceUserServiceInitialize(nullptr) == 0;
+        std::int32_t user = -1;
+        if (sceUserServiceGetInitialUser(&user) < 0) return Fail("No signed-in controller user is available.");
+        scePadInit();
+        pad_handle = scePadGetHandle(user, kPortTypeStandard, 0);
+        if (pad_handle < 0) { pad_handle = scePadOpen(user, kPortTypeStandard, 0, nullptr); owns_pad = pad_handle >= 0; }
+        if (pad_handle < 0) return Fail("The controller could not be opened.");
+        scePadSetVibrationMode(pad_handle, kVibrationModeCompatible);
+        ControllerInformation controller{};
+        if (scePadGetControllerInformation(pad_handle, &controller) >= 0) touch_info = controller.touchpad;
+        mixer.attach_stream(0, &ring);
+        mixer.set_stream_gain(0, 1, 0);
+        mixer.set_master_gain(preferences.mute ? 0 : preferences.volume / 100.0f);
+        mapping = preferences.mapping;
+        menu_select = Retro::PadMask(preferences.menu_bind[Eden::menu_select]);
+        menu_back = Retro::PadMask(preferences.menu_bind[Eden::menu_back]);
+        vibration_enabled = preferences.vibration;
+        vibration_percent = preferences.vibration_strength;
+        if (!Eden::AudioOutReady() || !audio.start(mixer)) return Fail("The game audio output could not open.");
+        ReadPad(); previous_buttons = blocked_buttons = pad.buttons;
+        return true;
+    }
+    void Video(const Retro::Frame& frame) override {
+        if (!Retro::ConvertFrame(frame, rgba)) { Fail("The game produced an invalid video frame."); return; }
+        if (!texture || width != frame.width || height != frame.height) {
+            if (texture) batch.delete_texture(texture);
+            texture = batch.create_texture(frame.width, frame.height, rgba.data());
+            width = frame.width; height = frame.height;
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        } else {
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+        }
+        if (!texture || glGetError() != GL_NO_ERROR) Fail("The game frame could not be uploaded.");
+    }
+    bool SupportsHardware(const retro_hw_render_callback& request) override { return Retro::HardwareGL::Supports(request); }
+    bool OpenHardware(const retro_hw_render_callback& request, const retro_game_geometry& geometry) override {
+        return hardware.Open(request, geometry);
+    }
+    bool EnterHardware() override { return hardware.Enter(); }
+    bool LeaveHardware() override { return hardware.Leave(); }
+    void CloseHardware() override { hardware.Close(); hardware_frame = false; }
+    std::uintptr_t HardwareFramebuffer() override { return hardware.Framebuffer(); }
+    retro_proc_address_t HardwareProcAddress(const char* name) override { return hardware.ProcAddress(name); }
+    void HardwareVideo(unsigned w, unsigned h, bool bottom_left) override {
+        width = w; height = h; hardware_frame = true; hardware_bottom_left = bottom_left;
+    }
+    void Audio(std::span<const std::int16_t> samples, double rate) override {
+        activity.Audio(samples);
+        if (!resampler.Convert(samples, rate, stereo)) { Fail("The game produced invalid audio timing."); return; }
+        const auto frames = stereo.size() / 2;
+        dropped_audio += frames - ring.write(stereo.data(), frames);
+    }
+    void PollInput() override {} // sampled once per presented frame, including while paused
+    std::int16_t Input(unsigned port, unsigned device, unsigned index, unsigned id) override {
+        if (paused || port) return 0;
+        if (device == RETRO_DEVICE_ANALOG) return Retro::Analog(game_pad, index, id);
+        if (device == RETRO_DEVICE_POINTER && !index && system == System::nds && !blocked_touch)
+            return Retro::DSPointer(game_pad, touch_info, width, height, id);
+        if (index || device != RETRO_DEVICE_JOYPAD) return 0;
+        auto filtered = game_pad;
+        filtered.buttons &= ~blocked_buttons;
+        const auto buttons = Retro::Joypad(filtered, mapping) | pulse_buttons;
+        if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return static_cast<std::int16_t>(buttons);
+        return id < 16 ? ((buttons >> id) & 1) : 0;
+    }
+    bool Rumble(unsigned port, retro_rumble_effect effect, std::uint16_t strength) override {
+        if (port || pad_handle < 0 || effect > RETRO_RUMBLE_WEAK) return false;
+        const auto level = static_cast<std::uint8_t>(vibration_enabled && !paused ?
+            (static_cast<unsigned>(strength) * vibration_percent / 100 / 257) : 0);
+        if (effect == RETRO_RUMBLE_STRONG) vibration.large_motor = level;
+        else vibration.small_motor = level;
+        return scePadSetVibration(pad_handle, &vibration) >= 0;
+    }
+    void Message(const std::string& message) override {
+        // Core logs can be extremely frequent; the core host's actionable failures
+        // are returned through Session::Error(), not painted over gameplay.
+        if (message.size() < 512) last_message = message;
+    }
+    void Notification(const std::string& message) override {
+        notification = message.substr(0, 512);
+        notification_until = Clock::now() + std::chrono::seconds(3);
+    }
+    void ReadPad() {
+        const bool was_touch = (pad.buttons & kButtonTouchPad) != 0;
+        const bool was_connected = pad.connected != 0;
+        const auto previous_connection = pad.connected_count;
+        pad = neutral_data();
+        if (scePadReadState(pad_handle, &pad) < 0 || !is_usable(pad)) pad = neutral_data();
+        if (pad.connected && (!was_connected || pad.connected_count != previous_connection)) {
+            ControllerInformation controller{}; touch_info = {};
+            if (scePadGetControllerInformation(pad_handle, &controller) >= 0) touch_info = controller.touchpad;
+        }
+        blocked_buttons &= pad.buttons;
+        if (!pad.touch.count) blocked_touch = false;
+        const bool touch = (pad.buttons & kButtonTouchPad) != 0;
+        if (touch && !was_touch) touch_shortcut = false;
+        if (touch && (pad.buttons & kButtonL1)) touch_shortcut = true;
+        game_pad = pad;
+        // Delay a touchpad game button until release, so the shared pause chord
+        // cannot also press Select inside the emulated game.
+        game_pad.buttons &= ~kButtonTouchPad;
+        if (was_touch && !touch && !touch_shortcut) game_pad.buttons |= kButtonTouchPad;
+        if (touch && touch_shortcut) game_pad.buttons &= ~kButtonL1;
+    }
+    void Pause(bool value) {
+        if (paused == value) return;
+        paused = value;
+        if (!paused) { blocked_buttons = pad.buttons; blocked_touch = pad.touch.count != 0; }
+        audio.stop(); // sole consumer stopped before draining its ring
+        ring.drain(); resampler.Reset();
+        vibration = {}; scePadSetVibration(pad_handle, &vibration);
+        if (!paused && !audio.start(mixer)) Fail("The game audio output could not resume.");
+    }
+    bool Present(double aspect, const std::string& name, const std::string& notice, unsigned selection, unsigned slot,
+                 const std::vector<Retro::CoreOption>* settings = nullptr, bool launch_failed = false,
+                 bool settings_only = false) {
+        glClearColor(0.012f, 0.012f, 0.018f, 1); glClear(GL_COLOR_BUFFER_BIT);
+        pe::gfx::DrawList list;
+        const auto frame_texture = hardware_frame ? hardware.Texture() : texture;
+        if (frame_texture) {
+            if (!std::isfinite(aspect) || aspect <= 0) aspect = static_cast<double>(width) / height;
+            float w = 1920, h = static_cast<float>(w / aspect);
+            if (h > 1080) { h = 1080; w = static_cast<float>(h * aspect); }
+            pe::gfx::Rect uv{0, 0, 1, 1};
+            if (hardware_frame) {
+                uv.w = static_cast<float>(width) / hardware.Width();
+                uv.h = static_cast<float>(height) / hardware.Height();
+                if (hardware_bottom_left) { uv.y = uv.h; uv.h = -uv.h; }
+            }
+            list.image(frame_texture, {(1920-w)/2, (1080-h)/2, w, h}, uv, pe::gfx::Color::rgb(0xffffff));
+        }
+        using pe::gfx::Color;
+        const auto text = [&](std::string_view s, float x, float y, float size, unsigned color, float width = 0) {
+            const float grown = menu_access.Grown(size);
+            const auto ink = Color::rgb(menu_access.contrast ? 0xffffff : color);
+            if (width > 0)
+                list.text(font, font_texture, font.fit(s, grown, width), x, y, grown, ink);
+            else
+                list.text(font, font_texture, s, x, y, grown, ink);
+        };
+        const auto paragraph = [&](std::string_view s, float x, float y, float width, float step, unsigned color) {
+            const auto lines = font.wrap(s, menu_access.Grown(20), width);
+            for (std::size_t i = 0; i < std::min<std::size_t>(3, lines.size()); ++i)
+                text(lines[i], x, y + i * menu_access.Grown(step), 20, color);
+        };
+        const auto panel = [&](pe::gfx::Rect rect, float radius) {
+            if (menu_access.contrast)
+                list.bordered_rect(rect, radius, Color::rgb(0x0a090e), 2, Color::rgb(0xa9a5af));
+            else
+                list.rounded_rect(rect, radius, Color::rgb(0x16151d));
+        };
+        const auto focus = [&](pe::gfx::Rect rect, float radius) {
+            if (const auto width = menu_access.FocusWidth(); width > 0)
+                list.bordered_rect(rect, radius, Color::rgb(0x301625), width, Color::rgb(0xffffff));
+            else
+                list.rounded_rect(rect, radius, Color::rgb(0x542537));
+        };
+        if (paused && settings) {
+            list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.88f)));
+            panel({300, 95, 1320, 900}, 24);
+            text("GAME SETTINGS", 360, 155, 22, 0xef5275);
+            text(name, 360, 205, 30, 0xffffff, 1190);
+            text("Saved for this game and player. Changes apply next launch.", 360, 249, 21, 0xc9c3d1, 1190);
+            const unsigned count = static_cast<unsigned>(settings->size()) + 2;
+            const unsigned first = selection > 3 ? std::min(selection - 3, count > 6 ? count - 6 : 0) : 0;
+            for (unsigned row = first; row < std::min(first + 6, count); ++row) {
+                const float y = 282 + (row - first) * 68;
+                if (row == selection) focus({350, y, 1220, 60}, 10);
+                if (!row || row == count - 1) {
+                    text(row ? "Reset game settings to Nightshade defaults" : settings_only ? "Back to Library" : launch_failed ?
+                         "Back to launch recovery" : "Back to pause menu", 375, y + 39, 25, 0xffffff, 1160);
+                } else {
+                    const auto& option = (*settings)[row - 1];
+                    const auto choice = std::find_if(option.values.begin(), option.values.end(), [&](const auto& value) { return value.value == option.next_launch; });
+                    text(option.label, 375, y + 39, 25, 0xffffff, 620);
+                    const auto label = choice == option.values.end() ? option.next_launch : choice->label;
+                    text(label, 1050, y + 39, 23, 0xa4e1c8, 485);
+                }
+            }
+            if (selection && selection <= settings->size()) {
+                const auto& option = (*settings)[selection - 1];
+                const auto category = option.category.empty() ? "Emulator settings" : option.category;
+                text(category + "  /  " + std::to_string(selection) + " of " + std::to_string(settings->size()),
+                     360, 728, 20, 0xef5275, 1190);
+                auto detail = option.description;
+                if (detail.empty()) detail = "Choose the value to use when this game starts again.";
+                paragraph(detail, 360, 762, 1190, 25, 0xc9c3d1);
+            }
+            text(settings_only ? "Left / Right: change    L1 / R1: category    Back: Library" :
+                 launch_failed ? "Left / Right: change    L1 / R1: category    Back: launch recovery" :
+                 "Left / Right: change    L1 / R1: category    Back: pause menu", 360, 880, 21, 0xc9c3d1, 1190);
+            if (!notice.empty()) text(notice, 360, 934, 20, 0xffb46c, 1190);
+        } else if (paused) {
+            list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.82f)));
+            panel({400, 155, 1120, 770}, 24);
+            text("NIGHTSHADE", 470, 220, 22, 0xef5275);
+            text(name, 470, 280, 32, 0xffffff, 980);
+            std::vector<std::string> labels{"Resume game", "Save state - slot " + std::to_string(slot + 1),
+                "Load state - slot " + std::to_string(slot + 1), "Save and return to Library"};
+            if (launch_failed) labels = {"Retry launch", "Game settings", "Return to Library"};
+            else if (system == System::fds) {
+                labels.push_back("Insert / eject disk"); labels.push_back("Select next disk side (eject first)");
+            }
+            if (!launch_failed) labels.push_back("Game settings");
+            const float row_height = labels.size() > 5 ? 58 : 72;
+            for (unsigned i = 0; i < labels.size(); ++i) {
+                const float y = 330 + i * row_height;
+                if (selection == i) focus({460, y, 1000, row_height - 12}, 12);
+                text(labels[i], 490, y + (row_height - 12) / 2 + menu_access.Grown(10), 28, 0xffffff, 940);
+            }
+            text(launch_failed ? "Select: choose    Back: return to Library" :
+                "Left / Right: state slot    Select: choose    Back: resume", 470, 785, 22, 0xc9c3d1, 980);
+            if (system == System::nds && !launch_failed) {
+                constexpr const char* names[]{"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2",
+                                              "L3", "R3", "Options", "Create", "Touchpad"};
+                const auto key = [&](int game_button) { const int button = mapping[game_button];
+                    return button >= 0 && button < Eden::kPadButtons ? names[button] : "?"; };
+                const auto hint = std::string("Stylus: touchpad / right stick + ") + key(Eden::game_zr) +
+                    "    Layout: " + key(Eden::game_right_stick);
+                text(hint, 470, 750, 20, 0xc9c3d1, 980);
+            }
+            if (!pad.connected)
+                text("Controller disconnected. Reconnect to continue.", 470, 835, 22, 0xffb46c, 980);
+            else if (!notice.empty())
+                paragraph(notice, 470, 835, 980, 26, 0xffb46c);
+        } else if (Clock::now() < notification_until && !notification.empty()) {
+            list.rounded_rect({240, 970, 1440, 75}, 12, Color::rgb(0x101018, menu_access.PanelAlpha(.9f)));
+            text(notification, 270, 1018, 26, 0xffffff, 1380);
+        } else if (Clock::now() < hint_until) {
+            list.rounded_rect({515, 980, 890, 65}, 12, Color::rgb(0x101018, menu_access.PanelAlpha(.85f)));
+            text("Your Nightshade button mapping applies. Touchpad + L1: pause", 550, 1022, 22, 0xffffff, 820);
+        }
+        if (core_texture && system != System::n64 && (paused || Clock::now() < hint_until)) {
+            const bool running = !paused && !launch_failed && !settings_only;
+            const unsigned cell = system == System::nds ? 3 : system == System::snes ? 2 :
+                                  (system == System::nes || system == System::fds) ? 1 : 0;
+            constexpr unsigned colors[]{0xc4f343, 0xff815c, 0xbd94ff, 0x4bdbe3};
+            constexpr const char* names[]{"mGBA", "FCEUmm", "bsnes", "melonDS DS"};
+            const unsigned tint = launch_failed ? 0xffb46c : colors[cell];
+            const char* state = settings_only ? "SETTINGS" : launch_failed ? "RECOVERY" : paused ? "PAUSED" : "RUNNING";
+            const float x = paused ? 165.0f : 100.0f, y = paused ? 485.0f : 108.0f;
+            if (!paused) list.rounded_rect({28, 30, 340, 148}, 20, Color::rgb(0x101018, menu_access.PanelAlpha(.88f)));
+            const float glow = activity.Glow(running, menu_access.still);
+            list.circle(x, y, 69, Color::rgb(tint, glow * .2f));
+            list.ring(x, y, 64, menu_access.contrast ? 4 : 2,
+                      menu_access.contrast ? Color::rgb(0xffffff) : Color::rgb(tint, glow + .18f));
+            if (running) {
+                const float phase = activity.Phase(running, menu_access.still) * 6.2831853f;
+                list.circle(x + 64 * std::cos(phase), y + 64 * std::sin(phase), 4, Color::rgb(tint));
+            }
+            list.image(core_texture, {x - 62, y - 62, 124, 124},
+                       {(cell % 2) * .5f, (cell / 2) * .5f, .5f, .5f}, pe::gfx::Color::rgb(0xffffff));
+            text(names[cell], paused ? x - 70 : 185, paused ? y + 100 : 94, 22, 0xffffff, 160);
+            text(state, paused ? x - 70 : 185, paused ? y + 132 : 126, 17, tint, 160);
+        }
+        batch.sync_font_texture(font_texture, font);
+        batch.draw(list, pe::gfx::fit_viewport(display.width(), display.height()), display.width(), display.height());
+        return display.swap() || Fail("The game display stopped presenting frames.");
+    }
+    bool Fail(const std::string& reason) { error = reason; return false; }
+    pe::ps5::Display display;
+    pe::gfx::GlBatch batch;
+    pe::gfx::Font font;
+    pe::audio::StreamRing ring{4096}; // about 85 ms maximum, never an unbounded audio queue
+    pe::audio::Mixer mixer;
+    pe::ps5::AudioOut audio;
+    Retro::Resampler resampler;
+    Retro::HardwareGL hardware;
+    bool hardware_frame = false, hardware_bottom_left = false;
+    std::vector<float> stereo;
+    std::vector<std::uint8_t> rgba;
+    std::uint32_t texture = 0, font_texture = 0, core_texture = 0, previous_buttons = 0, blocked_buttons = 0;
+    CoreActivity activity;
+    PauseMenuAccess menu_access;
+    unsigned width = 0, height = 0, vibration_percent = 100;
+    std::uint64_t dropped_audio = 0;
+    bool paused = false, owns_pad = false, owns_users = false, vibration_enabled = true;
+    System system = System::gb;
+    unsigned pulse_buttons = 0;
+    int pad_handle = -1;
+    Data pad = neutral_data(), game_pad = neutral_data();
+    Eden::ButtonMapping mapping = Eden::kDefaultMapping;
+    std::uint32_t menu_select = kButtonCross, menu_back = kButtonCircle;
+    bool touch_shortcut = false;
+    bool blocked_touch = false;
+    TouchpadInformation touch_info{};
+    Vibration vibration{};
+    std::string error, last_message, notification;
+    Clock::time_point notification_until{};
+    Clock::time_point hint_until = Clock::now() + std::chrono::seconds(6);
+};
+std::string RunPresentedSession(const Game& game, const Retro::Launch& launch,
+                                const std::string& font_path, const Eden::Preferences& preferences,
+                                const std::function<bool()>& remember, bool settings_only = false) {
+    NativeHost host;
+    host.system = game.system;
+    if (!host.Open(font_path, preferences)) return host.error;
+    Retro::Session session(host);
+    if (settings_only && !session.InspectOptions(CoreApi(launch.core_id), launch)) return session.Error();
+    bool running = !settings_only && session.Open(CoreApi(launch.core_id), launch);
+    if (settings_only && session.Options().empty()) return "This emulator does not expose game settings before launch.";
+    if (!running && session.Options().empty()) return session.Error();
+    std::string launch_problem = running || settings_only ? std::string{} : session.Error();
+    std::string notice = settings_only ? session.OptionsWarning() : launch_problem;
+    if (!running) host.Pause(true);
+    unsigned selection = 0, slot = 0;
+    unsigned option_selection = 0;
+    bool options_open = settings_only, reset_confirmation = false;
+    auto options = session.Options();
+    bool history_saved = false;
+    auto next_frame = Clock::now();
+    auto autosave = next_frame + std::chrono::seconds(30);
+    while (host.error.empty()) {
+        if (host.audio.errors() > 20) { host.error = "The game audio output stopped responding."; break; }
+        host.ReadPad();
+        const auto pressed = host.pad.buttons & ~host.previous_buttons;
+        constexpr auto pause_chord = kButtonTouchPad | kButtonL1;
+        const bool pause_pressed = (host.pad.buttons & pause_chord) == pause_chord &&
+                                   (host.previous_buttons & pause_chord) != pause_chord;
+        host.previous_buttons = host.pad.buttons;
+        if (!host.pad.connected) host.Pause(true);
+        if (pause_pressed && running) { options_open = false; host.Pause(!host.paused); }
+        if (host.paused && options_open) {
+            const auto count = static_cast<unsigned>(options.size()) + 2;
+            if (pressed & kButtonUp) option_selection = (option_selection + count - 1) % count;
+            if (pressed & kButtonDown) option_selection = (option_selection + 1) % count;
+            if ((pressed & (kButtonL1 | kButtonR1)) && !options.empty()) {
+                const bool backwards = pressed & kButtonL1;
+                if (!option_selection || option_selection > options.size()) {
+                    option_selection = backwards ? static_cast<unsigned>(options.size()) : 1;
+                } else {
+                    const auto start = option_selection - 1;
+                    const auto& current = options[start].category;
+                    for (unsigned step = 1; step <= options.size(); ++step) {
+                        const auto index = backwards ? (start + options.size() - step) % options.size() : (start + step) % options.size();
+                        if (options[index].category != current) { option_selection = static_cast<unsigned>(index) + 1; break; }
+                    }
+                }
+            }
+            if (pressed & (kButtonUp | kButtonDown | kButtonL1 | kButtonR1)) reset_confirmation = false;
+            if ((pressed & host.menu_back) || (!option_selection && (pressed & host.menu_select))) {
+                if (settings_only) break;
+                options_open = false; reset_confirmation = false; notice.clear();
+            }
+            else if (option_selection == count - 1 && (pressed & host.menu_select)) {
+                if (!reset_confirmation) { reset_confirmation = true; notice = "Select Reset again to save Nightshade defaults for the next launch."; }
+                else {
+                    notice = session.ResetOptions() ? "Nightshade defaults saved for next launch." : session.Error();
+                    options = session.Options(); reset_confirmation = false;
+                }
+            } else if (option_selection && option_selection <= options.size() && (pressed & (kButtonLeft | kButtonRight | host.menu_select))) {
+                const auto& option = options[option_selection - 1];
+                const auto current = std::find_if(option.values.begin(), option.values.end(), [&](const auto& value) { return value.value == option.next_launch; });
+                const auto index = static_cast<std::size_t>(current - option.values.begin());
+                const auto next = pressed & kButtonLeft ? (index + option.values.size() - 1) % option.values.size() : (index + 1) % option.values.size();
+                notice = session.SaveOption(option.key, option.values[next].value) ? "Saved. This choice takes effect next launch." : session.Error();
+                options = session.Options(); reset_confirmation = false;
+            }
+        } else if (!running) {
+            if (pressed & kButtonUp) selection = (selection + 2) % 3;
+            if (pressed & kButtonDown) selection = (selection + 1) % 3;
+            if (pressed & host.menu_back) break;
+            if (pressed & host.menu_select) {
+                if (selection == 2) break;
+                if (selection == 1) {
+                    options = session.Options(); option_selection = 0; options_open = true;
+                    reset_confirmation = false; notice = session.OptionsWarning();
+                } else {
+                    running = session.Open(CoreApi(launch.core_id), launch);
+                    launch_problem = running ? std::string{} : session.Error();
+                    notice = launch_problem; options = session.Options();
+                    if (running) { selection = 0; host.Pause(false); }
+                }
+            }
+            if (!options_open) notice = launch_problem;
+        } else if (host.paused) {
+            const unsigned count = game.system == System::fds ? 7 : 5;
+            if (pressed & kButtonUp) selection = (selection + count - 1) % count;
+            if (pressed & kButtonDown) selection = (selection + 1) % count;
+            if (pressed & kButtonLeft) slot = (slot + 9) % 10;
+            if (pressed & kButtonRight) slot = (slot + 1) % 10;
+            if (pressed & host.menu_back) host.Pause(false);
+            if (pressed & host.menu_select) {
+                if (selection == 0) host.Pause(false);
+                else if (selection == 1) notice = session.SaveState(slot) ? "State saved." : session.Error();
+                else if (selection == 2) notice = session.LoadState(slot) ? "State restored." : session.Error();
+                else if (selection == 3) {
+                    if (session.SaveRam()) break;
+                    notice = session.Error(); // retain the live session so the player can retry
+                } else if (selection == count - 1) {
+                    options = session.Options(); option_selection = 0; options_open = true;
+                    reset_confirmation = false; notice = session.OptionsWarning();
+                } else {
+                    host.pulse_buttons = 1u << (selection == 4 ? RETRO_DEVICE_ID_JOYPAD_R : RETRO_DEVICE_ID_JOYPAD_L);
+                    host.Pause(false);
+                }
+            }
+        } else {
+            if (!session.Run()) { if (!session.Error().empty()) host.error = session.Error(); break; }
+            host.activity.Frame();
+            host.pulse_buttons = 0;
+            if (!history_saved) {
+                history_saved = true;
+                if (!remember()) notice = "Recent game history could not be saved.";
+            }
+            if (Clock::now() >= autosave) {
+                if (!session.SaveRam()) { notice = session.Error(); host.Pause(true); }
+                autosave = Clock::now() + std::chrono::seconds(30);
+            }
+        }
+        if (!host.Present(session.AV().geometry.aspect_ratio, game.name, notice, options_open ? option_selection : selection,
+                          slot, options_open ? &options : nullptr, !running && !settings_only, settings_only)) break;
+        const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / (host.paused ? 60 : session.AV().timing.fps)));
+        next_frame += period;
+        if (Clock::now() - next_frame > period * 3) next_frame = Clock::now();
+        std::this_thread::sleep_until(next_frame);
+    }
+    host.audio.stop();
+    const bool saved = session.Close();
+    if (!saved) return session.Error();
+    return host.error;
+}
+} // namespace
+
+std::string RunNativeSession(const std::string& key, bool settings_only) {
+    const auto identity = ParseKey(key);
+    if (!identity || !NativeCoreIncluded(identity->system)) return "This console's emulator is not included in this build.";
+    Configuration config{DefaultRoots(Eden::kDataDir), {}};
+    const auto config_file = Eden::ConfigFile("systems.json");
+    std::string data;
+    if (pe::read_file(config_file, &data, 65536)) config = ParseConfiguration(data, Eden::kDataDir);
+    else if (Eden::FileExists(config_file)) return "The systems configuration cannot be read.";
+    if (!config.error.empty()) return config.error;
+    const auto game = Resolve(key, config.roots);
+    if (!game) return "This game's drive or file is unavailable. Reconnect the drive and refresh the Library.";
+    const auto setup_problem = settings_only ? std::string{} : NativeSetupProblem(game->system, Eden::kDataDir);
+    if (!setup_problem.empty()) return setup_problem;
+    // Never save under a generated-but-unpersisted profile ID.
+    const auto profiles = Eden::Profiles::Read();
+    const int index = Eden::Profiles::CurrentIndex();
+    if (profiles.empty() || index < 0 || index >= static_cast<int>(profiles.size())) return "Choose a saved player profile before opening this game.";
+    Retro::Launch launch;
+    launch.game_path = game->path; launch.game_key = key;
+    launch.core_id = std::string(Describe(game->system).core);
+#ifdef NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_REVISION
+    if (launch.core_id == "mupen64plus_next") launch.core_revision = NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_REVISION;
+#endif
+#ifdef NIGHTSHADE_CORE_MGBA_REVISION
+    if (launch.core_id == "mgba") launch.core_revision = NIGHTSHADE_CORE_MGBA_REVISION;
+#endif
+#ifdef NIGHTSHADE_CORE_FCEUMM_REVISION
+    if (launch.core_id == "fceumm") launch.core_revision = NIGHTSHADE_CORE_FCEUMM_REVISION;
+#endif
+#ifdef NIGHTSHADE_CORE_MELONDSDS_REVISION
+    if (launch.core_id == "melondsds") launch.core_revision = NIGHTSHADE_CORE_MELONDSDS_REVISION;
+#endif
+#ifdef NIGHTSHADE_CORE_BSNES_REVISION
+    if (launch.core_id == "bsnes") launch.core_revision = NIGHTSHADE_CORE_BSNES_REVISION;
+#endif
+    const std::string system_dir = std::string(Eden::kDataDir) + "/systems/" + std::string(Describe(game->system).id);
+    launch.system_directory = system_dir + "/bios";
+    launch.save_directory = system_dir + "/profiles/" + profiles[static_cast<std::size_t>(index)].Key() + "/saves";
+    launch.settings_directory = system_dir + "/profiles/" + profiles[static_cast<std::size_t>(index)].Key() + "/config";
+    if (launch.core_id == "mgba")
+        launch.options["mgba_gb_model"] = game->system == System::gb ? "Game Boy" :
+            game->system == System::gbc ? "Game Boy Color" : "Game Boy Advance";
+    if (launch.core_id == "melondsds") {
+        launch.options["melonds_number_of_screen_layouts"] = "2";
+        launch.options["melonds_screen_layout1"] = "top-bottom";
+        launch.options["melonds_screen_layout2"] = "left-right";
+        launch.options["melonds_screen_gap"] = "0";
+        launch.options["melonds_touch_mode"] = "auto";
+    }
+    return RunPresentedSession(*game, launch, Eden::AppFile("ui/fonts/montserrat-medium.pefont"),
+        Eden::LoadPreferences(), [&] {
+            const bool last = Eden::SaveLastGame(key);
+            const bool recent = Eden::SaveRecentGame(key);
+            return last && recent;
+        }, settings_only);
+}
+} // namespace Nightshade::Systems

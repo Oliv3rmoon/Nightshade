@@ -15,6 +15,7 @@
 #include "pe/gfx/system_fonts.hpp"
 #include "pe/ui/launcher.hpp"
 #include "pe/ui/video_profiles.hpp"
+#include "../../cover_art.h"
 
 #include <array>
 #include <EGL/egl.h>
@@ -190,6 +191,17 @@ struct Stage
             return;
         render();
         const std::string path = output + "/" + name + ".png";
+        if (std::strcmp(name, "C00-switch-cover-art") == 0 || std::strcmp(name, "C05-cover-without-title-metadata") == 0) {
+            const auto viewport = pe::gfx::fit_viewport(width, height);
+            int ink = 0;
+            for (int y = 250; y < 268; ++y) for (int x = 1190; x < 1250; ++x) {
+                const int px = static_cast<int>(x * viewport.scale + viewport.offset_x);
+                const int py = height - 1 - static_cast<int>(y * viewport.scale + viewport.offset_y);
+                const auto at = (static_cast<std::size_t>(py) * width + px) * 4;
+                if (std::max({pixels[at], pixels[at+1], pixels[at+2]}) > 110) ++ink;
+            }
+            if (ink < 40) { std::fprintf(stderr, "error: cover status label did not render (%d bright pixels)\n", ink); ok = false; }
+        }
         const bool written =
             stbi_write_png(path.c_str(), width, height, 4, pixels.data(), width * 4) != 0;
         std::fprintf(stderr, "%s: %zu instances, %zu draw calls, GL error 0x%x%s\n", name,
@@ -1552,6 +1564,13 @@ void showcase_pictures(Stage &s)
     s.wait(0.4f);
     expect(s.services.favorite_files.size() == 1, "Quick settings' Favorite did not mark the game");
     s.shoot("S14b-quick-favorite-on");
+    const int cover_steps = s.services.frame_gen_state() == 0 && s.services.mihawkgen_state() == 0 ? 1 : 2;
+    for (int i = 0; i < cover_steps; ++i) s.press({Key::down});
+    s.press({Key::cross});
+    expect(s.launcher->cover_art_open(), "Switch Quick settings did not open cover art");
+    s.wait(.5f); s.render(); s.wait(.2f);
+    s.shoot("C00-switch-cover-art");
+    s.press({Key::circle});
     s.press({Key::circle});
     s.wait(0.6f);
     // The filters: up from the grid's first row, along to Favorites.
@@ -2034,8 +2053,151 @@ int main(int argc, char **argv)
         opening_tour(stage);
     else if (make_tour)
         tour(stage);
-    else if (pe::ui::th().showcase)
+    else if (pe::ui::th().showcase) {
         showcase_pictures(stage);
+        // Exercise the real screens with a mixed library. No fixture pretends an absent
+        // engine can launch: a failed preflight must leave both launchers in the menu.
+        auto game = services.games().front();
+        game.name = "Pocket Observatory";
+        game.file = Nightshade::Systems::Key({Nightshade::Systems::System::gb, "usb", "Pocket Observatory.gb"});
+        game.system = Nightshade::Systems::System::gb;
+        game.title_id = 0;
+        game.format = "GB";
+        game.size = "32 KB";
+        game.addons.clear();
+        game.addons_short.clear();
+        game.launch_problem = "Game Boy engine is not included in this development build yet.";
+        services.extra_games = {game};
+        services.removed.clear();
+        services.has_server = false;
+        services.setup_ready = true;
+        services.launch_error.clear();
+        stage.restart();
+        stage.wait(2.0f);
+        stage.press({Key::r1});
+        for (int tries = 0; tries < 600 && stage.launcher->library_shown() == 0; ++tries) {
+            stage.frame();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        stage.wait(1.0f);
+        const auto expect = [&](bool good, const char* reason) {
+            if (!good) { std::fprintf(stderr, "error: systems: %s\n", reason); stage.ok = false; }
+        };
+        stage.shoot("M01-all-systems");
+        // Up to All, then across Recent, Favorites and the system picker.
+        for (int i = 0; i < 20; ++i) stage.press({Key::up});
+        stage.press({Key::right, Key::right, Key::right, Key::cross});
+        stage.wait(0.8f);
+        stage.shoot("M02-system-picker");
+        // Game Boy is choice 14, after All and the first thirteen systems.
+        stage.press({Key::down, Key::down, Key::down, Key::down, Key::right, Key::right, Key::cross});
+        stage.wait(0.8f);
+        expect(stage.launcher->library_shown() == 1, "Game Boy filter did not isolate its cartridge");
+        stage.shoot("M03-game-boy-library");
+        stage.press({Key::options});
+        stage.wait(0.8f);
+        stage.shoot("M04-system-game-details");
+        stage.press({Key::down, Key::cross});
+        expect(std::find(services.favorite_files.begin(), services.favorite_files.end(), game.file) != services.favorite_files.end(),
+               "system game favorite was not saved by its stable key");
+        stage.press({Key::up, Key::cross});
+        stage.wait(0.8f);
+        expect(stage.launcher->selected_game().empty(), "missing engine was sent to the Switch loader");
+        stage.shoot("M05-engine-unavailable");
+        const auto finish_cover = [&] {
+            for (int i = 0; i < 600 && stage.launcher->cover_art_busy(); ++i) {
+                stage.frame(); std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            expect(!stage.launcher->cover_art_busy(), "cover operation did not finish");
+            stage.wait(.5f);
+        };
+        const auto show_cover = [&](const char* name, const std::string& path) {
+            // Real gameplay draws every frame. This screenshot driver otherwise draws
+            // only at capture time, so give its lazy texture queue a frame to load.
+            stage.render(); stage.wait(.2f);
+            const auto art = textures.cover(path, 500);
+            expect(art.texture != 0 && art.width > 0 && art.height > 0, "cover preview texture did not load");
+            stage.shoot(name);
+        };
+        // Cover selection is available even when the catalogued engine cannot run.
+        stage.press({Key::up, Key::cross});
+        expect(stage.launcher->cover_art_open(), "missing engine blocked cover selection");
+        stage.press({Key::cross}); finish_cover();
+        stage.press({Key::down, Key::cross}); stage.wait(.6f);
+        expect(!services.cover_selection(game.file).custom, "preview wrote a cover without applying it");
+        show_cover("C01-cover-preview", services.cover_test_root + "/images/01-custom.tga");
+        stage.press({Key::circle});
+        expect(!services.cover_selection(game.file).custom, "back from preview changed the cover");
+        stage.press({Key::cross, Key::cross}); finish_cover();
+        stage.press({Key::down, Key::cross, Key::triangle}); finish_cover();
+        const auto selected = services.cover_selection(game.file);
+        expect(selected.custom && std::filesystem::is_regular_file(selected.path), "custom cover was not persisted");
+        auto scanned = services.games();
+        auto scanned_game = std::find_if(scanned.begin(), scanned.end(), [&](const auto& g) { return g.file == game.file; });
+        expect(scanned_game != scanned.end() && scanned_game->cover == selected.path, "rescan lost custom cover");
+        show_cover("C02-cover-saved", selected.path);
+        const auto index = Nightshade::CoverArt::Index(services.cover_test_root + "/manual", game.file);
+        { std::FILE* guard = std::fopen((index + ".pending").c_str(), "wb");
+          expect(guard != nullptr, "could not create failed-commit fixture"); if (guard) std::fclose(guard); }
+        stage.press({Key::down, Key::cross, Key::triangle}); finish_cover();
+        expect(services.cover_selection(game.file).path == selected.path && std::filesystem::exists(index + ".pending"),
+               "failed cover commit replaced the previous selection or staging file");
+        show_cover("C03-cover-save-failed", services.cover_test_root + "/images/02-alternative.tga");
+        std::filesystem::remove(index + ".pending");
+        stage.press({Key::triangle}); finish_cover();
+        expect(services.cover_selection(game.file).custom && services.cover_selection(game.file).path != selected.path,
+               "cover retry did not replace the image");
+        stage.press({Key::square});
+        expect(services.cover_selection(game.file).custom, "automatic cover reset lacked confirmation");
+        stage.press({Key::square}); finish_cover();
+        expect(!services.cover_selection(game.file).custom, "automatic cover was not restored");
+        expect(std::filesystem::exists(services.cover_test_root + "/images/01-custom.tga") &&
+               std::filesystem::exists(services.cover_test_root + "/images/02-alternative.tga"), "source artwork was removed");
+        show_cover("C04-automatic-restored", game.cover);
+        stage.press({Key::circle});
+        // Settings are blocked for absent engines, but remain reachable when a supported
+        // game cannot boot. Opening configuration must never commit a game launch.
+        stage.press({Key::up, Key::cross});
+        expect(!stage.launcher->done() && !stage.launcher->system_settings_requested(), "missing engine exposed settings");
+        services.system_settings_available = true;
+        services.extra_games[0].launch_problem = "The required BIOS is missing. Game settings are still available.";
+        services.removed.push_back(game.file);
+        stage.press({Key::cross});
+        expect(!stage.launcher->done(), "disconnected storage exposed settings");
+        services.removed.clear();
+        const auto commits = services.launch_commits;
+        stage.wait(0.8f);
+        stage.shoot("M06-settings-from-library");
+        stage.press({Key::cross});
+        expect(stage.launcher->done() && stage.launcher->system_settings_requested() && stage.launcher->selected_game() == game.file,
+               "settings did not preserve its stable system-game identity");
+        expect(services.launch_commits == commits, "opening settings committed a game launch");
+        // A local Switch entry without readable title metadata still needs a cover action.
+        services.extra_games[0].system = Nightshade::Systems::System::switch1;
+        services.extra_games[0].file = "Unreadable.nsp";
+        services.extra_games[0].name = "AAA Unreadable cartridge";
+        services.extra_games[0].launch_problem = "Title metadata could not be read.";
+        stage.restart(); stage.wait(2.0f); stage.press({Key::r1});
+        for (int i = 0; i < 600 && stage.launcher->library_shown() == 0; ++i) {
+            stage.frame(); std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        // Enter the fixture by its name so the test does not depend on the restored grid focus.
+        for (int i = 0; i < 20; ++i) stage.press({Key::up});
+        services.typed_search = "AAA Unreadable cartridge";
+        stage.press({Key::left, Key::cross});
+        for (int i = 0; i < 600 && stage.launcher->library_shown() != 1; ++i) {
+            stage.frame(); std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        expect(stage.launcher->library_shown() == 1, "search did not isolate the Switch metadata fixture");
+        stage.press({Key::options, Key::up, Key::cross});
+        expect(stage.launcher->cover_art_open(), "missing Switch title ID blocked cover art");
+        stage.wait(.5f); stage.render(); stage.wait(.2f);
+        stage.shoot("C05-cover-without-title-metadata");
+        stage.press({Key::cross, Key::circle}); finish_cover();
+        expect(!stage.launcher->cover_art_open() && !services.cover_selection("Unreadable.nsp").custom,
+               "cancelling folder browsing changed a cover or kept the browser open");
+        expect(services.launch_commits == commits && !stage.launcher->done(), "cover browser committed a launch");
+    }
     else
         pictures(stage);
     std::fprintf(stderr, "cues heard: %zu\n", stage.heard.size());

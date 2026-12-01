@@ -2849,3 +2849,146 @@ msgstr "아직 즐겨찾기가 없습니다. 빠른 설정에서 추가하세요
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "라이브러리의 즐겨찾기에 게임을 표시합니다."
+
+msgid "All systems"
+msgstr "모든 시스템"
+
+msgid "Choose a system"
+msgstr "시스템 선택"
+
+msgid "Experimental"
+msgstr "실험적"
+
+msgid "Remove from favorites"
+msgstr "즐겨찾기에서 제거"
+
+msgid "Add to favorites"
+msgstr "즐겨찾기에 추가"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "자동 표지를 복원했습니다."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "뒤로 / 취소"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "취소를 요청했습니다. 표지 작업이 끝날 때까지 기다리는 중..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "이 게임에 사용할 기기의 이미지를 선택하거나 미리 보고, 자동 표지를 복원할 수 있습니다."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "위치 선택"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "이미지 선택"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "표지 이미지"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "표지 이미지"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "현재 자동 표지"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "현재 사용자 지정 표지"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "사용자 지정 표지를 저장했습니다. 원본 이미지는 그대로 유지됩니다."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "이전 표지 작업을 마무리하는 중입니다. 다시 시도해 주세요."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "폴더 탐색 한도에 도달했습니다. 이미지를 모두 보려면 항목이 더 적은 폴더를 이용해 주세요."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "이미지"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "이미지를 열 수 없습니다"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "이미지 미리보기"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "위치"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "아직 표지가 없습니다"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "이 위치에 폴더나 지원되는 이미지가 없습니다."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "열기 / 미리보기"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "먼저 이미지를 열어 미리보기를 확인해 주세요."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "이미지를 열고 미리보기를 확인한 다음 이미지 사용을 선택해 주세요. 최대 16 MiB / 1600만 화소입니다."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - 가로세로 비율 유지"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "미리보기입니다. 이 표지를 저장하려면 이미지 사용을 선택해 주세요."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "폴더를 읽는 중..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "자동 표지를 복원하는 중..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "표지를 저장하는 중..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "게임에서 추출한 표지나 게임 파일 옆에 있는 표지를 복원하려면 자동을 다시 선택해 주세요."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "표지를 변경할 수 없습니다. 다시 시도해 주세요."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "표지 폴더를 읽을 수 없습니다."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "이 게임에는 이미 자동 표지가 적용되어 있습니다."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "이미지 사용"

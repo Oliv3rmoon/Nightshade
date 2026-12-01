@@ -2849,3 +2849,146 @@ msgstr "Ainda não há favoritos. Adiciona um nas Definições rápidas."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Mostra o jogo nos Favoritos da Biblioteca."
+
+msgid "All systems"
+msgstr "Todos os sistemas"
+
+msgid "Choose a system"
+msgstr "Escolher um sistema"
+
+msgid "Experimental"
+msgstr "Experimental"
+
+msgid "Remove from favorites"
+msgstr "Remover dos favoritos"
+
+msgid "Add to favorites"
+msgstr "Adicionar aos favoritos"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Capa automática reposta."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Retroceder / cancelar"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Cancelamento pedido. A aguardar a conclusão da alteração da capa..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Escolha uma imagem local para este jogo e veja a pré-visualização, ou reponha a capa automática."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Escolha uma localização"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Escolher imagem"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "CAPA"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Capa"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "CAPA AUTOMÁTICA ATUAL"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "CAPA PERSONALIZADA ATUAL"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Capa personalizada guardada. A imagem original foi mantida."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "A concluir a alteração anterior da capa. Tente novamente."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Limite da pasta atingido. Utilize uma pasta com menos ficheiros para ver todas as imagens."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "IMAGEM"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Não foi possível abrir a imagem"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "PRÉ-VISUALIZAÇÃO"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Localizações"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Ainda sem capa"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Não existem pastas nem imagens compatíveis aqui."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Abrir / pré-visualizar"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Abra primeiro uma imagem para ver a pré-visualização."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Abra uma imagem, confira a pré-visualização e selecione Usar imagem. Limite: 16 MiB / 16 megapíxeis."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - ajuste sem distorção"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Apenas pré-visualização. Selecione Usar imagem para guardar esta capa."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "A ler a pasta..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "A repor a capa automática..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "A guardar a capa..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Selecione novamente Automático para repor a capa extraída do jogo ou a do ficheiro associado."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Não foi possível alterar a capa. Tente novamente."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Não foi possível ler a pasta de capas."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Este jogo já utiliza a capa automática."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Usar imagem"

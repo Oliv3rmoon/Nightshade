@@ -2849,3 +2849,146 @@ msgstr "お気に入りはまだありません。クイック設定から追加
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "ライブラリのお気に入りにゲームを表示します。"
+
+msgid "All systems"
+msgstr "すべてのシステム"
+
+msgid "Choose a system"
+msgstr "システムを選択"
+
+msgid "Experimental"
+msgstr "試験的"
+
+msgid "Remove from favorites"
+msgstr "お気に入りから削除"
+
+msgid "Add to favorites"
+msgstr "お気に入りに追加"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "自動カバーに戻しました。"
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "戻る / キャンセル"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "キャンセルを受け付けました。カバー画像の処理が終わるまでお待ちください..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "このゲームの画像を端末から選んでプレビューするか、自動カバーに戻します。"
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "場所を選ぶ"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "画像を選ぶ"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "カバー画像"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "カバー画像"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "現在の自動カバー"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "現在のカスタムカバー"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "カスタムカバーを保存しました。元の画像は保持されています。"
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "前のカバー画像の処理を完了しています。もう一度お試しください。"
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "フォルダーの読み込み上限に達しました。すべての画像を見るには、項目の少ないフォルダーを選んでください。"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "画像"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "画像を開けませんでした"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "画像プレビュー"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "場所"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "カバー画像はまだありません"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "ここにはフォルダーや対応する画像がありません。"
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "開く / プレビュー"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "まず画像を開いてプレビューしてください。"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "画像を開いてプレビューを確認し、「画像を使用」を選んでください。上限は 16 MiB / 1600 万画素です。"
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - 縦横比を維持して表示"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "プレビューです。このカバーを保存するには「画像を使用」を選んでください。"
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "フォルダーを読み込んでいます..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "自動カバーに戻しています..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "カバー画像を保存しています..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "抽出されたカバーやゲームファイルと同じ場所にあるカバーを復元するには、もう一度「自動」を選んでください。"
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "カバー画像を変更できませんでした。もう一度お試しください。"
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "カバー画像のフォルダーを読み込めませんでした。"
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "このゲームはすでに自動カバーを使用しています。"
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "画像を使用"

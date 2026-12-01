@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "roots": [
+    {"system": "nes", "id": "usb", "path": "/mnt/usb0/Nintendo/NES"},
+    {"system": "gb", "id": "usb", "path": "/mnt/usb0/Nintendo/Game Boy"},
+    {"system": "gba", "id": "internal", "path": "/data/nightshade/systems/gba/games"},
+    {"system": "gamecube", "id": "usb", "path": "/mnt/usb0/Nintendo/GameCube"},
+    {"system": "wii", "id": "usb", "path": "/mnt/usb0/Nintendo/Wii"}
+  ]
+}

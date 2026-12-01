@@ -172,7 +172,7 @@ int SaveCapture(const std::string& path, int width, int height) {
 }
 #endif
 
-std::string RunApp(const std::string& launch_error, bool first_start, Eden::Multiplayer::RoomClient& rooms) {
+std::string RunApp(const std::string& launch_error, bool first_start, Eden::Multiplayer::RoomClient& rooms, bool* system_settings) {
     const auto opened = Clock::now();
     // What Settings > Video asks for, and what opened.
     int output = std::clamp(Eden::LoadPreferences().output, 0, static_cast<int>(std::size(Eden::kOutputKeys)) - 1);
@@ -370,7 +370,7 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
                 std::fprintf(stderr, "EDEN_LAUNCHER display=%dx%d reopened_ms=%lld\n", display.width(),
                              display.height(), Milliseconds(Clock::now() - reopen));
             }
-            for (const pe::audio::Cue cue : launcher.take_cues()) sounds.play(*mixer, cue);
+            sounds.play_frame(*mixer, launcher.take_cues());
             if (launcher.menu_volume() != menu_volume) {
                 menu_volume = launcher.menu_volume();
                 mixer->set_bus_gain(pe::audio::Bus::ui, MenuGain(menu_volume));
@@ -419,6 +419,7 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
         if (!splash_hidden) sceSystemServiceHideSplashScreen();
         selected_game = launcher.selected_game();
         if (!launcher.done()) selected_game.clear();
+        if (system_settings) *system_settings = !selected_game.empty() && launcher.system_settings_requested();
         if(const auto* scene=launcher.loading_scene(); scene && !selected_game.empty()) {
             Eden::Loading::Art art; art.width=scene->atlas.width;art.height=scene->atlas.height;art.rgba=scene->atlas.rgba;
             Eden::Loading::SetRuntimeArt(std::move(art),true);
@@ -450,8 +451,9 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
 
 } // namespace
 
-std::string SelectProsperoEdenGame(Eden::Multiplayer::RoomClient& rooms, const std::string& launch_error) {
+std::string SelectProsperoEdenGame(Eden::Multiplayer::RoomClient& rooms, const std::string& launch_error, bool* system_settings) {
+    if (system_settings) *system_settings = false;
     // The first time is the app opening; afterwards the launcher returns from a game.
     static bool first_start = true;
-    return RunApp(launch_error, std::exchange(first_start, false), rooms);
+    return RunApp(launch_error, std::exchange(first_start, false), rooms, system_settings);
 }

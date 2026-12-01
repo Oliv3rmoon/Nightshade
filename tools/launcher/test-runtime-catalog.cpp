@@ -15,6 +15,9 @@ static Json original_snapshot(const std::vector<Game>& games, int generation, bo
         std::snprintf(title, sizeof(title), "%016llx", static_cast<unsigned long long>(game.title_id));
         row["title_id"] = title;
         row["handle"] = game.file;
+        row["system"] = Nightshade::Systems::Describe(game.system).id;
+        row["system_name"] = Nightshade::Systems::Describe(game.system).name;
+        row["launch_problem"] = game.launch_problem;
         row.erase("cover");
         rows.push_back(row);
     }
@@ -34,6 +37,7 @@ int main() {
         games[i].cover = "cover-" + std::to_string(i);
     }
     catalog.replace(games);
+    assert(catalog.snapshot(false).at("games")[0].at("system") == "switch");
     games.resize(8192);
     assert(catalog.snapshot(false) == original_snapshot(games, 1, false));
     assert(catalog.find("game-8192.xci") == nullptr);
@@ -58,6 +62,17 @@ int main() {
     catalog.replace({});
     assert(catalog.empty() && catalog.find(games[0].file) == nullptr);
     assert(catalog.snapshot(false) == original_snapshot({}, 3, false));
+
+    Game handheld;
+    handheld.name = "Pocket Observatory";
+    handheld.file = "nightshade-system:gb:usb:Pocket Observatory.gb";
+    handheld.system = Nightshade::Systems::System::gb;
+    handheld.launch_problem = "Game Boy engine unavailable";
+    catalog.replace({handheld});
+    const auto& row = catalog.snapshot(false).at("games")[0];
+    assert(row.at("system") == "gb" && row.at("system_name") == "Game Boy");
+    assert(row.at("launch_problem") == handheld.launch_problem);
+    assert(row.at("title_id") == "0000000000000000" && row.at("handle") == handheld.file);
 
     // Measure repeated host-side queries, excluding the unchanged Lua table conversion.
     // This is a microbenchmark, not a prediction of console frame rate.

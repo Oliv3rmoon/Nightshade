@@ -8,6 +8,11 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 // The wallpaper's image files (docs/WALLPAPERS.md). The loader's implementation stays local to
 // this translation unit: the shared library also ships stb_image, and its symbols stay global.
@@ -28,6 +33,47 @@
 
 namespace pe::gfx
 {
+
+bool load_cover_image(const std::string& path, Image* image, const std::atomic<bool>* stop)
+{
+    *image = {};
+    const auto cancelled = [&] { return stop && stop->load(); };
+    if (cancelled()) return false;
+    const auto dot = path.find_last_of('.');
+    auto extension = dot == path.npos ? std::string{} : path.substr(dot);
+    for (auto& c : extension) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (extension != ".png" && extension != ".jpg" && extension != ".jpeg" && extension != ".tga") return false;
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
+    if (fd < 0) return false;
+    struct Close { int fd; ~Close() { ::close(fd); } } close{fd};
+    struct stat info{};
+    if (::fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size <= 0 || info.st_size > (16 << 20)) return false;
+    std::vector<unsigned char> bytes(static_cast<std::size_t>(info.st_size));
+    for (std::size_t at = 0; at < bytes.size();) {
+        if (cancelled()) return false;
+        const auto n = ::read(fd, bytes.data() + at, std::min<std::size_t>(65536, bytes.size() - at));
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return false;
+        at += static_cast<std::size_t>(n);
+    }
+    if (extension == ".png" && (bytes.size() < 8 || std::memcmp(bytes.data(), "\x89PNG\r\n\x1a\n", 8))) return false;
+    if ((extension == ".jpg" || extension == ".jpeg") && (bytes.size() < 2 || bytes[0] != 0xff || bytes[1] != 0xd8)) return false;
+    if (extension == ".tga" && (bytes.size() < 18 || bytes[1] != 0 || (bytes[2] != 2 && bytes[2] != 10))) return false;
+    int width = 0, height = 0, channels = 0;
+    if (!stbi_info_from_memory(bytes.data(), static_cast<int>(bytes.size()), &width, &height, &channels) ||
+        width <= 0 || height <= 0 || width > 8192 || height > 8192 ||
+        static_cast<std::uint64_t>(width) * height > (16u << 20) || cancelled()) return false;
+    const std::unique_ptr<unsigned char, decltype(&stbi_image_free)> pixels(
+        stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &width, &height, &channels, 4), stbi_image_free);
+    if (!pixels) return false;
+    if (!cancelled()) {
+        image->width = width; image->height = height;
+        image->rgba.assign(pixels.get(), pixels.get() + static_cast<std::size_t>(width) * height * 4);
+    }
+    while (!cancelled() && !image->empty() && (image->width > 1024 || image->height > 1024)) *image = halve(*image);
+    if (cancelled()) *image = {};
+    return !image->empty();
+}
 
 bool load_dds_bc7(const std::string &path, Blocks *blocks)
 {

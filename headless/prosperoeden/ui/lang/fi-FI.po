@@ -2849,3 +2849,146 @@ msgstr "Ei vielä suosikkeja. Lisää niitä Pika-asetuksista."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Näyttää pelin Kirjaston Suosikeissa."
+
+msgid "All systems"
+msgstr "Kaikki järjestelmät"
+
+msgid "Choose a system"
+msgstr "Valitse järjestelmä"
+
+msgid "Experimental"
+msgstr "Kokeellinen"
+
+msgid "Remove from favorites"
+msgstr "Poista suosikeista"
+
+msgid "Add to favorites"
+msgstr "Lisää suosikkeihin"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Automaattinen kansikuva palautettu."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Takaisin / peruuta"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Peruutusta pyydetty. Odotetaan kansikuvatoiminnon päättymistä..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Valitse pelille paikallinen kuva, esikatsele sitä tai palauta automaattinen kansikuva."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Valitse sijainti"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Valitse kuva"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "KANSIKUVA"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Kansikuva"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "NYKYINEN AUTOMAATTINEN KANSIKUVA"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "NYKYINEN OMA KANSIKUVA"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Oma kansikuva tallennettu. Alkuperäinen kuva säilyi."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Edellinen kansikuvatoiminto viimeistellään. Yritä uudelleen."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Kansion raja tuli vastaan. Käytä pienempää kansiota, niin näet kaikki kuvat."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "KUVA"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Kuvaa ei voitu avata"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "KUVAN ESIKATSELU"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Sijainnit"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Ei vielä kansikuvaa"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Täällä ei ole kansioita tai tuettuja kuvia."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Avaa / esikatsele"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Avaa ensin kuva esikatselua varten."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Avaa kuva, tarkista esikatselu ja valitse Käytä kuvaa. Enintään 16 MiB / 16 megapikseliä."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - kuvasuhde säilyy"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Vain esikatselu. Tallenna kansikuva valitsemalla Käytä kuvaa."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Luetaan kansiota..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Palautetaan automaattista kansikuvaa..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Tallennetaan kansikuvaa..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Valitse uudelleen Automaattinen, niin pelistä poimittu tai sen vieressä oleva kansikuva palautetaan."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Kansikuvaa ei voitu vaihtaa. Yritä uudelleen."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Kansikuvien kansiota ei voitu lukea."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Peli käyttää jo automaattista kansikuvaa."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Käytä kuvaa"

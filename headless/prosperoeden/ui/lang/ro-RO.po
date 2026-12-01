@@ -2849,3 +2849,146 @@ msgstr "Încă nu există favorite. Adaugă unul din Setări rapide."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Afișează jocul la Favorite în Bibliotecă."
+
+msgid "All systems"
+msgstr "Toate sistemele"
+
+msgid "Choose a system"
+msgstr "Alege un sistem"
+
+msgid "Experimental"
+msgstr "Experimental"
+
+msgid "Remove from favorites"
+msgstr "Elimină din favorite"
+
+msgid "Add to favorites"
+msgstr "Adaugă la favorite"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Coperta automată a fost restaurată."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Înapoi / anulează"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "S-a cerut anularea. Se așteaptă încheierea operației asupra copertei..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Alege o imagine locală pentru joc, previzualizeaz-o sau restaurează coperta automată."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Alege o locație"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Alege imaginea"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "COPERTA JOCULUI"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Coperta jocului"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "COPERTA AUTOMATĂ ACTUALĂ"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "COPERTA PERSONALIZATĂ ACTUALĂ"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Coperta personalizată a fost salvată. Imaginea originală a fost păstrată."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Se încheie operația anterioară asupra copertei. Încearcă din nou."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "S-a atins limita folderului. Folosește un folder mai mic pentru a vedea toate imaginile."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "IMAGINE"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Imaginea nu a putut fi deschisă"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "PREVIZUALIZARE IMAGINE"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Locații"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Încă nu există o copertă"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Aici nu sunt foldere sau imagini acceptate."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Deschide / previzualizează"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Deschide mai întâi o imagine pentru a o previzualiza."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Deschide o imagine, verifică previzualizarea și alege Folosește imaginea. Maximum 16 MiB / 16 megapixeli."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - fără deformare"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Doar previzualizare. Alege Folosește imaginea pentru a salva coperta."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Se citește folderul..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Se restaurează coperta automată..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Se salvează coperta..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Alege din nou Automat pentru a restaura coperta extrasă din joc sau dintr-un fișier alăturat."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Coperta nu a putut fi schimbată. Încearcă din nou."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Folderul cu coperte nu a putut fi citit."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Jocul folosește deja coperta automată."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Folosește imaginea"

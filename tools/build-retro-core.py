@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Build a pinned libretro core without modifying the dependency's working tree.
+
+Host builds produce a shared library for check-retro-session.py. PS5 builds require
+an explicit native toolchain and produce a static library; integration/package checks
+are separate. Both keep an exact source archive and build receipt beside the output.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import re
+from retro_source import prepare as prepare_dependency, digest as file_digest, patched_snapshot, patch_identity
+from retro_make_toolchain import export as export_make_toolchain
+from retro_common_symbols import isolate_static_core
+
+root = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(description=__doc__)
+pins = json.loads((root / "tools/retro-cores.json").read_text())["cores"]
+parser.add_argument("core", choices=sorted(pins))
+parser.add_argument("--platform", choices=["host", "ps5"], default="host")
+parser.add_argument("--toolchain", type=Path)
+parser.add_argument("--deps-dir", type=Path, default=root / ".deps",
+                    help="Dependency checkout storage (use a separate directory for isolated builds)")
+parser.add_argument("--jobs", type=int, default=4)
+parser.add_argument("--host-architecture", choices=["arm64", "x86_64"],
+                    help="Build a separate macOS host core for this architecture")
+args = parser.parse_args()
+if args.host_architecture and (args.platform != "host" or sys.platform != "darwin"):
+    parser.error("--host-architecture is only supported for macOS host builds")
+if args.jobs < 1 or args.jobs > 64:
+    parser.error("--jobs must be between 1 and 64")
+if args.platform == "ps5" and (not args.toolchain or not args.toolchain.is_file()):
+    parser.error("PS5 builds require --toolchain pointing to the native CMake toolchain")
+core = pins[args.core]
+if args.host_architecture and core.get("build_system", "cmake") != "cmake":
+    parser.error("--host-architecture currently requires a CMake core")
+patches = core.get("patches", [])
+for patch in patches:
+    path = root / patch["path"]
+    if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != patch["sha256"]:
+        raise SystemExit("Core patch differs from its pinned identity: " + str(path))
+build_identity = core["revision"]
+dependencies = core.get("dependencies", {})
+for patch in patches:
+    if patch.get("dependency") is not None and patch["dependency"] not in dependencies:
+        raise SystemExit("Core patch names an unpinned dependency: " + str(patch["dependency"]))
+if patches or dependencies:
+    chain = core["revision"] + "\n" + "".join(patch_identity(patch) for patch in patches)
+    chain += "".join(name + ":" + pin["revision"] + "\n" for name, pin in sorted(dependencies.items()))
+    build_identity += "+" + hashlib.sha256(chain.encode()).hexdigest()[:16]
+source = args.deps_dir.resolve() / (args.core + "-libretro")
+out = root / "build/retro" / args.core / args.platform
+if args.host_architecture:
+    out = out.with_name("host-" + args.host_architecture)
+if not source.exists():
+    source.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", str(source)], check=True)
+    subprocess.run(["git", "-C", str(source), "remote", "add", "origin", core["repository"]], check=True)
+    subprocess.run(["git", "-C", str(source), "fetch", "--depth=1", "origin", core["revision"]], check=True)
+    subprocess.run(["git", "-C", str(source), "checkout", "--detach", "FETCH_HEAD"], check=True)
+revision = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+if revision != core["revision"]:
+    raise SystemExit("Core checkout differs from its pin; it was left unchanged: " + str(source))
+out.mkdir(parents=True, exist_ok=True)
+archive = out / "source.tar"
+expected_archive = out / "source.expected.tar"
+subprocess.run(["git", "-C", str(source), "archive", "--format=tar", "-o", str(expected_archive), core["revision"]], check=True)
+if archive.exists():
+    if hashlib.sha256(archive.read_bytes()).digest() != hashlib.sha256(expected_archive.read_bytes()).digest():
+        raise SystemExit("Existing source archive does not match the pinned revision; it was left unchanged")
+    expected_archive.unlink()
+else:
+    expected_archive.rename(archive)
+snapshot = out / "source"
+marker = snapshot / ".nightshade-revision"
+if snapshot.exists() and (not marker.exists() or marker.read_text().strip() != revision):
+    raise SystemExit("Build snapshot differs from its pin; choose a fresh build directory: " + str(snapshot))
+if not snapshot.exists():
+    snapshot.mkdir()
+    # git archive of the pinned commit; no working-tree files, .git data or credentials.
+    with tarfile.open(archive) as package:
+        for entry in package.getmembers():
+            path = Path(entry.name)
+            if path.is_absolute() or ".." in path.parts or entry.issym() or entry.islnk():
+                raise SystemExit("Unsupported path/link in core archive: " + entry.name)
+        package.extractall(snapshot)
+    marker.write_text(revision + "\n")
+# Verify the actual build inputs, not just the revision marker. A locally edited
+# snapshot is preserved and refused rather than mislabeled as the pinned source.
+with tarfile.open(archive) as package:
+    expected_files = {".nightshade-revision"}
+    for entry in package.getmembers():
+        if not entry.isfile():
+            continue
+        expected_files.add(entry.name)
+        path = snapshot / entry.name
+        archived = package.extractfile(entry)
+        if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).digest() != hashlib.sha256(archived.read()).digest():
+            raise SystemExit("Build source was changed; it was left unchanged: " + str(path))
+    actual_files = {str(p.relative_to(snapshot)) for p in snapshot.rglob("*") if p.is_file() or p.is_symlink()}
+    if actual_files != expected_files:
+        raise SystemExit("Build source contains unexpected files; it was left unchanged: " + str(snapshot))
+build = out / "build"
+# An archived dependency must never discover Nightshade's parent .git directory.
+# This environment also applies to version scripts invoked during the build.
+environment = dict(os.environ, GIT_CEILING_DIRECTORIES=str(out.resolve()))
+dependency_receipts = {}
+dependency_options = []
+dependency_modules = []
+for name, pin in sorted(dependencies.items()):
+    if not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
+        raise SystemExit("Invalid pinned dependency name: " + name)
+    archive_path, source_path = prepare_dependency(pin, args.deps_dir / (args.core + "-dependencies") / name,
+                                                  out / "dependencies" / name)
+    dependency_receipts[name] = {"repository": pin["repository"], "revision": pin["revision"],
+                                  "source_archive_sha256": file_digest(archive_path)}
+    source_path = patched_snapshot(source_path, [p for p in patches if p.get("dependency") == name],
+                                   out / "dependencies" / name, root)
+    variable = name.upper().replace("-", "_")
+    dependency_options += ["-DFETCHCONTENT_SOURCE_DIR_" + name.upper() + "=" + str(source_path),
+                           "-DFETCHCONTENT_SOURCE_DIR_" + variable + "=" + str(source_path),
+                           "-D" + variable + "_REPOSITORY_TAG=" + pin["revision"]]
+    if (source_path / "cmake").is_dir():
+        dependency_modules.append(str(source_path / "cmake"))
+if core.get("build_system", "cmake") == "cmake":
+    cmake_source = snapshot
+    if patches:
+        # Keep pristine inputs and a stable patched path for incremental CMake builds.
+        cmake_source = out / ("patched-" + build_identity.split("+")[-1])
+        # CMake caches its source path; a new patch identity gets a fresh build
+        # directory, preserving earlier builds and their diagnostic evidence.
+        build = out / ("build-" + build_identity.split("+")[-1])
+        with tempfile.TemporaryDirectory(prefix="patch-", dir=out) as temporary:
+            working = Path(temporary) / "source"
+            shutil.copytree(snapshot, working)
+            for patch in patches:
+                if patch.get("dependency") is not None:
+                    continue
+                subprocess.run(["git", "apply", "--whitespace=error-all", str(root / patch["path"])],
+                               cwd=working, check=True, env=environment)
+            expected = {p.relative_to(working).as_posix(): file_digest(p) for p in working.rglob("*") if p.is_file()}
+            if not cmake_source.exists():
+                working.rename(cmake_source)
+        actual = {p.relative_to(cmake_source).as_posix(): file_digest(p) for p in cmake_source.rglob("*")
+                  if p.is_file()}
+        if actual != expected or any(p.is_symlink() for p in cmake_source.rglob("*")):
+            raise SystemExit("Patched build inputs changed; left unchanged: " + str(cmake_source))
+    configure = ["cmake", "-S", str(cmake_source), "-B", str(build)]
+    if args.host_architecture:
+        configure += ["-DCMAKE_OSX_ARCHITECTURES=" + args.host_architecture]
+    configure += ["-D" + key + "=" + value for key, value in core["configure"].items()]
+    if args.platform == "ps5":
+        configure += ["-D" + key + "=" + value for key, value in core.get("ps5_configure", {}).items()]
+    configure += ["-DLIBRETRO_STATIC=" + ("ON" if args.platform == "ps5" else "OFF")]
+    configure += dependency_options
+    if dependencies:
+        configure += ["-DFETCHCONTENT_FULLY_DISCONNECTED=ON", "-DCMAKE_MODULE_PATH=" + ";".join(dependency_modules)]
+    configure += ["-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=" + str(build.resolve()),
+                  "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=" + str(build.resolve())]
+    if args.toolchain:
+        configure += ["-DCMAKE_TOOLCHAIN_FILE=" + str(args.toolchain.resolve())]
+    subprocess.run(configure, check=True, env=environment)
+    subprocess.run(["cmake", "--build", str(build), "--target", core["target"], "-j" + str(args.jobs)], check=True, env=environment)
+else:
+    # Upstream Make builds write objects among their sources. Use a fresh disposable
+    # copy, retaining the verified snapshot and previous successful output on failure.
+    suffix = ".a" if args.platform == "ps5" else ".dylib" if sys.platform == "darwin" else ".so"
+    target = core["target"] + suffix
+    configure = ["make", "-f", core["makefile"], "-j" + str(args.jobs),
+                 "platform=" + ("osx" if args.platform == "host" and sys.platform == "darwin" else "unix"),
+                 "TARGET=" + target, "GIT_VERSION=" + revision[:12],
+                 "STATIC_LINKING=" + ("1" if args.platform == "ps5" else "0")]
+    configure += [key + "=" + value for key, value in core.get("make_options", {}).items()]
+    configure += [key + "=" + value for key, value in core.get(args.platform + "_make_options", {}).items()]
+    if args.platform == "ps5" and core.get("static_extra_sources"):
+        # Some upstream static builds expect RetroArch to supply libretro-common.
+        # Nightshade instead includes and isolates the core's exact bundled copy.
+        objects = [str(Path(path).with_suffix(".o")) for path in core["static_extra_sources"]]
+        configure.append("RETROARCH_OBJECTS=" + " ".join(objects))
+    if args.toolchain:
+        config = export_make_toolchain(args.toolchain, out, environment)
+        for language, variable in (("C", "CC"), ("CXX", "CXX")):
+            command = [config["CMAKE_" + language + "_COMPILER"]]
+            target_triple = config["CMAKE_" + language + "_COMPILER_TARGET"]
+            if target_triple:
+                command.append("--target=" + target_triple)
+            command += shlex.split(config["CMAKE_" + language + "_FLAGS"])
+            if args.platform == "ps5":
+                command += core.get("ps5_compile_options", {}).get(language, [])
+            if config["CMAKE_SYSROOT"]:
+                command.append("--sysroot=" + config["CMAKE_SYSROOT"])
+            configure.append(variable + "=" + shlex.join(command))
+        configure.append("AR=" + shlex.quote(config["CMAKE_AR"]))
+    with tempfile.TemporaryDirectory(prefix="work-", dir=out) as temporary:
+        working = Path(temporary) / "source"
+        shutil.copytree(snapshot, working)
+        for patch in patches:
+            if patch.get("dependency") is not None:
+                continue
+            command = ["git", "apply", "--whitespace=error-all", str(root / patch["path"])]
+            subprocess.run(command, cwd=working, check=True, env=environment)
+        subprocess.run(configure, cwd=working, check=True, env=environment)
+        build.mkdir(exist_ok=True)
+        os.replace(working / target, build / target)
+libraries = [p for p in build.glob(core["target"] + ".*") if p.suffix in (".a", ".so", ".dylib")]
+if len(libraries) != 1:
+    raise SystemExit("Expected exactly one built core library: " + str(build))
+library = libraries[0]
+digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+native = {}
+if args.platform == "ps5":
+    # Keep a core's internal symbols out of Eden and future cores. Its only defined
+    # global symbols are the explicitly prefixed libretro interface.
+    static_inputs = [library]
+    for name in core.get("static_link_libraries", []):
+        if Path(name).name != name or not name.endswith(".a") or not (build / name).is_file():
+            raise SystemExit("Missing or invalid static core dependency: " + name)
+        static_inputs.append(build / name)
+    # ld -r leaves common symbols unallocated and isolation would make them local or
+    # shared; the shared steps refuse them before and after combining and isolating.
+    isolated = isolate_static_core(args.core, static_inputs, out)
+    native = {"native_object": isolated.name, "native_object_sha256": digest(isolated),
+              "static_inputs": {path.name: digest(path) for path in static_inputs}}
+receipt = {"core": args.core, "platform": args.platform, "revision": revision,
+           "build_identity": build_identity, "patches": patches,
+           "dependencies": dependency_receipts,
+           "source_archive_sha256": digest(archive), "library": str(library.relative_to(root)),
+           "library_sha256": digest(library), "configure": configure,
+           "toolchain_sha256": digest(args.toolchain) if args.toolchain else None,
+           "license": core["license"], "runtime_verified": False, **native}
+(out / "build-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+print(library)

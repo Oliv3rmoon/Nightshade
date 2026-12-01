@@ -226,6 +226,16 @@ void Textures::release()
     queue_.clear();
 }
 
+void Textures::invalidate_cover(const std::string& path)
+{
+    for (auto it = covers_.begin(); it != covers_.end();) {
+        if (it->second.path == path) { batch_.delete_texture(it->second.texture); it = covers_.erase(it); }
+        else ++it;
+    }
+    for (auto& art : game_art_) if (art.path == path) { batch_.delete_texture(art.texture); art = {}; }
+    if (game_backdrop_path_ == path) clear_game_backdrop();
+}
+
 Cover Textures::cover(const std::string &path, float size)
 {
     if (path.empty())
@@ -245,7 +255,7 @@ Cover Textures::cover(const std::string &path, float size)
         queue_.push_back(key);
     }
     it->second.used = frame_;
-    return {it->second.texture, it->second.age, it->second.loaded && it->second.texture == 0};
+    return {it->second.texture, it->second.age, it->second.loaded && it->second.texture == 0, it->second.width, it->second.height};
 }
 
 void Textures::pump(float dt, int budget)
@@ -270,6 +280,7 @@ void Textures::pump(float dt, int budget)
         for (int level = 0; level < entry.level && image.width > 64; ++level)
             image = gfx::halve(image);
         entry.texture = create(image);
+        entry.width = image.width; entry.height = image.height;
         --budget;
     }
     if (covers_.size() > kMaxCovers)

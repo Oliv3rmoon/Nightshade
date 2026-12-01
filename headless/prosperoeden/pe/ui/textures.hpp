@@ -22,6 +22,7 @@ struct Cover
     std::uint32_t texture = 0; // 0 while it is queued, and when there is none
     float age = 0.0f;          // seconds since it loaded, for the fade-in
     bool missing = false;      // the game has no cover, or its file cannot be read
+    int width = 0, height = 0;
 };
 
 // Owns every GL texture of the launcher. Covers load a few per frame, at the
@@ -106,6 +107,7 @@ class Textures
 
     // The cover drawn `size` virtual pixels wide. Queues it on first use.
     Cover cover(const std::string &path, float size);
+    void invalidate_cover(const std::string& path);
     // Loads up to `budget` queued covers and ages the loaded ones.
     void pump(float dt, int budget = 2);
     // Output pixels per virtual pixel: picks how much detail a cover needs.
@@ -123,6 +125,7 @@ class Textures
         std::uint64_t used = 0;
         std::string path;
         int level = 0;
+        int width = 0, height = 0;
     };
 
     // One wallpaper read in the background: the file it came from and the two copies made

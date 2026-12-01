@@ -151,6 +151,9 @@ Launcher::Launcher(Services &services, Textures &textures, const Fonts &fonts, b
 
 Launcher::~Launcher()
 {
+    cover_stop_ = true;
+    if (cover_browse_task_.valid()) cover_browse_task_.wait();
+    if (cover_change_task_.valid()) cover_change_task_.wait();
     room_directory_stop_ = true;
     if (room_directory_request_.valid()) room_directory_request_.wait();
     room_edit_stop_ = true;
@@ -276,6 +279,12 @@ void Launcher::launch(const std::string &file, const std::string &title, const s
         return;
     }
     // Its save data first, when the profile keeps it on a server.
+    if (const auto problem = services_.game_launch_problem(file); !problem.empty())
+    {
+        say(problem, true);
+        cue(Cue::error);
+        return;
+    }
     if (services_.save_sync_wanted(file))
     {
         sync_file_ = file;
@@ -297,6 +306,11 @@ void Launcher::launch(const std::string &file, const std::string &title, const s
 void Launcher::start_game(const std::string &file, const std::string &title, const std::string &cover,
                           std::uint64_t safe_title)
 {
+    if (const auto problem = services_.game_launch_problem(file); !problem.empty()) {
+        say(problem, true);
+        cue(Cue::error);
+        return;
+    }
     if (!services_.can_launch_game()) {
         say(tr("Join a room successfully or leave it before starting a game."), true);
         cue(Cue::error);
@@ -372,6 +386,12 @@ void Launcher::press(Key key)
         return press_pairing(key);
     if (modal_ == Modal::community)
         return press_community(key);
+    if (modal_ == Modal::systems)
+        return press_systems(key);
+    if (modal_ == Modal::system_game)
+        return press_system_game(key);
+    if (modal_ == Modal::cover_art)
+        return press_cover_art(key);
     if (modal_ != Modal::none)
         return press_dialog(key);
     // The rail, and the sections it holds: L1 and R1 go from one to the next.
@@ -480,6 +500,7 @@ void Launcher::update(float dt)
     }
     textures_.pump(dt);
     finish_scan();
+    poll_cover_art();
     poll_search();
     poll_sources(dt);
     poll_apps(dt);
@@ -1031,6 +1052,12 @@ void Launcher::draw(gfx::DrawList &list)
             draw_quick(c, opened);
         else if (modal_shown_ == Modal::community)
             draw_community(c, opened);
+        else if (modal_shown_ == Modal::systems)
+            draw_systems(c, opened);
+        else if (modal_shown_ == Modal::system_game)
+            draw_system_game(c, opened);
+        else if (modal_shown_ == Modal::cover_art)
+            draw_cover_art(c, opened);
         else
             draw_dialog(c, modal_shown_, opened);
         if (docked)

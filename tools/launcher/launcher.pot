@@ -84,6 +84,10 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
+#: pe/ui/systems.cpp
+msgid "Add to favorites"
+msgstr ""
+
 #: pe/ui/remote.cpp
 msgid "Added to the downloads. Settings, Downloads shows the queue."
 msgstr ""
@@ -107,6 +111,10 @@ msgstr ""
 #. Button hint: open every setting of the game (its settings page).
 #: pe/ui/quick.cpp
 msgid "All settings"
+msgstr ""
+
+#: pe/ui/showcase.cpp, pe/ui/systems.cpp
+msgid "All systems"
 msgstr ""
 
 #: settings_store.h
@@ -170,8 +178,12 @@ msgstr ""
 msgid "Auto"
 msgstr ""
 
-#: pe/ui/game_options.cpp
+#: pe/ui/cover_art.cpp, pe/ui/game_options.cpp
 msgid "Automatic"
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
 msgstr ""
 
 #. FPS overlay option: the average time between frames, shown before the worst one.
@@ -180,8 +192,12 @@ msgid "Average frame time"
 msgstr ""
 
 #. Button hint: go back one screen.
-#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/browse.cpp, pe/ui/game_options.cpp, pe/ui/library.cpp, pe/ui/multiplayer.cpp, pe/ui/pairing.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/settings.cpp, pe/ui/showcase.cpp, pe/ui/update.cpp
+#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/browse.cpp, pe/ui/game_options.cpp, pe/ui/library.cpp, pe/ui/multiplayer.cpp, pe/ui/pairing.cpp, pe/ui/profiles.cpp, pe/ui/quick.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/settings.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp, pe/ui/update.cpp
 msgid "Back"
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
 msgstr ""
 
 #. Button hint in Back up to USB: start a backup to the highlighted USB drive. Keep it short.
@@ -256,6 +272,10 @@ msgstr ""
 msgid "Cancel download"
 msgstr ""
 
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr ""
+
 #: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/update.cpp
 msgid "Cancelling"
 msgstr ""
@@ -325,8 +345,24 @@ msgstr ""
 msgid "Choose a game from your library."
 msgstr ""
 
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr ""
+
+#: pe/ui/systems.cpp
+msgid "Choose a system"
+msgstr ""
+
 #: pe/ui/settings.cpp
 msgid "Choose a theme or change the launcher layout."
+msgstr ""
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
 msgstr ""
 
 #: pe/ui/settings.cpp
@@ -466,6 +502,14 @@ msgstr ""
 msgid "Could not start the connection or save its settings."
 msgstr ""
 
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr ""
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr ""
+
 #: pe/ui/settings.cpp
 msgid "CPU"
 msgstr ""
@@ -502,9 +546,21 @@ msgstr ""
 msgid "Cross"
 msgstr ""
 
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr ""
+
 #. Video profile name: the player changed one of the profile's settings by hand.
 #: pe/ui/video_profiles.hpp
 msgid "Custom"
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
 msgstr ""
 
 #: pe/ui/game_options.cpp
@@ -688,6 +744,10 @@ msgstr ""
 msgid "Europe"
 msgstr ""
 
+#: pe/ui/systems.cpp
+msgid "Experimental"
+msgstr ""
+
 #. Button hint: copy the game's save out to a folder.
 #: pe/ui/library.cpp
 msgid "Export a copy"
@@ -738,6 +798,10 @@ msgstr ""
 msgid "Fine-tune your experience"
 msgstr ""
 
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr ""
+
 #: pe/ui/browse.cpp
 msgid "FIRMWARE"
 msgstr ""
@@ -752,6 +816,10 @@ msgstr ""
 
 #: eden_services.cpp
 msgid "Firmware SystemVersion data is missing or unreadable. Install a complete firmware dump."
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
 msgstr ""
 
 #: pe/ui/browse.cpp
@@ -863,7 +931,7 @@ msgstr ""
 msgid "Game files"
 msgstr ""
 
-#: pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/showcase.cpp
+#: pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp
 msgid "Game settings"
 msgstr ""
 
@@ -982,6 +1050,18 @@ msgstr ""
 
 #: pe/ui/quick.cpp
 msgid "How the game's picture is scaled to the output."
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
 msgstr ""
 
 #: pe/ui/settings.cpp
@@ -1201,6 +1281,10 @@ msgstr ""
 msgid "Loading public rooms..."
 msgstr ""
 
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr ""
+
 #: pe/ui/settings.cpp
 msgid "Lowest GPU accuracy: faster in demanding games, and graphics can be wrong."
 msgstr ""
@@ -1338,6 +1422,10 @@ msgstr ""
 msgid "No cheats for this game yet. Copy its cheat files (<build ID>.txt) to {0}."
 msgstr ""
 
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr ""
+
 #: pe/ui/remote.cpp
 msgid "No download source is set up. Save a file named {0} that lists your sources, as this one does with a RomM server, then open this menu again. Downloads need an FTP server running on the console, on port {1}."
 msgstr ""
@@ -1360,6 +1448,10 @@ msgstr ""
 
 #: pe/ui/browse.cpp
 msgid "No folders here."
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
 msgstr ""
 
 #: pe/ui/showcase.cpp
@@ -1492,8 +1584,20 @@ msgid "Open"
 msgstr ""
 
 #. Short tag on a folder row.
-#: pe/ui/browse.cpp
+#: pe/ui/browse.cpp, pe/ui/cover_art.cpp
 msgid "OPEN"
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
 msgstr ""
 
 #: pe/ui/update.cpp
@@ -1588,7 +1692,7 @@ msgid "Ping"
 msgstr ""
 
 #. Button and button hint: start the game shown. Keep it to one short word.
-#: pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/quick.cpp, pe/ui/showcase.cpp
+#: pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/quick.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp
 msgid "Play"
 msgstr ""
 
@@ -1630,6 +1734,10 @@ msgstr ""
 msgid "Playing as {0}"
 msgstr ""
 
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr ""
+
 #: settings_store.h
 msgid "Polish"
 msgstr ""
@@ -1663,6 +1771,10 @@ msgstr ""
 #. Asked before a save is imported over the one in use.
 #: pe/ui/library.cpp
 msgid "Press again to replace this game's save. The current one is backed up."
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
 msgstr ""
 
 #: pe/ui/multiplayer.cpp, pe/ui/showcase.cpp
@@ -1753,11 +1865,15 @@ msgstr ""
 msgid "Read the lists again"
 msgstr ""
 
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr ""
+
 #: pe/ui/remote.cpp
 msgid "Reading the game lists..."
 msgstr ""
 
-#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/library.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp
+#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/launcher.cpp, pe/ui/library.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp
 msgid "Reading..."
 msgstr ""
 
@@ -1788,7 +1904,7 @@ msgstr ""
 msgid "Reduce motion"
 msgstr ""
 
-#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/multiplayer.cpp
+#: pe/ui/apps.cpp, pe/ui/backup.cpp, pe/ui/cover_art.cpp, pe/ui/multiplayer.cpp
 msgid "Refresh"
 msgstr ""
 
@@ -1819,6 +1935,10 @@ msgstr ""
 msgid "Remove"
 msgstr ""
 
+#: pe/ui/systems.cpp
+msgid "Remove from favorites"
+msgstr ""
+
 #: pe/ui/profiles.cpp
 msgid "Rename"
 msgstr ""
@@ -1833,6 +1953,10 @@ msgstr ""
 
 #: pe/ui/game_options.cpp, pe/ui/quick.cpp, pe/ui/settings.cpp
 msgid "Resolution"
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
 msgstr ""
 
 #: pe/ui/game_options.cpp
@@ -1958,6 +2082,10 @@ msgstr ""
 msgid "Saved. Reopen Nightshade to use this folder."
 msgstr ""
 
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr ""
+
 #. About the Update notices switch; homebrew.page is a site's name and stays as it is; About is the menu's last section (use its translation).
 #: pe/ui/settings.cpp
 msgid "Says when homebrew.page has a newer version. Off, only About names it."
@@ -1986,8 +2114,12 @@ msgid "Sections"
 msgstr ""
 
 #. Button hint: choose the highlighted item (not the Select button).
-#: pe/ui/backup.cpp, pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/multiplayer.cpp, pe/ui/pairing.cpp, pe/ui/quick.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/settings.cpp, pe/ui/showcase.cpp, pe/ui/update.cpp
+#: pe/ui/backup.cpp, pe/ui/game_options.cpp, pe/ui/home.cpp, pe/ui/library.cpp, pe/ui/multiplayer.cpp, pe/ui/pairing.cpp, pe/ui/quick.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/settings.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp, pe/ui/update.cpp
 msgid "Select"
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
 msgstr ""
 
 #. Heading: the language highlighted in the list.
@@ -2217,6 +2349,14 @@ msgstr ""
 msgid "The backup failed: {0}"
 msgstr ""
 
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr ""
+
 #: pe/ui/remote.cpp
 msgid "The download stopped"
 msgstr ""
@@ -2353,6 +2493,10 @@ msgstr ""
 #. The game has a button mapping of its own.
 #: pe/ui/game_options.cpp
 msgid "This game"
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
 msgstr ""
 
 #: eden_services.cpp
@@ -2523,6 +2667,10 @@ msgstr ""
 
 #: pe/ui/browse.cpp
 msgid "Use extracted firmware NCA files. Choose the folder in Settings, Game files; restart the app after changing it."
+msgstr ""
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
 msgstr ""
 
 #: pe/ui/browse.cpp
@@ -2712,7 +2860,7 @@ msgid "{0} free"
 msgstr ""
 
 #. Exactly one game. In a language with more than two plural forms, word it so that it reads well with any number (Games: {0}).
-#: pe/ui/browse.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp
+#: pe/ui/browse.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp
 msgid "{0} game"
 msgstr ""
 
@@ -2726,7 +2874,7 @@ msgid "{0} game lists could not be read."
 msgstr ""
 
 #. Any number of games other than one (also 0). See '{0} game'.
-#: pe/ui/browse.cpp, pe/ui/library.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp
+#: pe/ui/browse.cpp, pe/ui/library.cpp, pe/ui/remote.cpp, pe/ui/showcase.cpp, pe/ui/systems.cpp
 msgid "{0} games"
 msgstr ""
 

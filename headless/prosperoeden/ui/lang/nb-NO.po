@@ -2849,3 +2849,146 @@ msgstr "Ingen favoritter ennå. Legg til en fra Hurtiginnstillinger."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Viser spillet under Favoritter i Biblioteket."
+
+msgid "All systems"
+msgstr "Alle systemer"
+
+msgid "Choose a system"
+msgstr "Velg et system"
+
+msgid "Experimental"
+msgstr "Eksperimentell"
+
+msgid "Remove from favorites"
+msgstr "Fjern fra favoritter"
+
+msgid "Add to favorites"
+msgstr "Legg til i favoritter"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Automatisk omslag gjenopprettet."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Tilbake / avbryt"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Avbrudd forespurt. Venter på at omslagshandlingen fullføres..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Velg et lokalt bilde for spillet, forhåndsvis det eller gjenopprett det automatiske omslaget."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Velg plassering"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Velg bilde"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "SPILLOMSLAG"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Spillomslag"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "GJELDENDE AUTOMATISKE OMSLAG"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "GJELDENDE EGENDEFINERTE OMSLAG"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Egendefinert omslag lagret. Originalbildet er beholdt."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Den forrige omslagshandlingen fullføres. Prøv igjen."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Mappegrensen er nådd. Bruk en mindre mappe for å se alle bildene."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "BILDE"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Kunne ikke åpne bildet"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "BILDEFORHÅNDSVISNING"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Plasseringer"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Ikke noe omslag ennå"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Ingen mapper eller støttede bilder her."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Åpne / forhåndsvis"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Åpne et bilde for å forhåndsvise det først."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Åpne et bilde, sjekk forhåndsvisningen og velg Bruk bilde. Maks 16 MiB / 16 megapiksler."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - uten forvrengning"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Bare forhåndsvisning. Velg Bruk bilde for å lagre omslaget."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Leser mappe..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Gjenoppretter automatisk omslag..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Lagrer omslag..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Velg Automatisk igjen for å gjenopprette omslaget fra spillet eller en fil ved siden av det."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Kunne ikke endre omslaget. Prøv igjen."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Kunne ikke lese mappen med omslag."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Spillet bruker allerede det automatiske omslaget."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Bruk bilde"

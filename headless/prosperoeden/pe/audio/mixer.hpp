@@ -55,6 +55,9 @@ struct PlayParams
     float pitch = 1.0f; // playback-rate multiplier for clips, frequency multiplier for tones
     float pan = 0.0f;   // -1 left .. 1 right
     Bus bus = Bus::sfx;
+    // Non-zero: a sound that restarts rather than stacks. A new sound with the same key fades
+    // out the ones still playing (Mixer::kReleaseFrames) as it starts.
+    std::uint16_t retrigger = 0;
 };
 
 // The game thread posts commands; the audio thread renders. Posting never
@@ -62,7 +65,19 @@ struct PlayParams
 class Mixer
 {
   public:
-    static constexpr std::size_t kVoices = 32;
+    static constexpr std::size_t kVoices = 32; // sounding at once
+    // A voice that is stopped to make room (the oldest, when kVoices are sounding) or restarted
+    // (PlayParams::retrigger) fades to silence over kReleaseFrames (5 ms) in its own slot instead
+    // of stopping on a sample, which would click. The voice array has kReleaseSlots more slots
+    // than kVoices, so up to that many such fades fit beside kVoices sounding voices. A new sound
+    // always takes a voice: with every slot busy, the slot of the fading voice nearest its end.
+    // That voice's waveform stops, and the last value it put in the mix decays from there (same
+    // 5 ms time constant): the level does not jump, so there is no step, but the waveform's
+    // slope does change at once, a much smaller discontinuity than a cut and not a true fade.
+    // Fades started at a grain's start end within it (kReleaseFrames is under the console's
+    // 256-frame grain, checked in pe/platform/audio_out.cpp).
+    static constexpr int kReleaseFrames = 240;
+    static constexpr std::size_t kReleaseSlots = 8;
     static constexpr std::size_t kQueue = 256;
     static constexpr std::size_t kStreams = 2;     // music decks, for crossfades
     static constexpr std::size_t kMaxGrain = 1024; // frames per render call
@@ -102,6 +117,9 @@ class Mixer
     {
         return underruns_.load(std::memory_order_relaxed);
     }
+    // Commands lost because the queue was full. Every play command that is applied takes a voice
+    // and is not counted here; but when more than kVoices + kReleaseSlots of them are applied in
+    // one render call, the later ones take the voices of the earlier ones before those are heard.
     std::uint64_t dropped_commands() const
     {
         return dropped_.load(std::memory_order_relaxed);
@@ -148,23 +166,29 @@ class Mixer
         float left = 1.0f;
         float right = 1.0f;
         std::uint32_t age = 0;
+        int release = 0; // frames of fade-out left; 0 while sounding
+        float out_left = 0.0f; // its last frame in the mix, for a slot taken mid-fade
+        float out_right = 0.0f;
     };
 
     bool post(const Command &command);
     void render_chunk(std::int16_t *out, int frames);
     void apply(const Command &command);
-    Voice &allocate_voice();
+    Voice &allocate_voice(const PlayParams &params);
     static float tone_sample(Voice &voice);
 
     std::array<Command, kQueue> queue_{};
     std::atomic<std::size_t> head_{0}; // written by the game thread
     std::atomic<std::size_t> tail_{0}; // written by the audio thread
-    std::array<Voice, kVoices> voices_{};
+    std::array<Voice, kVoices + kReleaseSlots> voices_{};
     std::array<float, static_cast<std::size_t>(Bus::count)> bus_gain_{};
     std::array<float, static_cast<std::size_t>(Bus::count)> bus_target_{};
     float master_gain_ = 1.0f;
     float master_target_ = 1.0f;
     std::uint32_t voice_clock_ = 0;
+    // What voices taken mid-fade last played, decaying to silence (allocate_voice).
+    float residual_left_ = 0.0f;
+    float residual_right_ = 0.0f;
     std::atomic<int> active_{0};
     std::atomic<std::uint64_t> dropped_{0};
     std::array<StreamRing *, kStreams> streams_{};

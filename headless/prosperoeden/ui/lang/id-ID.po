@@ -2849,3 +2849,146 @@ msgstr "Belum ada favorit. Tambahkan dari Pengaturan cepat."
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Menampilkan game di Favorit pada Perpustakaan."
+
+msgid "All systems"
+msgstr "Semua sistem"
+
+msgid "Choose a system"
+msgstr "Pilih sistem"
+
+msgid "Experimental"
+msgstr "Eksperimental"
+
+msgid "Remove from favorites"
+msgstr "Hapus dari favorit"
+
+msgid "Add to favorites"
+msgstr "Tambahkan ke favorit"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Sampul otomatis dipulihkan."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Kembali / batal"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Pembatalan diminta. Menunggu proses sampul selesai..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Pilih gambar lokal untuk game ini, lihat pratinjaunya, atau pulihkan sampul otomatisnya."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Pilih lokasi"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Pilih gambar"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "SAMPUL"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Sampul"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "SAMPUL OTOMATIS SAAT INI"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "SAMPUL PILIHAN SAAT INI"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Sampul pilihan disimpan. Gambar asli tetap disimpan."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Proses sampul sebelumnya sedang diselesaikan. Coba lagi."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Batas folder tercapai. Gunakan folder yang lebih kecil untuk melihat semua gambar."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "GAMBAR"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Gambar tidak dapat dibuka"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "PRATINJAU GAMBAR"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Lokasi"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Belum ada sampul"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Tidak ada folder atau gambar yang didukung di sini."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Buka / pratinjau"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Buka gambar untuk melihat pratinjaunya terlebih dahulu."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Buka gambar, periksa pratinjaunya, lalu pilih Gunakan gambar. Maksimum 16 MiB / 16 megapiksel."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - pas tanpa distorsi"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Hanya pratinjau. Pilih Gunakan gambar untuk menyimpan sampul ini."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Membaca folder..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Memulihkan sampul otomatis..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Menyimpan sampul..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Pilih Otomatis lagi untuk memulihkan sampul yang diekstrak atau disimpan di folder yang sama dengan file game."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Sampul tidak dapat diubah. Coba lagi."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Folder sampul tidak dapat dibaca."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Game ini sudah menggunakan sampul otomatisnya."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Gunakan gambar"

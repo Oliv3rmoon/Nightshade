@@ -2849,3 +2849,146 @@ msgstr "Δεν υπάρχουν ακόμη αγαπημένα. Προσθέστ�
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "Εμφανίζει το παιχνίδι στα Αγαπημένα της Βιβλιοθήκης."
+
+msgid "All systems"
+msgstr "Όλα τα συστήματα"
+
+msgid "Choose a system"
+msgstr "Επιλέξτε σύστημα"
+
+msgid "Experimental"
+msgstr "Πειραματικό"
+
+msgid "Remove from favorites"
+msgstr "Αφαίρεση από τα αγαπημένα"
+
+msgid "Add to favorites"
+msgstr "Προσθήκη στα αγαπημένα"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "Έγινε επαναφορά του αυτόματου εξωφύλλου."
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "Πίσω / ακύρωση"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "Ζητήθηκε ακύρωση. Αναμονή μέχρι να ολοκληρωθεί η εργασία εξωφύλλου..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "Επιλέξτε μια τοπική εικόνα για το παιχνίδι, δείτε την προεπισκόπηση ή επαναφέρετε το αυτόματο εξώφυλλο."
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "Επιλέξτε τοποθεσία"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "Επιλογή εικόνας"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "ΕΞΩΦΥΛΛΟ"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "Εξώφυλλο"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "ΤΡΕΧΟΝ ΑΥΤΟΜΑΤΟ ΕΞΩΦΥΛΛΟ"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "ΤΡΕΧΟΝ ΠΡΟΣΑΡΜΟΣΜΕΝΟ ΕΞΩΦΥΛΛΟ"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "Το προσαρμοσμένο εξώφυλλο αποθηκεύτηκε. Η αρχική εικόνα διατηρήθηκε."
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "Ολοκληρώνεται η προηγούμενη εργασία εξωφύλλου. Δοκιμάστε ξανά."
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "Το όριο του φακέλου εξαντλήθηκε. Επιλέξτε μικρότερο φάκελο για να δείτε όλες τις εικόνες."
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "ΕΙΚΟΝΑ"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "Δεν ήταν δυνατό το άνοιγμα της εικόνας"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "ΠΡΟΕΠΙΣΚΟΠΗΣΗ ΕΙΚΟΝΑΣ"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "Τοποθεσίες"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "Δεν υπάρχει εξώφυλλο"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "Δεν υπάρχουν φάκελοι ή υποστηριζόμενες εικόνες εδώ."
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "Άνοιγμα / προεπισκόπηση"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "Ανοίξτε πρώτα μια εικόνα για προεπισκόπηση."
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "Ανοίξτε μια εικόνα, ελέγξτε την προεπισκόπηση και επιλέξτε Χρήση εικόνας. Μέγιστο 16 MiB / 16 megapixel."
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - προσαρμογή χωρίς παραμόρφωση"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "Μόνο προεπισκόπηση. Επιλέξτε Χρήση εικόνας για αποθήκευση του εξωφύλλου."
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "Ανάγνωση φακέλου..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "Επαναφορά αυτόματου εξωφύλλου..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "Αποθήκευση εξωφύλλου..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "Επιλέξτε Αυτόματα ξανά για επαναφορά του εξαγόμενου εξωφύλλου ή του αρχείου δίπλα στο παιχνίδι."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "Δεν ήταν δυνατή η αλλαγή του εξωφύλλου. Δοκιμάστε ξανά."
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "Δεν ήταν δυνατή η ανάγνωση του φακέλου εξωφύλλων."
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "Το παιχνίδι χρησιμοποιεί ήδη το αυτόματο εξώφυλλό του."
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "Χρήση εικόνας"

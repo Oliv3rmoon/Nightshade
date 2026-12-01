@@ -73,8 +73,8 @@ constexpr Rect kStatusCard{1220.0f, 140.0f, 620.0f, 164.0f};
 // ---- the Library ----
 constexpr float kHeaderTop = 146.0f;
 constexpr float kHeaderHeight = 62.0f;
-constexpr Rect kSearch{kLeft, kHeaderTop, 640.0f, kHeaderHeight};
-constexpr float kFiltersLeft = 752.0f;
+constexpr Rect kSearch{kLeft, kHeaderTop, 440.0f, kHeaderHeight};
+constexpr float kFiltersLeft = 552.0f;
 constexpr float kFilterText = 26.0f;
 constexpr int kColumns = 6;
 constexpr float kTileWidth = 276.0f;
@@ -584,6 +584,10 @@ void Launcher::open_game_page_here()
 {
     // As the Library opens it (library.cpp), over the home screen: Circle comes back here.
     Game &chosen = games_[static_cast<std::size_t>(library_.selected)];
+    if (chosen.system != Nightshade::Systems::System::switch1) {
+        open_system_game(library_.selected);
+        return;
+    }
     game_settings_ = services_.game_settings(chosen.title_id);
     game_docked_ = selected_docked_;
     game_from_home_ = true;
@@ -615,7 +619,8 @@ void Launcher::press_showcase_home(Key key)
     select_shelf();
     const bool has_game = library_.selected >= 0 && library_.selected < count;
     const Game *game = has_game ? &games_[static_cast<std::size_t>(library_.selected)] : nullptr;
-    const bool settable = game != nullptr && !game->remote && game->title_id != 0;
+    const bool settable = game != nullptr && !game->remote &&
+        (game->title_id != 0 || game->system != Nightshade::Systems::System::switch1);
     switch (key)
     {
     case Key::left:
@@ -691,6 +696,10 @@ void Launcher::press_showcase_home(Key key)
     case Key::triangle:
         if (game == nullptr)
             return;
+        if (game->system != Nightshade::Systems::System::switch1) {
+            open_system_game(library_.selected);
+            return;
+        }
         if (!settable)
         {
             say(game->remote ? tr("Download the game to change its settings.")
@@ -781,6 +790,7 @@ void Launcher::draw_showcase_home(Canvas &c)
         std::vector<std::pair<std::string, Tone>> facts;
         if (game != nullptr && !game->remote)
         {
+            facts.emplace_back(Nightshade::Systems::Describe(game->system).short_name, Tone::accent);
             facts.emplace_back(game->format, Tone::plain);
             facts.emplace_back(game->size, Tone::plain);
             if (game->title_id != 0)
@@ -824,7 +834,8 @@ void Launcher::draw_showcase_home(Canvas &c)
                   on_buttons ? focus(kPlay) : 0.0f, press_, !ready || game == nullptr || playable || game->remote);
         outline_pill(c, {kLeft + first_width + 28.0f, kButtonsTop, second_width, kButtonHeight}, second,
                      Icon::settings, on_buttons ? focus(kGameSettings) : 0.0f, press_,
-                     game != nullptr && !game->remote && game->title_id != 0);
+                     game != nullptr && !game->remote &&
+                     (game->title_id != 0 || game->system != Nightshade::Systems::System::switch1));
     }
     end_part();
 
@@ -942,10 +953,13 @@ void Launcher::filter_library()
     const auto passes = [&](int index)
     {
         const Game &game = games_[static_cast<std::size_t>(index)];
+        if (library_system_ > 0 && game.system != Nightshade::Systems::kSystems[static_cast<std::size_t>(library_system_ - 1)].system)
+            return false;
         if (library_filter_ == 2 && !is_favorite(game.file))
             return false;
         return wanted.empty() || lower(game.name).find(wanted) != std::string::npos ||
-               lower(game.file).find(wanted) != std::string::npos;
+               lower(game.file).find(wanted) != std::string::npos ||
+               lower(Nightshade::Systems::Describe(game.system).name).find(wanted) != std::string::npos;
     };
     library_view_.clear();
     if (library_filter_ == 1)
@@ -1067,7 +1081,7 @@ void Launcher::press_showcase_library(Key key)
         case Key::left:
         case Key::right:
         {
-            const int next = std::clamp(library_header_ + (key == Key::right ? 1 : -1), 0, kFilters);
+            const int next = std::clamp(library_header_ + (key == Key::right ? 1 : -1), 0, kFilters + 1);
             if (next != library_header_)
             {
                 library_header_ = next;
@@ -1084,6 +1098,10 @@ void Launcher::press_showcase_library(Key key)
             return;
         case Key::cross:
             press_ = 1.0f;
+            if (library_header_ == kFilters + 1) {
+                open_systems();
+                return;
+            }
             if (library_header_ == 0)
             {
                 // What to look for, on the system keyboard (it takes a moment; the menu goes on).
@@ -1239,6 +1257,17 @@ void Launcher::draw_showcase_library(Canvas &c)
             }
             x += w + 22.0f;
         }
+        {
+            const Rect r{x, kHeaderTop, std::max(180.0f, std::min(280.0f, kRight - x - 190.0f)), kHeaderHeight};
+            const float focused = active && library_header_ == kFilters + 1 ? 1.0f : 0.0f;
+            pill(c, r, gfx::mix(t.panel, t.row_focus, focused).with_alpha(0.75f), t.accent.with_alpha(0.7f));
+            focus_ring(c, r, r.h * 0.5f, focused);
+            const std::string name = library_system_ == 0 ? tr("All systems") :
+                std::string(Nightshade::Systems::kSystems[static_cast<std::size_t>(library_system_ - 1)].short_name);
+            text_fit(c, name, r.x + r.w * 0.5f, baseline(r.y, r.h, kFilterText), kFilterText,
+                     t.title, r.w - 32.0f, Align::center);
+            x += r.w + 22.0f;
+        }
         const std::string many = fill(shown == 1 ? tr("{0} game") : tr("{0} games"), {std::to_string(shown)});
         {
             const Heavy heavy(c, 0.5f);
@@ -1325,7 +1354,9 @@ void Launcher::draw_showcase_library(Canvas &c)
             }
             else
             {
-                about = game.format + "  /  " + game.size;
+                about = std::string(Nightshade::Systems::Describe(game.system).short_name) + "  /  " + game.format;
+                if (!game.size.empty()) about += "  /  " + game.size;
+                if (!game.launch_problem.empty()) about += "  /  " + std::string(tr("Needs attention"));
                 const std::string addons = game.addons_short.empty() ? game.addons : game.addons_short;
                 if (!addons.empty() || game.mods > 0)
                     about += "  /  " + addons_line(addons, game.mods, game.mods_on, true);

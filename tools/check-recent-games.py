@@ -22,7 +22,8 @@ saves = [line.strip() for line in main.splitlines() if 'SaveLastGame(' in line o
 assert saves == ['const bool saved_last = Eden::SaveLastGame(rom_name);',
                  'const bool saved_recent = Eden::SaveRecentGame(rom_name);'], saves
 # The loading screen's cover goes by the same name.
-assert 'Eden::Loading::SetArtFromCover(Eden::CoverFile(rom_name));' in main
+assert 'Eden::Loading::SetArtFromCover(Nightshade::CoverArt::Display(' in main
+assert 'Eden::CoversDir() + "/manual", rom_name, Eden::CoverFile(rom_name))' in main
 
 code = r'''
 #include <cassert>

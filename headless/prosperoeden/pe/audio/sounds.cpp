@@ -44,6 +44,27 @@ constexpr CueInfo kCues[kCueCount] = {
     {"notify", Wave::sine, 660, 990, 0.3f, 0.32f},
 };
 
+// Moving through the menu, repeated as fast as a held or tapped button: a new one restarts the
+// cue instead of stacking on the last. That is the ticks (focus, page, slider, toggle) and the
+// screen changes (open, back), which a held L1/R1 repeats across sections every 110 ms; a screen
+// left that soon should not keep ringing under the next. The rest mark single events (a choice,
+// a dialog, a message, a start) and ring out in full.
+bool restarts(Cue cue)
+{
+    switch (cue)
+    {
+    case Cue::focus:
+    case Cue::page:
+    case Cue::slider:
+    case Cue::toggle:
+    case Cue::open:
+    case Cue::back:
+        return true;
+    default:
+        return false;
+    }
+}
+
 } // namespace
 
 const char *cue_name(Cue cue)
@@ -90,6 +111,8 @@ void SoundBank::play(Mixer &mixer, Cue cue)
     const std::size_t index = static_cast<std::size_t>(cue);
     PlayParams params;
     params.bus = Bus::ui;
+    if (restarts(cue))
+        params.retrigger = static_cast<std::uint16_t>(index + 1);
     auto &set = sets_[index];
     if (!set.empty())
     {
@@ -111,6 +134,22 @@ void SoundBank::play(Mixer &mixer, Cue cue)
     tone.release = std::min(0.12f, info.seconds * 0.5f);
     params.gain = info.gain;
     mixer.play_tone(tone, params);
+}
+
+void SoundBank::play_frame(Mixer &mixer, const std::vector<Cue> &cues)
+{
+    static_assert(kCueCount <= 32);
+    std::uint32_t played = 0;
+    for (const Cue cue : cues)
+    {
+        if (cue >= Cue::count)
+            continue;
+        const std::uint32_t bit = 1u << static_cast<unsigned>(cue);
+        if ((played & bit) != 0)
+            continue; // asked for again this frame: twice at once is only louder
+        played |= bit;
+        play(mixer, cue);
+    }
 }
 
 } // namespace pe::audio

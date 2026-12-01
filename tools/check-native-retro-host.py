@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Run the native frontend with Mesa and simulated PS5 devices, using a real core.
+
+Build tools/launcher/preview.sh first; --ui-build reuses its graphics objects.
+Requires Linux EGL/GL. This does not substitute for PS5 hardware qualification.
+"""
+from pathlib import Path
+import argparse
+import os
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("core", type=Path)
+parser.add_argument("--core-id", choices=["mgba", "fceumm", "bsnes", "melondsds", "mupen64plus_next"], default="mgba")
+parser.add_argument("--system", choices=["gb", "nes", "fds", "snes", "ds", "n64"])
+parser.add_argument("--ui-build", type=Path, required=True)
+parser.add_argument("--output", type=Path, required=True)
+args = parser.parse_args()
+systems = {"mgba": ["gb"], "fceumm": ["nes", "fds"], "bsnes": ["snes"], "melondsds": ["ds"], "mupen64plus_next": ["n64"]}
+system = args.system or systems[args.core_id][0]
+if system not in systems[args.core_id]:
+    parser.error("The selected system must belong to the selected core")
+graphics = ["bidi", "draw_list", "font", "gl_batch", "gl_program", "harfbuzz", "system_fonts", "image"]
+objects = [args.ui_build / "obj" / ("pe_gfx_" + name + ".cpp.o") for name in graphics]
+if not args.core.is_file() or not all(p.is_file() for p in objects):
+    parser.error("Build the host core and launcher preview first")
+bindings = "api_version init deinit set_environment set_video_refresh set_audio_sample set_audio_sample_batch set_input_poll set_input_state get_system_info get_system_av_info set_controller_port_device load_game unload_game run reset serialize_size serialize unserialize get_memory_data get_memory_size".split()
+if args.core_id == "bsnes":
+    bindings.append("nightshade_save_files")
+with tempfile.TemporaryDirectory(prefix="nightshade-native-host-") as temp:
+    binary = Path(temp) / "check"
+    command = [os.environ.get("CXX", "c++"), "-x", "c++", "-std=c++20", "-g", "-Wall", "-Wextra",
+               "-DGL_GLEXT_PROTOTYPES=1", "-DNIGHTSHADE_CORE_" + args.core_id.upper() + "=1"]
+    command += ["-D" + args.core_id + "_retro_" + name + "=retro_" + name for name in bindings]
+    command += ["-I" + str(root/p) for p in ["headless", "headless/prosperoeden", "third_party", "tools/launcher/stb"]]
+    command += [str(root/p) for p in ["headless/systems/native_session_check.cpp", "headless/systems/catalog.cpp",
+        "headless/systems/retro_session.cpp", "headless/prosperoeden/pe/audio/mixer.cpp",
+        "headless/prosperoeden/pe/platform/audio_out.cpp", "headless/update_check/self_update_sha256.c"]]
+    command += ["-x", "none", *map(str, objects), str(args.core.resolve()),
+                "-Wl,-rpath," + str(args.core.resolve().parent), "-lGL", "-lEGL", "-pthread", "-o", str(binary)]
+    subprocess.run(command, check=True)
+    args.output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="session-", dir=args.output) as fixtures:
+        env = dict(os.environ, EGL_PLATFORM="surfaceless", LIBGL_ALWAYS_SOFTWARE="1", GALLIUM_DRIVER="llvmpipe",
+                   MESA_GL_VERSION_OVERRIDE="4.6", MESA_GLSL_VERSION_OVERRIDE="460")
+        subprocess.run([str(binary), str(root/"headless/prosperoeden/ui/fonts/montserrat-medium.pefont"), fixtures, system], env=env, check=True, timeout=60)
+        for screenshot in Path(fixtures).glob("*.png"):
+            (args.output/screenshot.name).write_bytes(screenshot.read_bytes())

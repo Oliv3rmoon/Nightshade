@@ -47,6 +47,7 @@
 #include "diagnostics.h"
 #include "hud.h"
 #include "loading_art.h"
+#include "cover_art.h"
 #include "display_refresh.h"
 #include "guest_clock.h"
 #include "log_flusher.h"
@@ -79,6 +80,9 @@
 #include "../src/fastmem.h"
 #include "crash_report.h"
 #include "prosperoeden/frontend.h"
+#ifdef EDEN_PS5_OPENGL
+#include "systems/native_session.h"
+#endif
 #include "prosperoeden/version.h"
 extern "C" void ps5_opengl_heap_snapshot(const char*, unsigned);
 extern "C" std::int64_t sceKernelGetDirectMemorySize();
@@ -609,6 +613,7 @@ int main(int argc, char** argv) {
         Eden::StreamedGame::Close();
         Eden::StopLimit::End();  // whatever game ran before is gone
         std::string selected_game;
+        bool system_settings = false;
         Eden::Crash::SetSession("launcher", false);
 #ifdef PS5_NATIVE
         // A Vulkan session at 120 Hz handed the output back at 60 Hz as it closed; the launcher
@@ -662,11 +667,11 @@ int main(int argc, char** argv) {
             throw std::runtime_error("Development ROM not found");
         } else {
             Eden::BootTrace::Line("opening the launcher");
-            selected_game = SelectProsperoEdenGame(rooms, launch_error);
+            selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings);
         }
 #else
         Eden::BootTrace::Line("opening the launcher");
-        selected_game = SelectProsperoEdenGame(rooms, launch_error);
+        selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings);
 #endif
         Eden::BootTrace::Line("launcher closed: %s", selected_game.empty() ? "no game (quit)" : "a game was chosen");
         }
@@ -683,6 +688,12 @@ int main(int argc, char** argv) {
         }
         try {
         launch_error.clear();
+#if defined(PS5_NATIVE) && defined(EDEN_PS5_OPENGL)
+        if (Nightshade::Systems::IsSystemKey(selected_game)) {
+            launch_error = Nightshade::Systems::RunNativeSession(selected_game, system_settings);
+            continue;
+        }
+#endif
         if (!rooms.BeginGame()) throw std::runtime_error("Join a room successfully or leave it before starting a game.");
         SCOPE_EXIT { rooms.EndGame(); };
 #ifdef EDEN_PS5_OPENGL
@@ -804,7 +815,8 @@ int main(int argc, char** argv) {
         if (const auto streamed = Eden::StreamedGame::Find(selected_game))
             Eden::Loading::SetArtFromCover(streamed->cover);
         else
-            Eden::Loading::SetArtFromCover(Eden::CoverFile(rom_name));
+            Eden::Loading::SetArtFromCover(Nightshade::CoverArt::Display(
+                Eden::CoversDir() + "/manual", rom_name, Eden::CoverFile(rom_name)));
         const unsigned cycles = game ? 1 : 3;
         const bool devices = EDEN_DEVICE_FRONTEND;
         if (game) {

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,9 @@ bool load_tga(const std::string &path, Image *image);
 // stb_image, and a BC7 DDS through bcdec. An image over 8192 pixels a side is halved until it
 // fits, as the other loaders allow that much at most. False for anything else.
 bool load_image(const std::string &path, Image *image);
+// Local cover/import images: regular PNG, JPEG or TGA, at most 16 MiB encoded,
+// 16 megapixels and 8192 pixels per side. Decode only after checking dimensions.
+bool load_cover_image(const std::string &path, Image *image, const std::atomic<bool>* stop = nullptr);
 
 // A picture kept compressed, as the graphics card reads it: BC7 blocks, top row first.
 struct Blocks

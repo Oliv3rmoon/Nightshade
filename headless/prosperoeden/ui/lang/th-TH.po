@@ -2849,3 +2849,146 @@ msgstr "ยัง​ไม่มี​รายการโปรด เพิ�
 #: pe/ui/quick.cpp
 msgid "Shows the game under Favorites in the Library."
 msgstr "แสดง​เกม​ใน​รายการโปรด​ของ​คลังเกม"
+
+msgid "All systems"
+msgstr "ทุกระบบ"
+
+msgid "Choose a system"
+msgstr "เลือกระบบ"
+
+msgid "Experimental"
+msgstr "ทดลอง"
+
+msgid "Remove from favorites"
+msgstr "นำออกจากรายการโปรด"
+
+msgid "Add to favorites"
+msgstr "เพิ่มในรายการโปรด"
+
+#: pe/ui/cover_art.cpp
+msgid "Automatic cover restored."
+msgstr "คืนค่าภาพปกอัตโนมัติแล้ว"
+
+#: pe/ui/cover_art.cpp
+msgid "Back / cancel"
+msgstr "กลับ / ยกเลิก"
+
+#: pe/ui/cover_art.cpp
+msgid "Cancel requested. Waiting for the cover operation to finish..."
+msgstr "ส่งคำขอยกเลิกแล้ว กำลังรอให้งานเกี่ยวกับภาพปกเสร็จ..."
+
+#: pe/ui/quick.cpp
+msgid "Choose a local image for this game, preview it, or restore its automatic cover."
+msgstr "เลือกภาพจากอุปกรณ์มาใช้กับเกมนี้ ดูตัวอย่าง หรือคืนค่าภาพปกอัตโนมัติ"
+
+#: pe/ui/cover_art.cpp
+msgid "Choose a location"
+msgstr "เลือกตำแหน่ง"
+
+#: pe/ui/quick.cpp
+msgid "Choose image"
+msgstr "เลือกภาพ"
+
+#: pe/ui/cover_art.cpp
+msgid "COVER ART"
+msgstr "ภาพปก"
+
+#: pe/ui/quick.cpp, pe/ui/systems.cpp
+msgid "Cover art"
+msgstr "ภาพปก"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT AUTOMATIC COVER"
+msgstr "ภาพปกอัตโนมัติปัจจุบัน"
+
+#: pe/ui/cover_art.cpp
+msgid "CURRENT CUSTOM COVER"
+msgstr "ภาพปกที่กำหนดเองปัจจุบัน"
+
+#: pe/ui/cover_art.cpp
+msgid "Custom cover saved. The original image was kept."
+msgstr "บันทึกภาพปกที่กำหนดเองแล้ว โดยเก็บภาพต้นฉบับไว้"
+
+#: pe/ui/cover_art.cpp
+msgid "Finishing the previous cover operation. Try again."
+msgstr "กำลังทำงานเกี่ยวกับภาพปกครั้งก่อนให้เสร็จ โปรดลองอีกครั้ง"
+
+#: pe/ui/cover_art.cpp
+msgid "Folder limit reached. Use a smaller folder to see all images."
+msgstr "ถึงขีดจำกัดการอ่านโฟลเดอร์แล้ว ใช้โฟลเดอร์ที่มีรายการน้อยลงเพื่อดูภาพทั้งหมด"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE"
+msgstr "ภาพ"
+
+#: pe/ui/cover_art.cpp
+msgid "Image could not be opened"
+msgstr "ไม่สามารถเปิดภาพได้"
+
+#: pe/ui/cover_art.cpp
+msgid "IMAGE PREVIEW"
+msgstr "ตัวอย่างภาพ"
+
+#: pe/ui/cover_art.cpp
+msgid "Locations"
+msgstr "ตำแหน่ง"
+
+#: pe/ui/cover_art.cpp
+msgid "No cover yet"
+msgstr "ยังไม่มีภาพปก"
+
+#: pe/ui/cover_art.cpp
+msgid "No folders or supported images here."
+msgstr "ไม่มีโฟลเดอร์หรือภาพที่รองรับในตำแหน่งนี้"
+
+#: pe/ui/cover_art.cpp
+msgid "Open / preview"
+msgstr "เปิด / ดูตัวอย่าง"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image to preview it first."
+msgstr "เปิดภาพเพื่อดูตัวอย่างก่อน"
+
+#: pe/ui/cover_art.cpp
+msgid "Open an image, check its preview, then select Use image. Maximum 16 MiB / 16 megapixels."
+msgstr "เปิดภาพ ตรวจสอบตัวอย่าง แล้วเลือก ใช้ภาพนี้ ขนาดสูงสุด 16 MiB / 16 เมกะพิกเซล"
+
+#: pe/ui/cover_art.cpp
+msgid "PNG / JPEG / TGA - fits without stretching"
+msgstr "PNG / JPEG / TGA - พอดีโดยไม่ยืดภาพ"
+
+#: pe/ui/cover_art.cpp
+msgid "Preview only. Select Use image to save this cover."
+msgstr "นี่เป็นเพียงตัวอย่าง เลือก ใช้ภาพนี้ เพื่อบันทึกภาพปก"
+
+#: pe/ui/cover_art.cpp
+msgid "Reading folder..."
+msgstr "กำลังอ่านโฟลเดอร์..."
+
+#: pe/ui/cover_art.cpp
+msgid "Restoring automatic cover..."
+msgstr "กำลังคืนค่าภาพปกอัตโนมัติ..."
+
+#: pe/ui/cover_art.cpp
+msgid "Saving cover..."
+msgstr "กำลังบันทึกภาพปก..."
+
+#: pe/ui/cover_art.cpp
+msgid "Select Automatic again to restore the extracted or sidecar cover."
+msgstr "เลือก อัตโนมัติ อีกครั้งเพื่อคืนค่าภาพปกที่ดึงจากเกมหรืออยู่ในโฟลเดอร์เดียวกับไฟล์เกม"
+
+#: pe/ui/cover_art.cpp
+msgid "The cover could not be changed. Try again."
+msgstr "ไม่สามารถเปลี่ยนภาพปกได้ โปรดลองอีกครั้ง"
+
+#: pe/ui/cover_art.cpp
+msgid "The cover folder could not be read."
+msgstr "ไม่สามารถอ่านโฟลเดอร์ภาพปกได้"
+
+#: pe/ui/cover_art.cpp
+msgid "This game already uses its automatic cover."
+msgstr "เกมนี้ใช้ภาพปกอัตโนมัติอยู่แล้ว"
+
+#: pe/ui/cover_art.cpp
+msgid "Use image"
+msgstr "ใช้ภาพนี้"

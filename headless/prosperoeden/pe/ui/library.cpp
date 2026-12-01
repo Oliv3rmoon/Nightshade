@@ -144,6 +144,8 @@ void Launcher::apply_games(std::vector<Game> games)
                                      games_[static_cast<std::size_t>(library_.selected)].file :
                                      std::string{};
     games_ = std::move(games);
+    // A scan started before a cover commit must not restore its stale snapshot.
+    for (auto& game : games_) if (const auto found = cover_changes_.find(game.file); found != cover_changes_.end()) game.cover = found->second;
     for (Game &game : games_)
         game.name = shown_name(fonts_.font, game.name, game.file);
     games_loaded_ = true;
@@ -171,10 +173,16 @@ void Launcher::name_home_games()
     for (const Game &game : games_)
     {
         if (game.file == home_.last_file)
+        {
             home_.last_title = game.name;
+            home_.last_cover = game.cover;
+        }
         for (Recent &recent : home_.recents)
             if (recent.file == game.file)
+            {
                 recent.title = game.name;
+                recent.cover = game.cover;
+            }
     }
     collect_home_recents();
 }
@@ -473,6 +481,11 @@ void Launcher::press_library(Key key)
             open_quick(library_.selected, false);
         return;
     case Key::triangle:
+        if (library_.selected >= 0 && library_.selected < static_cast<int>(games_.size()) &&
+            games_[static_cast<std::size_t>(library_.selected)].system != Nightshade::Systems::System::switch1) {
+            open_system_game(library_.selected);
+            return;
+        }
         if (game == nullptr)
             return;
         if (game->remote)

@@ -1,0 +1,666 @@
+// SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "retro_session.h"
+#include "ds_prelaunch_options.h"
+#include "catalog.h"
+#include "../update_check/self_update_sha256.h"
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cerrno>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fcntl.h>
+#include <unistd.h>
+
+namespace Nightshade::Retro {
+namespace {
+constexpr std::size_t kMaxRom = 128u << 20, kMaxState = 64u << 20;
+constexpr std::size_t kStateHeader = 112;
+using Digest = std::array<std::uint8_t, 32>;
+Digest Hash(const void* bytes, std::size_t size) {
+    self_update_sha256 hash;
+    self_update_sha256_start(&hash);
+    self_update_sha256_add(&hash, bytes, size);
+    Digest result;
+    self_update_sha256_finish(&hash, result.data());
+    return result;
+}
+std::string Hex(const Digest& digest) {
+    char text[65];
+    self_update_sha256_hex(digest.data(), text);
+    return text;
+}
+// A capped whole-file read. Missing and malformed saves are deliberately different.
+bool Read(const std::string& path, std::size_t limit, std::vector<std::uint8_t>& data, bool missing_ok = false) {
+    data.clear();
+    FILE* file = std::fopen(path.c_str(), "rb");
+    if (!file) return missing_ok && errno == ENOENT;
+    std::uint8_t buffer[16384];
+    bool ok = true;
+    for (std::size_t n; (n = std::fread(buffer, 1, sizeof(buffer), file)) != 0;) {
+        if (n > limit - data.size()) { ok = false; break; }
+        data.insert(data.end(), buffer, buffer + n);
+    }
+    ok = ok && !std::ferror(file);
+    std::fclose(file);
+    return ok;
+}
+bool Write(const std::string& path, std::span<const std::uint8_t> data) {
+    // Exclusive staging avoids following a stale/symlink temporary file. A failed save
+    // leaves the previous one intact; a successful rename commits a complete synced file.
+    const std::string temporary = path + ".pending";
+    const int fd = ::open(temporary.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0600);
+    if (fd < 0) return false;
+    bool ok = true;
+    for (std::size_t at = 0; at < data.size();) {
+        const auto written = ::write(fd, data.data() + at, data.size() - at);
+        if (written < 0 && errno == EINTR) continue;
+        if (written <= 0) { ok = false; break; }
+        at += static_cast<std::size_t>(written);
+    }
+    if (ok && ::fsync(fd) != 0) ok = false;
+    if (::close(fd) != 0) ok = false;
+    if (ok && std::rename(temporary.c_str(), path.c_str()) != 0) ok = false;
+    if (!ok) std::remove(temporary.c_str());
+    return ok;
+}
+bool Contains(const CoreOption& option, const std::string& value) {
+    return std::any_of(option.values.begin(), option.values.end(), [&](const auto& item) { return item.value == value; });
+}
+std::string Text(const char* text, std::size_t limit = 4096) {
+    if (!text) return {};
+    const auto size = strnlen(text, limit + 1);
+    return size > limit ? std::string{} : std::string(text, size);
+}
+template<typename Definition>
+CoreOption DescribeOption(const Definition& definition) {
+    CoreOption option;
+    option.key = Text(definition.key, 128); option.label = Text(definition.desc, 512);
+    option.description = Text(definition.info); option.default_value = Text(definition.default_value);
+    for (unsigned i = 0; i < RETRO_NUM_CORE_OPTION_VALUES_MAX && definition.values[i].value; ++i) {
+        auto value = Text(definition.values[i].value), label = Text(definition.values[i].label, 512);
+        if (!value.empty()) option.values.push_back({value, label.empty() ? value : label});
+    }
+    return option;
+}
+} // namespace
+
+std::atomic<Session*> Session::active_{nullptr};
+bool Api::Complete() const {
+    return api_version && init && deinit && set_environment && set_video_refresh && set_audio_sample &&
+        set_audio_sample_batch && set_input_poll && set_input_state && get_system_info && get_system_av_info &&
+        set_controller_port_device && load_game && unload_game && run && reset && serialize_size && serialize &&
+        unserialize && get_memory_data && get_memory_size;
+}
+Session::~Session() { Close(); }
+bool Session::Fail(const std::string& message) { error_ = message; host_.Message(message); return false; }
+bool Session::ValidAV(const retro_system_av_info& av) const {
+    return av.geometry.base_width && av.geometry.base_height && av.geometry.base_width <= 4096 &&
+        av.geometry.base_height <= 4096 && av.geometry.max_width >= av.geometry.base_width &&
+        av.geometry.max_height >= av.geometry.base_height && av.geometry.max_width <= 4096 && av.geometry.max_height <= 4096 &&
+        std::isfinite(av.geometry.aspect_ratio) && av.geometry.aspect_ratio >= 0 &&
+        std::isfinite(av.timing.fps) && av.timing.fps >= 10 && av.timing.fps <= 240 &&
+        std::isfinite(av.timing.sample_rate) && av.timing.sample_rate >= 8000 && av.timing.sample_rate <= 384000;
+}
+bool Session::Open(const Api& api, const Launch& launch) {
+    return Prepare(api, launch, true);
+}
+bool Session::InspectOptions(const Api& api, const Launch& launch) {
+    return Prepare(api, launch, false);
+}
+bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
+    if (initialized_ || loaded_) return Fail("A game is already running in this session.");
+    if (!api.Complete() || api.api_version() != RETRO_API_VERSION) return Fail("The emulator has an unsupported core API.");
+    if (launch.core_id == "bsnes" && !api.save_files) return Fail("The SNES core is missing its protected save interface.");
+    if (!Systems::ValidRootId(launch.core_id) || launch.core_revision.empty() || launch.game_key.empty() || launch.save_directory.empty() ||
+        launch.system_directory.empty()) return Fail("The emulator's game, save or BIOS configuration is incomplete.");
+    Session* empty = nullptr;
+    if (!active_.compare_exchange_strong(empty, this)) return Fail("Another emulator session is still running.");
+    api_ = api;
+    launch_ = launch;
+    error_.clear(); core_error_.clear(); options_.clear(); shutdown_ = false; variables_changed_ = false;
+    option_order_.clear(); saved_options_.clear(); options_file_.clear(); options_warning_.clear();
+    update_option_display_ = nullptr; updating_option_display_ = false;
+    save_allowed_ = false;
+    loaded_battery_bytes_ = 0; has_run_ = false;
+    pixel_format_ = RETRO_PIXEL_FORMAT_0RGB1555;
+    av_ = {};
+    hardware_ = {}; hardware_requested_ = hardware_open_ = false;
+    const auto failed = [&] { const auto reason = error_; Close(); error_ = reason; return false; };
+    if (load_game) {
+        const std::size_t rom_limit = launch.core_id == "melondsds" ? 512u << 20 : kMaxRom;
+        if (!Read(launch.game_path, rom_limit, rom_) || rom_.empty()) {
+            Fail("The game is unreadable, empty or larger than this core host supports (" + std::to_string(rom_limit >> 20) + " MiB).");
+            return failed();
+        }
+        game_digest_ = Hash(rom_.data(), rom_.size());
+        std::error_code ec;
+        std::filesystem::create_directories(launch.save_directory, ec);
+        if (ec) { Fail("The game's save folder is not writable."); return failed(); }
+    }
+    save_base_ = launch.save_directory + "/" + Hex(Hash(launch.game_key.data(), launch.game_key.size()));
+    if (!launch.settings_directory.empty()) {
+        options_file_ = launch.settings_directory + "/" + launch.core_id + "-" +
+            Hex(Hash(launch.game_key.data(), launch.game_key.size())) + ".json";
+        LoadOptions();
+    }
+    if (!load_game && launch.core_id == "melondsds") {
+        const bool registered = RegisterOptions(DSPrelaunchOptions());
+        Close();
+        return registered || Fail("The DS setup controls could not be read.");
+    }
+    save_files_.Reset();
+    save_files_directory_ = save_base_ + ".virtual";
+    if (api_.save_files) {
+        save_files_.Activate(save_files_directory_);
+        if (load_game) {
+            save_files_.SetGame(launch.game_path, rom_);
+            if (!LoadFiles()) return failed();
+        }
+    }
+    api_.set_environment(Environment);
+    api_.set_video_refresh(Video);
+    api_.set_audio_sample(AudioSample);
+    api_.set_audio_sample_batch(AudioBatch);
+    api_.set_input_poll(PollInput);
+    api_.set_input_state(Input);
+    // This pinned core publishes all option definitions from set_environment.
+    // retro_init creates shader/config directories and an emulation stack, so
+    // pre-launch settings must stop before it runs.
+    if (!load_game && launch.core_id == "mupen64plus_next") return Close();
+    api_.init();
+    initialized_ = true;
+    if (!load_game) return Close();
+    retro_system_info info{};
+    api_.get_system_info(&info);
+    const std::string core_identity = launch.core_id + ":" + launch.core_revision + ":" +
+                                      (info.library_version ? info.library_version : "unknown");
+    core_digest_ = Hash(core_identity.data(), core_identity.size());
+    const retro_game_info game{launch_.game_path.c_str(), info.need_fullpath ? nullptr : rom_.data(),
+                               info.need_fullpath ? 0 : rom_.size(), nullptr};
+    if (!api_.load_game(&game)) { Fail("The emulator could not load this game."); return failed(); }
+    loaded_ = true;
+    // melonDS DS reports a successful load when it has only created a setup
+    // error screen. Require an actual console before enabling game saves/history.
+    if (launch.core_id == "melondsds" && (!api_.get_memory_data(RETRO_MEMORY_SYSTEM_RAM) ||
+        api_.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) < (4u << 20))) {
+        Fail(core_error_.empty() ? "The DS could not start. Check this game's BIOS and firmware requirements." : core_error_);
+        return failed();
+    }
+    if (api_.save_files) {
+        const auto previous = save_files_.Files();
+        api_.save_files();
+        if (!save_files_.MatchesSizes(previous)) {
+            Fail("The existing game save has incompatible file sizes or could not be loaded. It was preserved.");
+            return failed();
+        }
+    }
+    api_.get_system_av_info(&av_);
+    if (!ValidAV(av_)) { Fail("The emulator returned unsupported video or audio timing."); return failed(); }
+    if (hardware_requested_) {
+        if (!host_.OpenHardware(hardware_, av_.geometry)) {
+            host_.CloseHardware();
+            Fail("The emulator's graphics context could not open."); return failed();
+        }
+        hardware_open_ = true;
+        hardware_.context_reset();
+        if (!host_.LeaveHardware()) { Fail("The game display could not be restored."); return failed(); }
+        if (shutdown_) { Fail("The emulator could not initialize its graphics."); return failed(); }
+    }
+    for (unsigned player = 0; player < 4; ++player) api_.set_controller_port_device(player, RETRO_DEVICE_JOYPAD);
+    if (!LoadRam()) return failed();
+    save_allowed_ = true;
+    return true;
+}
+bool Session::Run() {
+    if (!loaded_ || active_.load() != this || shutdown_) return false;
+    if (hardware_open_ && !host_.EnterHardware()) {
+        shutdown_ = true; return Fail("The emulator's graphics context could not resume.");
+    }
+    api_.run();
+    if (hardware_open_ && !host_.LeaveHardware()) {
+        shutdown_ = true; return Fail("The game display could not be restored.");
+    }
+    has_run_ = true;
+    return !shutdown_;
+}
+bool Session::Close() {
+    if (active_.load() != this) return true;
+    const bool saved = !loaded_ || !save_allowed_ || SaveRam();
+    const bool context_current = !hardware_open_ || host_.EnterHardware();
+    if (loaded_) api_.unload_game();
+    if (initialized_) api_.deinit();
+    if (hardware_open_) {
+        if (context_current && hardware_.context_destroy) hardware_.context_destroy();
+        host_.CloseHardware();
+    }
+    hardware_open_ = hardware_requested_ = false; hardware_ = {};
+    loaded_ = initialized_ = save_allowed_ = false;
+    update_option_display_ = nullptr;
+    save_files_.Reset();
+    rom_.clear();
+    active_ = nullptr;
+    return saved && (context_current || Fail("The emulator's graphics context was lost during shutdown."));
+}
+bool Session::LoadRam() {
+    for (const auto& [kind, extension] : {std::pair{RETRO_MEMORY_SAVE_RAM, ".srm"}, {RETRO_MEMORY_RTC, ".rtc"}}) {
+        const auto size = api_.get_memory_size(kind);
+        if (!size) continue;
+        auto* memory = api_.get_memory_data(kind);
+        if (size > kMaxState || !memory) return Fail("The emulator returned invalid save memory.");
+        const std::string path = save_base_ + extension;
+        std::error_code ec;
+        const bool exists = std::filesystem::exists(path, ec);
+        if (ec) return Fail("The existing save cannot be read. It has been left unchanged.");
+        if (!exists) continue;
+        std::vector<std::uint8_t> data;
+        if (!Read(path, kMaxState, data))
+            return Fail("The existing save has the wrong size or cannot be read. It has been left unchanged.");
+        // Pinned mGBA exposes its 128 KiB autodetection buffer before a GBA game
+        // runs, then the detected EEPROM/SRAM/flash size. Restore legitimate raw
+        // saves into that buffer before the first instruction; do not run the
+        // game to discover its size (that would race its first save read/write).
+        const bool gba_auto = kind == RETRO_MEMORY_SAVE_RAM && launch_.core_id == "mgba" &&
+            av_.geometry.base_width == 240 && av_.geometry.base_height == 160 && size == 131072;
+        const bool gba_size = data.size() == 512 || data.size() == 8192 || data.size() == 32768 ||
+            data.size() == 65536 || data.size() == 131072;
+        if (data.size() != size && !(gba_auto && gba_size))
+            return Fail("The existing save has the wrong size or cannot be read. It has been left unchanged.");
+        std::memcpy(memory, data.data(), data.size());
+        if (kind == RETRO_MEMORY_SAVE_RAM) loaded_battery_bytes_ = data.size();
+    }
+    return true;
+}
+bool Session::SaveRam() {
+    if (!loaded_ || !save_allowed_) return false;
+    if (api_.save_files && !SaveFileCollection()) return false;
+    for (const auto& [kind, extension] : {std::pair{RETRO_MEMORY_SAVE_RAM, ".srm"}, {RETRO_MEMORY_RTC, ".rtc"}}) {
+        auto size = api_.get_memory_size(kind);
+        if (!size) continue;
+        // Closing before the first frame must not expand an existing GBA save
+        // to the core's temporary autodetection-buffer size.
+        if (kind == RETRO_MEMORY_SAVE_RAM && !has_run_ && loaded_battery_bytes_ && loaded_battery_bytes_ < size)
+            size = loaded_battery_bytes_;
+        const auto* data = static_cast<const std::uint8_t*>(api_.get_memory_data(kind));
+        if (size > kMaxState || !data || !Write(save_base_ + extension, {data, size}))
+            return Fail("Could not save the game. The previous save was preserved; check free space and the save folder.");
+    }
+    error_.clear();
+    return true;
+}
+bool Session::LoadFiles() {
+    const auto path = save_base_ + ".savefs";
+    std::error_code error;
+    const bool exists = std::filesystem::exists(path, error);
+    if (!exists && !error) return true;
+    std::vector<std::uint8_t> bytes;
+    if (error || !Read(path, kMaxState + 8192, bytes) || bytes.size() < 72 ||
+        std::memcmp(bytes.data(), "NSFILES1", 8) ||
+        !std::equal(game_digest_.begin(), game_digest_.end(), bytes.begin()+8))
+        return Fail("The existing game save is unreadable or belongs to different game content. It was preserved.");
+    const auto checksum = Hash(bytes.data()+72, bytes.size()-72);
+    if (!std::equal(checksum.begin(), checksum.end(), bytes.begin()+40) ||
+        !save_files_.Decode({bytes.begin()+72, bytes.end()}))
+        return Fail("The existing game save is damaged. It was preserved.");
+    return true;
+}
+bool Session::SaveFileCollection() {
+    api_.save_files();
+    if (save_files_.Failed()) return Fail("The emulator could not collect the game save. The previous save was preserved.");
+    if (save_files_.Files().empty()) return true;
+    auto payload = save_files_.Encode();
+    std::vector<std::uint8_t> bytes(72);
+    std::memcpy(bytes.data(), "NSFILES1", 8);
+    std::copy(game_digest_.begin(), game_digest_.end(), bytes.begin()+8);
+    const auto checksum = Hash(payload.data(), payload.size());
+    std::copy(checksum.begin(), checksum.end(), bytes.begin()+40);
+    bytes.insert(bytes.end(), payload.begin(), payload.end());
+    if (!Write(save_base_ + ".savefs", bytes))
+        return Fail("Could not save the game. The previous save was preserved; check free space and the save folder.");
+    return true;
+}
+bool Session::Serialize(void* data, std::size_t size) {
+    if (hardware_open_ && !host_.EnterHardware()) { shutdown_ = true; return false; }
+    const bool result = api_.serialize(data, size);
+    if (hardware_open_ && !host_.LeaveHardware()) { shutdown_ = true; return false; }
+    return result;
+}
+bool Session::Unserialize(const void* data, std::size_t size) {
+    if (hardware_open_ && !host_.EnterHardware()) { shutdown_ = true; return false; }
+    const bool result = api_.unserialize(data, size);
+    if (hardware_open_ && !host_.LeaveHardware()) { shutdown_ = true; return false; }
+    return result;
+}
+bool Session::SaveState(unsigned slot) {
+    if (!loaded_ || slot > 9) return Fail("No game or invalid save-state slot.");
+    const auto size = api_.serialize_size();
+    if (!size || size > kMaxState) return Fail("This core does not provide a supported save state.");
+    std::vector<std::uint8_t> bytes(kStateHeader + size, 0);
+    if (!Serialize(bytes.data() + kStateHeader, size)) return Fail("The emulator could not create a save state.");
+    std::memcpy(bytes.data(), "NSSTATE1", 8);
+    std::copy(game_digest_.begin(), game_digest_.end(), bytes.begin() + 8);
+    std::copy(core_digest_.begin(), core_digest_.end(), bytes.begin() + 40);
+    for (unsigned i = 0; i < 8; ++i) bytes[72 + i] = (static_cast<std::uint64_t>(size) >> (i * 8)) & 255;
+    const auto checksum = Hash(bytes.data() + kStateHeader, size);
+    std::copy(checksum.begin(), checksum.end(), bytes.begin() + 80);
+    if (!Write(save_base_ + ".state" + std::to_string(slot), bytes)) return Fail("Could not write the save state. The previous state was preserved.");
+    error_.clear();
+    return true;
+}
+bool Session::LoadState(unsigned slot) {
+    if (!loaded_ || slot > 9) return Fail("No game or invalid save-state slot.");
+    std::vector<std::uint8_t> bytes;
+    if (!Read(save_base_ + ".state" + std::to_string(slot), kMaxState + kStateHeader, bytes) || bytes.size() < kStateHeader)
+        return Fail("The save state is missing or unreadable.");
+    if (std::memcmp(bytes.data(), "NSSTATE1", 8) ||
+        !std::equal(game_digest_.begin(), game_digest_.end(), bytes.begin() + 8) ||
+        !std::equal(core_digest_.begin(), core_digest_.end(), bytes.begin() + 40))
+        return Fail("This save state belongs to another game or emulator version.");
+    std::uint64_t size = 0;
+    for (unsigned i = 0; i < 8; ++i) size |= static_cast<std::uint64_t>(bytes[72 + i]) << (i * 8);
+    if (size != bytes.size() - kStateHeader) return Fail("The save state is incomplete.");
+    const auto checksum = Hash(bytes.data() + kStateHeader, size);
+    if (!std::equal(checksum.begin(), checksum.end(), bytes.begin() + 80)) return Fail("The save state's checksum does not match. It was not loaded.");
+    const auto old_size = api_.serialize_size();
+    if (!old_size || old_size > kMaxState) return Fail("The current session cannot be protected before loading a state.");
+    std::vector<std::uint8_t> previous(old_size);
+    if (!Serialize(previous.data(), previous.size())) return Fail("Could not protect the current session before loading a state.");
+    if (!Unserialize(bytes.data() + kStateHeader, size)) {
+        if (!Unserialize(previous.data(), previous.size())) shutdown_ = true;
+        return Fail("The emulator rejected this save state.");
+    }
+    error_.clear();
+    return true;
+}
+bool Session::SetOption(const std::string& key, const std::string& value) {
+    const auto found = options_.find(key);
+    if (found == options_.end() || !Contains(found->second, value)) return false;
+    if (found->second.selected == value) return true;
+    found->second.selected = value;
+    variables_changed_ = true;
+    if (update_option_display_ && !updating_option_display_) {
+        updating_option_display_ = true;
+        update_option_display_();
+        updating_option_display_ = false;
+    }
+    return true;
+}
+std::string Session::DefaultOption(const CoreOption& option) const {
+    const auto initial = launch_.options.find(option.key);
+    return initial != launch_.options.end() && Contains(option, initial->second) ? initial->second : option.default_value;
+}
+bool Session::RegisterOptions(std::vector<CoreOption> options) {
+    std::map<std::string, CoreOption> parsed;
+    std::vector<std::string> order;
+    if (options.size() > 256) return false;
+    for (auto& option : options) {
+        if (option.key.empty() || option.values.empty() || parsed.contains(option.key)) return false;
+        if (option.label.empty()) option.label = option.key;
+        if (!Contains(option, option.default_value)) option.default_value = option.values.front().value;
+        option.selected = DefaultOption(option);
+        const auto stored = saved_options_.find(option.key);
+        const auto current = options_.find(option.key);
+        if (stored != saved_options_.end() && Contains(option, stored->second)) option.selected = stored->second;
+        if (current != options_.end() && Contains(option, current->second.selected)) option.selected = current->second.selected;
+        order.push_back(option.key); parsed.emplace(option.key, std::move(option));
+    }
+    options_ = std::move(parsed); option_order_ = std::move(order);
+    return true;
+}
+std::vector<CoreOption> Session::Options() const {
+    std::vector<CoreOption> result;
+    for (const auto& key : option_order_) {
+        auto option = options_.at(key);
+        option.next_launch = DefaultOption(option);
+        const auto saved = saved_options_.find(key);
+        if (saved != saved_options_.end() && Contains(option, saved->second)) option.next_launch = saved->second;
+        result.push_back(std::move(option));
+    }
+    return result;
+}
+void Session::LoadOptions() {
+    std::vector<std::uint8_t> bytes;
+    std::error_code ec;
+    const auto status = std::filesystem::symlink_status(options_file_, ec);
+    if (ec == std::errc::no_such_file_or_directory || (!ec && !std::filesystem::exists(status))) return;
+    const auto warn = [&] {
+        options_warning_ = "Saved game settings could not be read. Nightshade defaults are in use; the original file was kept: " + options_file_;
+        host_.Notification(options_warning_);
+    };
+    if (ec || !std::filesystem::is_regular_file(status) || !Read(options_file_, 65536, bytes)) { warn(); return; }
+    const auto json = nlohmann::json::parse(bytes, nullptr, false);
+    if (!json.is_object() || json.value("schema", nlohmann::json{}) != "nightshade-core-options/1" ||
+        json.value("core", nlohmann::json{}) != launch_.core_id || json.value("game", nlohmann::json{}) != launch_.game_key ||
+        !json.contains("values") || !json["values"].is_object() || json["values"].size() > 256) { warn(); return; }
+    std::map<std::string, std::string> parsed;
+    for (const auto& [key, value] : json["values"].items()) {
+        if (key.empty() || key.size() > 128 || !value.is_string() || value.get_ref<const std::string&>().size() > 4096) { warn(); return; }
+        parsed.emplace(key, value.get<std::string>());
+    }
+    saved_options_ = std::move(parsed);
+}
+bool Session::WriteOptions(const std::map<std::string, std::string>& values) {
+    if (options_file_.empty()) return Fail("This game has no settings folder configured.");
+    if (!options_warning_.empty()) return Fail(options_warning_);
+    const nlohmann::json json{{"schema", "nightshade-core-options/1"}, {"core", launch_.core_id},
+        {"game", launch_.game_key}, {"values", values}};
+    const auto encoded = json.dump(2) + "\n";
+    if (encoded.size() > 65536 || values.size() > 256) return Fail("The game settings exceed the supported size.");
+    std::error_code ec;
+    std::filesystem::create_directories(launch_.settings_directory, ec);
+    if (ec || !Write(options_file_, {reinterpret_cast<const std::uint8_t*>(encoded.data()), encoded.size()}))
+        return Fail("Game settings could not be saved. The previous choices were kept. Check storage and retry.");
+    saved_options_ = values; error_.clear(); return true;
+}
+bool Session::SaveOption(const std::string& key, const std::string& value) {
+    const auto option = options_.find(key);
+    if (option == options_.end() || !Contains(option->second, value)) return Fail("That game setting is unavailable in this core.");
+    auto next = saved_options_;
+    if (value == DefaultOption(option->second)) next.erase(key); else next[key] = value;
+    return WriteOptions(next);
+}
+bool Session::ResetOptions() { return WriteOptions({}); }
+bool Session::Environment(unsigned command, void* data) {
+    auto* self = active_.load();
+    if (!self) return false;
+    if (command == RETRO_ENVIRONMENT_SHUTDOWN) { self->shutdown_ = true; return true; }
+    if (command == RETRO_ENVIRONMENT_GET_INPUT_BITMASKS) return true;
+    if (command == RETRO_ENVIRONMENT_SET_VARIABLE && !data) return true;
+    if (!data) return false;
+    switch (command) {
+    case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+    case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY: *static_cast<const char**>(data) = self->launch_.system_directory.c_str(); return true;
+    case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+        *static_cast<const char**>(data) = self->api_.save_files ? self->save_files_directory_.c_str() : self->launch_.save_directory.c_str(); return true;
+    case RETRO_ENVIRONMENT_GET_VFS_INTERFACE: {
+        auto* info = static_cast<retro_vfs_interface_info*>(data);
+        if (!self->api_.save_files || info->required_interface_version > 3) return false;
+        info->iface = self->save_files_.Activate(self->save_files_directory_); return true;
+    }
+    case RETRO_ENVIRONMENT_GET_CAN_DUPE: *static_cast<bool*>(data) = true; return true;
+    case RETRO_ENVIRONMENT_GET_LANGUAGE: *static_cast<unsigned*>(data) = RETRO_LANGUAGE_ENGLISH; return true;
+    case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION: *static_cast<unsigned*>(data) = 2; return true;
+    case RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION: *static_cast<unsigned*>(data) = 1; return true;
+    case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: static_cast<retro_log_callback*>(data)->log = Log; return true;
+    case RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE: static_cast<retro_rumble_interface*>(data)->set_rumble_state = Rumble; return true;
+    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: {
+        const auto format = *static_cast<retro_pixel_format*>(data);
+        if (format != RETRO_PIXEL_FORMAT_0RGB1555 && format != RETRO_PIXEL_FORMAT_RGB565 && format != RETRO_PIXEL_FORMAT_XRGB8888) return false;
+        self->pixel_format_ = format; return true;
+    }
+    case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+        auto& request = *static_cast<retro_hw_render_callback*>(data);
+        if (self->loaded_ || self->hardware_requested_ || !request.context_reset ||
+            !self->host_.SupportsHardware(request)) return false;
+        request.get_current_framebuffer = HardwareFramebuffer;
+        request.get_proc_address = HardwareProcAddress;
+        self->hardware_ = request;
+        self->hardware_requested_ = true;
+        return true;
+    }
+    case RETRO_ENVIRONMENT_SET_VARIABLES: {
+        const auto* variables = static_cast<const retro_variable*>(data);
+        std::vector<CoreOption> options;
+        for (unsigned i = 0; i < 256 && variables[i].key; ++i) {
+            if (!variables[i].value) continue;
+            std::string text = Text(variables[i].value, 65536);
+            const auto separator = text.find("; ");
+            if (separator == text.npos) continue;
+            CoreOption option;
+            option.key = Text(variables[i].key, 128); option.label = text.substr(0, separator);
+            text.erase(0, separator + 2);
+            while (!text.empty() && option.values.size() < RETRO_NUM_CORE_OPTION_VALUES_MAX) {
+                const auto at = text.find('|');
+                const auto value = text.substr(0, at);
+                if (!value.empty() && value.size() <= 4096) option.values.push_back({value, value});
+                if (at == text.npos) break;
+                text.erase(0, at + 1);
+            }
+            if (option.values.empty()) continue;
+            options.push_back(std::move(option));
+        }
+        return self->RegisterOptions(std::move(options));
+    }
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS:
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL: {
+        const auto* definitions = command == RETRO_ENVIRONMENT_SET_CORE_OPTIONS ?
+            static_cast<const retro_core_option_definition*>(data) : static_cast<const retro_core_options_intl*>(data)->us;
+        if (!definitions) return false;
+        std::vector<CoreOption> options;
+        for (unsigned i = 0; i < 256 && definitions[i].key; ++i) options.push_back(DescribeOption(definitions[i]));
+        return self->RegisterOptions(std::move(options));
+    }
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2:
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL: {
+        const auto* v2 = command == RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2 ?
+            static_cast<const retro_core_options_v2*>(data) : static_cast<const retro_core_options_v2_intl*>(data)->us;
+        if (!v2 || !v2->definitions) return false;
+        std::map<std::string, std::string> categories;
+        if (v2->categories) for (unsigned i = 0; i < 64 && v2->categories[i].key; ++i)
+            categories[Text(v2->categories[i].key, 128)] = Text(v2->categories[i].desc, 512);
+        std::vector<CoreOption> options;
+        for (unsigned i = 0; i < 256 && v2->definitions[i].key; ++i) {
+            const auto& definition = v2->definitions[i];
+            auto option = DescribeOption(definition);
+            const auto category = Text(definition.category_key, 128);
+            option.category = categories.contains(category) ? categories.at(category) : category;
+            options.push_back(std::move(option));
+        }
+        return self->RegisterOptions(std::move(options));
+    }
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY: {
+        const auto* display = static_cast<const retro_core_option_display*>(data);
+        const auto option = self->options_.find(Text(display->key, 128));
+        if (option == self->options_.end()) return false;
+        option->second.visible = display->visible; return true;
+    }
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK:
+        self->update_option_display_ = static_cast<const retro_core_options_update_display_callback*>(data)->callback; return true;
+    case RETRO_ENVIRONMENT_SET_VARIABLE: {
+        const auto* variable = static_cast<const retro_variable*>(data);
+        return variable->key && variable->value && self->SetOption(variable->key, variable->value);
+    }
+    case RETRO_ENVIRONMENT_GET_VARIABLE: {
+        auto* variable = static_cast<retro_variable*>(data);
+        if (!variable->key) return false;
+        const auto found = self->options_.find(variable->key);
+        variable->value = found == self->options_.end() ? nullptr : found->second.selected.c_str();
+        return variable->value != nullptr;
+    }
+    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
+        *static_cast<bool*>(data) = self->variables_changed_; self->variables_changed_ = false; return true;
+    case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: {
+        const auto& av = *static_cast<retro_system_av_info*>(data);
+        if (!self->ValidAV(av)) return false;
+        // A live hardware target has a fixed allocation for this session.
+        if (self->hardware_open_ && (av.geometry.max_width != self->av_.geometry.max_width ||
+            av.geometry.max_height != self->av_.geometry.max_height)) return false;
+        self->av_ = av; return true;
+    }
+    case RETRO_ENVIRONMENT_SET_GEOMETRY: {
+        const auto geometry = *static_cast<retro_game_geometry*>(data);
+        auto candidate = self->av_;
+        // SET_GEOMETRY cannot increase the originally negotiated maximum size.
+        candidate.geometry.base_width = geometry.base_width;
+        candidate.geometry.base_height = geometry.base_height;
+        candidate.geometry.aspect_ratio = geometry.aspect_ratio;
+        if (!self->ValidAV(candidate)) return false;
+        self->av_ = candidate; return true;
+    }
+    case RETRO_ENVIRONMENT_SET_MESSAGE: {
+        const auto* message = static_cast<retro_message*>(data);
+        if (message->msg) self->host_.Notification(message->msg);
+        return true;
+    }
+    case RETRO_ENVIRONMENT_SET_MESSAGE_EXT: {
+        const auto* message = static_cast<retro_message_ext*>(data);
+        if (message->msg) {
+            self->host_.Notification(message->msg);
+            if (message->level == RETRO_LOG_ERROR) self->core_error_ = message->msg;
+        }
+        return true;
+    }
+    case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
+    case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME: return true;
+    default: return false;
+    }
+}
+void Session::Video(const void* pixels, unsigned width, unsigned height, std::size_t pitch) {
+    auto* self = active_.load();
+    if (!self || !pixels) return; // duplicate frame: retain the last frame
+    if (pixels == RETRO_HW_FRAME_BUFFER_VALID && self->hardware_open_ && width && height &&
+        width <= self->av_.geometry.max_width && height <= self->av_.geometry.max_height) {
+        self->host_.HardwareVideo(width, height, self->hardware_.bottom_left_origin); return;
+    }
+    const auto bytes = self->pixel_format_ == RETRO_PIXEL_FORMAT_XRGB8888 ? 4u : 2u;
+    if (self->hardware_open_ || pixels == RETRO_HW_FRAME_BUFFER_VALID || !width || !height || width > 4096 || height > 4096 ||
+        pitch < width * bytes || pitch > (1u << 20)) {
+        self->shutdown_ = true;
+        self->Fail("The core produced an unsupported video frame."); return;
+    }
+    self->host_.Video({pixels, width, height, pitch, self->pixel_format_});
+}
+std::uintptr_t Session::HardwareFramebuffer() {
+    auto* self = active_.load();
+    return self && self->hardware_open_ ? self->host_.HardwareFramebuffer() : 0;
+}
+retro_proc_address_t Session::HardwareProcAddress(const char* name) {
+    auto* self = active_.load();
+    return self && self->hardware_open_ && name ? self->host_.HardwareProcAddress(name) : nullptr;
+}
+void Session::AudioSample(std::int16_t left, std::int16_t right) {
+    const std::int16_t samples[]{left, right};
+    AudioBatch(samples, 1);
+}
+std::size_t Session::AudioBatch(const std::int16_t* samples, std::size_t frames) {
+    auto* self = active_.load();
+    if (!self || !samples || frames > 65536) return 0;
+    if (self->av_.timing.sample_rate > 0) self->host_.Audio({samples, frames * 2}, self->av_.timing.sample_rate);
+    return frames;
+}
+void Session::PollInput() { if (auto* self = active_.load()) self->host_.PollInput(); }
+std::int16_t Session::Input(unsigned port, unsigned device, unsigned index, unsigned id) {
+    auto* self = active_.load();
+    if (!self || port >= 4) return 0;
+    return self->host_.Input(port, device, index, id);
+}
+bool Session::Rumble(unsigned port, retro_rumble_effect effect, std::uint16_t strength) {
+    auto* self = active_.load();
+    return self && port < 4 && self->host_.Rumble(port, effect, strength);
+}
+void Session::Log(retro_log_level, const char* format, ...) {
+    auto* self = active_.load();
+    if (!self || !format) return;
+    char text[2048];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(text, sizeof(text), format, args);
+    va_end(args);
+    self->host_.Message(text);
+}
+} // namespace Nightshade::Retro
