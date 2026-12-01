@@ -113,6 +113,10 @@ public:
     // Read core option metadata without loading media, running frames or opening saves.
     // The core is deinitialized before returning; SaveOption/ResetOptions remain usable.
     bool InspectOptions(const Api& api, const Launch& launch);
+    // Resolve the launch fingerprint for an already-resolved game and persisted player.
+    // Ordinary media hashing needs no core. Only audited firmware-selecting cores are
+    // loaded temporarily, without live saves, restore replay, or frontend output.
+    std::optional<BatterySnapshot::Identity> InspectSnapshotIdentity(const Api& api, const Launch& launch);
     bool Run();
     bool Close(); // reports a save failure, even though the core is always unloaded
     bool SaveRam();
@@ -137,7 +141,9 @@ public:
     bool ShutdownRequested() const { return shutdown_; }
     const std::string& SaveBase() const { return save_base_; }
 private:
-    bool Prepare(const Api& api, const Launch& launch, bool load_game);
+    enum class PrepareMode { play, options, snapshot_identity };
+    bool Prepare(const Api& api, const Launch& launch, PrepareMode mode);
+    BatterySnapshot::Identity SnapshotIdentity() const;
     bool RegisterOptions(std::vector<CoreOption> options);
     std::string DefaultOption(const CoreOption& option) const;
     bool SavedIntegerScaling() const;
@@ -196,6 +202,7 @@ private:
     std::size_t loaded_battery_bytes_ = 0;
     bool has_run_ = false;
     bool battery_saved_for_exit_ = false;
+    bool inspecting_identity_ = false;
     bool initialized_ = false, loaded_ = false, save_allowed_ = false, shutdown_ = false, variables_changed_ = false;
     static std::atomic<Session*> active_;
 };

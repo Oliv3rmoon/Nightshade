@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "native_session.h"
+#include "battery_restore.h"
 #include "library_roots.h"
 #include "presentation.h"
 #include "core_activity.h"
@@ -21,6 +22,7 @@
 #include <functional>
 #include <string_view>
 #include <thread>
+#include <utility>
 
 namespace {
 struct LoginUserIdList {
@@ -33,6 +35,52 @@ namespace Nightshade::Systems {
 namespace {
 using Clock = std::chrono::steady_clock;
 using namespace ps5::pad;
+
+using Retro::BatterySnapshot::RestorePoint;
+struct SnapshotEntry {
+    RestorePoint point;
+    std::string_view label;
+    const char* file;
+};
+constexpr std::array kSnapshotEntries{
+    SnapshotEntry{RestorePoint::before, "Before last play", "before"},
+    SnapshotEntry{RestorePoint::after, "After last save", "after"},
+    SnapshotEntry{RestorePoint::recovery, "Before last restore", "recovery"},
+};
+struct SnapshotMenu {
+    std::array<bool, kSnapshotEntries.size()> available{};
+    unsigned selection = 0;
+    std::optional<Retro::BatterySnapshot::SnapshotToken> confirmed_snapshot;
+    std::string notice;
+};
+
+SnapshotMenu ReadSnapshotMenu(const std::string& save_base) {
+    SnapshotMenu menu;
+    const std::filesystem::path directory(save_base + ".snapshots");
+    std::error_code error;
+    if (!save_base.empty() && std::filesystem::is_directory(std::filesystem::symlink_status(directory, error)) && !error) {
+        for (unsigned row = 0; row < kSnapshotEntries.size(); ++row) {
+            menu.available[row] = std::filesystem::is_regular_file(
+                std::filesystem::symlink_status(directory / kSnapshotEntries[row].file, error));
+        }
+    }
+    const auto first = std::find(menu.available.begin(), menu.available.end(), true);
+    if (first == menu.available.end()) menu.notice = "Play this game to create save snapshots.";
+    else menu.selection = static_cast<unsigned>(first - menu.available.begin());
+    return menu;
+}
+
+std::string_view SnapshotRestoreMessage(Retro::BatterySnapshot::RestoreResult result) {
+    using Retro::BatterySnapshot::RestoreResult;
+    switch (result) {
+    case RestoreResult::restored: return "Snapshot restored. Nightshade kept a recovery copy.";
+    case RestoreResult::invalid_snapshot: return "This snapshot could not be verified for this game and player.";
+    case RestoreResult::snapshot_changed: return "The selected snapshot changed. Select it again to review the current copy.";
+    case RestoreResult::live_conflict: return "The current save changed. The restore stopped.";
+    case RestoreResult::journal_pending: return "The restore is incomplete. Nightshade checks it before the next launch.";
+    default: return "The snapshot could not be restored. Check the save folder and try again.";
+    }
+}
 
 void ApplyMgbaDefaults(System system, Retro::Launch& launch) {
     switch (system) {
@@ -510,6 +558,7 @@ public:
         mixer.set_master_gain(preferences.mute ? 0 : preferences.volume / 100.0f);
         mapping = profile_mapping = preferences.mapping;
         menu_select = Retro::PadMask(preferences.menu_bind[Eden::menu_select]);
+        menu_select_name = PadButtonName(preferences.menu_bind[Eden::menu_select]);
         menu_back = Retro::PadMask(preferences.menu_bind[Eden::menu_back]);
         const auto undo_button = preferences.menu_bind[Eden::menu_secondary];
         menu_undo = Retro::PadMask(undo_button);
@@ -699,7 +748,8 @@ public:
     bool SupportsSaveStates() const { return system != System::gamewatch; }
     bool Present(const Retro::Session& session, const std::string& name, const std::string& notice, unsigned selection, unsigned slot,
                  const std::vector<Retro::CoreOption>* settings = nullptr, bool launch_failed = false,
-                 bool settings_only = false, bool saving = false, std::optional<unsigned> mapping_row = std::nullopt) {
+                 bool settings_only = false, bool saving = false, std::optional<unsigned> mapping_row = std::nullopt,
+                 bool snapshots_available = false, const SnapshotMenu* snapshots = nullptr) {
         glClearColor(0.012f, 0.012f, 0.018f, 1); glClear(GL_COLOR_BUFFER_BIT);
         pe::gfx::DrawList list;
         const auto viewport = pe::gfx::fit_viewport(display.width(), display.height());
@@ -753,7 +803,30 @@ public:
             else
                 list.rounded_rect(rect, radius, Color::rgb(0x542537));
         };
-        if (paused && mapping_row) {
+        if (paused && snapshots) {
+            list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.88f)));
+            panel({380, 220, 1160, 620}, 24);
+            text("Save snapshots", 450, 310, 34, 0xffffff, 1020);
+            text(name, 450, 366, 25, 0xc9c3d1, 1020);
+            if (snapshots->confirmed_snapshot) {
+                text("Restore this snapshot?", 450, 445, 28, 0xffffff, 1020);
+                text(kSnapshotEntries[snapshots->selection].label, 450, 502, 24, 0xa4e1c8, 1020);
+                paragraph("Nightshade keeps a recovery copy of the current save before replacing it.",
+                          450, 565, 1020, 28, 0xc9c3d1);
+                text(std::string(menu_select_name) + " restores", 450, 730, 22, 0xffffff, 510);
+                text(std::string(menu_back_name) + " cancels", 970, 730, 22, 0xc9c3d1, 500);
+            } else {
+                for (unsigned row = 0; row < kSnapshotEntries.size(); ++row) {
+                    const float y = 402 + row * 74;
+                    if (row == snapshots->selection) focus({432, y, 1056, 66}, 10);
+                    text(kSnapshotEntries[row].label, 455, y + 42, 25, 0xffffff, 720);
+                    if (!snapshots->available[row]) text("Unavailable", 1130, y + 42, 22, 0xc9c3d1, 338);
+                }
+                if (!snapshots->notice.empty()) paragraph(snapshots->notice, 450, 652, 1020, 25, 0xffb46c);
+                text(std::string(menu_select_name) + " selects a snapshot", 450, 770, 22, 0xc9c3d1, 510);
+                text(std::string(menu_back_name) + " goes back", 970, 770, 22, 0xc9c3d1, 500);
+            }
+        } else if (paused && mapping_row) {
             constexpr const char* game_buttons[]{"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Plus", "Minus",
                                                   "Left stick press", "Right stick press"};
             static_assert(std::size(game_buttons) == Eden::kGameButtons);
@@ -809,6 +882,8 @@ public:
             text(settings_only ? "Left / Right: change    L1 / R1: category    Back: Library" :
                  launch_failed ? "Left / Right: change    L1 / R1: category    Back: launch recovery" :
                  "Left / Right: change    L1 / R1: category    Back: pause menu", 360, 880, 21, 0xc9c3d1, 1190);
+            if (snapshots_available)
+                text(std::string(menu_undo_name) + " opens Save snapshots", 360, 842, 21, 0xc9c3d1, 1190);
             if (!notice.empty()) text(notice, 360, 934, 20, 0xffb46c, 1190);
         } else if (paused) {
             list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.82f)));
@@ -932,6 +1007,7 @@ public:
     std::uint32_t menu_select = kButtonCross, menu_back = kButtonCircle, menu_undo = kButtonSquare;
     std::uint32_t menu_mapping = kButtonTriangle;
     const char* menu_undo_name = "Square";
+    const char* menu_select_name = "Cross";
     const char* menu_mapping_name = "Triangle";
     const char* menu_back_name = "Circle";
     bool touch_shortcut = false;
@@ -993,6 +1069,8 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
     unsigned selection = 0, slot = 0;
     unsigned option_selection = 0;
     std::optional<unsigned> mapping_row;
+    std::optional<SnapshotMenu> snapshot_menu;
+    const bool snapshot_shortcut = settings_only && !launch.save_profile_key.empty();
     bool options_open = settings_only, reset_confirmation = false;
     auto options = session.Options();
     bool history_saved = false;
@@ -1008,7 +1086,43 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
         host.previous_buttons = host.pad.buttons;
         if (!host.pad.connected) host.Pause(true);
         if (pause_pressed && running) { options_open = false; mapping_row.reset(); host.Pause(!host.paused); }
-        if (host.paused && mapping_row) {
+        if (host.paused && snapshot_menu) {
+            auto& menu = *snapshot_menu;
+            using namespace Retro::BatterySnapshot;
+            const auto point = kSnapshotEntries[menu.selection].point;
+            if (pressed & host.menu_back) {
+                if (menu.confirmed_snapshot) menu.confirmed_snapshot.reset();
+                else snapshot_menu.reset();
+            } else if (menu.confirmed_snapshot && (pressed & host.menu_select)) {
+                const auto token = std::exchange(menu.confirmed_snapshot, std::nullopt);
+                menu.notice = "Verifying the game and save snapshot...";
+                if (!host.Present(session, game.name, notice, option_selection, slot, &options,
+                                  false, true, false, std::nullopt, snapshot_shortcut, &menu)) break;
+                Retro::Session probe(host);
+                const auto identity = probe.InspectSnapshotIdentity(api, launch);
+                if (identity) {
+                    const auto result = Restore(probe.SaveBase(), point, *identity, token);
+                    if (result == RestoreResult::restored) menu.available.back() = true;
+                    menu.notice = SnapshotRestoreMessage(result);
+                } else {
+                    menu.notice = probe.Error();
+                }
+            } else if (!menu.confirmed_snapshot) {
+                constexpr unsigned count = kSnapshotEntries.size();
+                if (pressed & (kButtonUp | kButtonDown)) {
+                    const unsigned step = pressed & kButtonUp ? count - 1 : 1;
+                    menu.selection = (menu.selection + step) % count;
+                }
+                else if ((pressed & host.menu_select) && menu.available[menu.selection]) {
+                    menu.notice = "Checking the selected snapshot...";
+                    if (!host.Present(session, game.name, notice, option_selection, slot, &options,
+                                      false, true, false, std::nullopt, snapshot_shortcut, &menu)) break;
+                    menu.confirmed_snapshot = ReadSnapshotToken(session.SaveBase(), point,
+                        ScopeDigest(launch.game_key, launch.save_profile_key));
+                    menu.notice = menu.confirmed_snapshot ? "" : "This snapshot could not be verified for this game and player.";
+                }
+            }
+        } else if (host.paused && mapping_row) {
             if (pressed & host.menu_back) { mapping_row.reset(); notice.clear(); }
             else if (pressed & host.menu_undo) {
                 if (session.SavePlayerOneMapping(std::nullopt)) { host.mapping = host.profile_mapping; notice.clear(); }
@@ -1024,6 +1138,9 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                 mapping_row = (*mapping_row + Eden::kGameButtons + step) % Eden::kGameButtons;
                 notice.clear();
             }
+        } else if (host.paused && options_open && snapshot_shortcut && (pressed & host.menu_undo)) {
+            snapshot_menu = ReadSnapshotMenu(session.SaveBase());
+            reset_confirmation = false;
         } else if (host.paused && options_open) {
             const auto count = static_cast<unsigned>(options.size()) + 2;
             if (pressed & kButtonUp) option_selection = (option_selection + count - 1) % count;
@@ -1127,7 +1244,7 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
         }
         if (!host.Present(session, game.name, notice, options_open ? option_selection : selection,
                           slot, options_open ? &options : nullptr, !running && !settings_only, settings_only,
-                          false, mapping_row)) break;
+                          false, mapping_row, snapshot_shortcut, snapshot_menu ? &*snapshot_menu : nullptr)) break;
         const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / (host.paused ? 60 : session.AV().timing.fps)));
         next_frame += period;
         if (Clock::now() - next_frame > period * 3) next_frame = Clock::now();

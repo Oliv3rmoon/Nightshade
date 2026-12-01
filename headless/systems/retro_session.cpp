@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "retro_session.h"
+#include "battery_restore.h"
 #include "../settings_store.h"
 #include "ds_prelaunch_options.h"
 #include "native_firmware.h"
@@ -159,25 +160,51 @@ bool Session::ValidAV(const retro_system_av_info& av) const {
         std::isfinite(av.timing.sample_rate) && av.timing.sample_rate >= 8000 && av.timing.sample_rate <= 384000;
 }
 bool Session::Open(const Api& api, const Launch& launch) {
-    return Prepare(api, launch, true);
+    return Prepare(api, launch, PrepareMode::play);
 }
 bool Session::InspectOptions(const Api& api, const Launch& launch) {
-    return Prepare(api, launch, false);
+    return Prepare(api, launch, PrepareMode::options);
 }
-bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
+std::optional<BatterySnapshot::Identity> Session::InspectSnapshotIdentity(const Api& api, const Launch& launch) {
+    if (!Prepare(api, launch, PrepareMode::snapshot_identity)) return {};
+    return SnapshotIdentity();
+}
+BatterySnapshot::Identity Session::SnapshotIdentity() const {
+    return {game_digest_, BatterySnapshot::ScopeDigest(launch_.game_key, launch_.save_profile_key)};
+}
+bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
     if (initialized_ || loaded_) return Fail("A game is already running in this session.");
-    if (!api.Complete() || api.api_version() != RETRO_API_VERSION) return Fail("The emulator has an unsupported core API.");
-    if (launch.core_id == "bsnes" && !api.save_files) return Fail("The SNES core is missing its protected save interface.");
-    if (launch.core_id == "mesens" && !api.save_files) return Fail("The Satellaview core is missing its protected save interface.");
-    if (launch.core_id == "pokemini" && !api.exit_save_ram) return Fail("The Pokemon Mini core is missing its save interface.");
+    const bool load_game = mode == PrepareMode::play;
+    const bool inspect_options = mode == PrepareMode::options;
+    const bool inspect_identity = mode == PrepareMode::snapshot_identity;
+    const auto identity = Systems::ParseKey(launch.game_key);
+    const auto system = identity ? identity->system : Systems::System::switch1;
+    const bool blastem = launch.core_id == "blastem";
+    const bool sega_cd = blastem && system == Systems::System::segacd;
+    const bool neogeo = launch.core_id == "geolith";
+    const bool saturn = launch.core_id == "mednafen_saturn";
+    const bool probe_firmware = inspect_identity && (sega_cd || neogeo || saturn);
+    if (inspect_identity && (launch.save_profile_key.empty() || !identity ||
+        Systems::Describe(system).engine != Systems::Engine::libretro ||
+        Systems::Describe(system).core != launch.core_id ||
+        !Systems::Accepts(system, std::filesystem::path(launch.game_path).filename().string())))
+        return Fail("Choose a supported classic game and saved player profile to verify its snapshot.");
+    if (!inspect_identity || probe_firmware) {
+        if (!api.Complete() || api.api_version() != RETRO_API_VERSION)
+            return Fail("The emulator has an unsupported core API.");
+        if (launch.core_id == "bsnes" && !api.save_files) return Fail("The SNES core is missing its protected save interface.");
+        if (launch.core_id == "mesens" && !api.save_files) return Fail("The Satellaview core is missing its protected save interface.");
+        if (launch.core_id == "pokemini" && !api.exit_save_ram) return Fail("The Pokemon Mini core is missing its save interface.");
+        if (probe_firmware && api.save_files)
+            return Fail("This emulator does not provide a read-only firmware identity check.");
+    }
     if (!Systems::ValidRootId(launch.core_id) || launch.core_revision.empty() || launch.game_key.empty() || launch.save_directory.empty() ||
         launch.system_directory.empty()) return Fail("The emulator's game, save or BIOS configuration is incomplete.");
     Session* empty = nullptr;
     if (!active_.compare_exchange_strong(empty, this)) return Fail("Another emulator session is still running.");
     api_ = api;
     launch_ = launch;
-    const auto identity = Systems::ParseKey(launch.game_key);
-    const auto system = identity ? identity->system : Systems::System::switch1;
+    inspecting_identity_ = inspect_identity;
     joypad_ports_ = JoypadPorts(launch.core_id, system);
     error_.clear(); core_error_.clear(); options_.clear(); shutdown_ = false; variables_changed_ = false;
     option_order_.clear(); saved_options_.clear(); options_file_.clear(); options_warning_.clear();
@@ -192,18 +219,26 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     av_ = {};
     hardware_ = {}; hardware_requested_ = hardware_open_ = false;
     const auto failed = [&] { const auto reason = error_; Close(); error_ = reason; return false; };
+    save_base_ = launch.save_directory + "/" + Hex(Hash(launch.game_key.data(), launch.game_key.size()));
+    if (load_game) {
+        const auto scope = BatterySnapshot::ScopeDigest(launch.game_key, launch.save_profile_key);
+        const auto restored = BatterySnapshot::RecoverRestore(save_base_, scope);
+        if (restored != BatterySnapshot::RestoreResult::no_journal &&
+            restored != BatterySnapshot::RestoreResult::restored) {
+            Fail(restored == BatterySnapshot::RestoreResult::storage_error ?
+                "The game's save folder could not be opened safely." :
+                "An interrupted save restore could not be verified or completed.");
+            return failed();
+        }
+    }
     const bool playstation = launch.core_id == "swanstation";
     const bool pc_engine = launch.core_id == "mednafen_pce";
     const bool gamewatch = launch.core_id == "gw";
     const bool gearsystem = launch.core_id == "gearsystem";
-    const bool blastem = launch.core_id == "blastem";
-    const bool sega_cd = blastem && system == Systems::System::segacd;
     const bool genesis = blastem && !sega_cd;
-    const bool neogeo = launch.core_id == "geolith";
-    const bool saturn = launch.core_id == "mednafen_saturn";
     const bool only_memory = gamewatch || gearsystem || genesis || neogeo;
     bool streamed_disc = playstation;
-    if (load_game) {
+    if (!inspect_options) {
         const std::filesystem::path game_path(launch.game_path);
         std::size_t rom_limit = kMaxRom;
         if (launch.core_id == "melondsds") rom_limit = 512u << 20;
@@ -327,7 +362,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
                 Fail("There is not enough memory to open this game archive.");
                 return failed();
             }
-        } else if (!((only_memory || pc_engine) ? ReadGameFile(launch.game_path, rom_limit, rom_) :
+        } else if (!((inspect_identity || only_memory || pc_engine) ? ReadGameFile(launch.game_path, rom_limit, rom_) :
                                                 Read(launch.game_path, rom_limit, rom_)) || rom_.empty()) {
             Fail("The game is unreadable, empty or larger than this core host supports (" + std::to_string(rom_limit >> 20) + " MiB).");
             return failed();
@@ -343,18 +378,20 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
             }
         }
         if (!streamed_disc) game_digest_ = Hash(rom_.data(), rom_.size());
-        std::error_code ec;
-        std::filesystem::create_directories(launch.save_directory, ec);
-        if (ec) { Fail("The game's save folder is not writable."); return failed(); }
+        if (inspect_identity && !probe_firmware) return Close();
+        if (load_game) {
+            std::error_code ec;
+            std::filesystem::create_directories(launch.save_directory, ec);
+            if (ec) { Fail("The game's save folder is not writable."); return failed(); }
+        }
     }
-    save_base_ = launch.save_directory + "/" + Hex(Hash(launch.game_key.data(), launch.game_key.size()));
     if (!launch.settings_directory.empty()) {
         options_file_ = launch.settings_directory + "/" + launch.core_id + "-" +
             Hex(Hash(launch.game_key.data(), launch.game_key.size())) + ".json";
         LoadOptions();
         integer_scaling_ = SavedIntegerScaling();
     }
-    if (!load_game && launch.core_id == "melondsds") {
+    if (inspect_options && launch.core_id == "melondsds") {
         const bool registered = RegisterOptions(DSPrelaunchOptions());
         Close();
         return registered || Fail("The DS setup controls could not be read.");
@@ -370,18 +407,26 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         }
     }
     api_.set_environment(Environment);
-    api_.set_video_refresh(Video);
-    api_.set_audio_sample(AudioSample);
-    api_.set_audio_sample_batch(AudioBatch);
-    api_.set_input_poll(PollInput);
-    api_.set_input_state(Input);
+    if (probe_firmware) {
+        api_.set_video_refresh([](const void*, unsigned, unsigned, std::size_t) {});
+        api_.set_audio_sample([](std::int16_t, std::int16_t) {});
+        api_.set_audio_sample_batch([](const std::int16_t*, std::size_t frames) { return frames; });
+        api_.set_input_poll([] {});
+        api_.set_input_state([](unsigned, unsigned, unsigned, unsigned) -> std::int16_t { return 0; });
+    } else {
+        api_.set_video_refresh(Video);
+        api_.set_audio_sample(AudioSample);
+        api_.set_audio_sample_batch(AudioBatch);
+        api_.set_input_poll(PollInput);
+        api_.set_input_state(Input);
+    }
     // This pinned core publishes all option definitions from set_environment.
     // retro_init creates shader/config directories and an emulation stack, so
     // pre-launch settings must stop before it runs.
-    if (!load_game && launch.core_id == "mupen64plus_next") return Close();
+    if (inspect_options && launch.core_id == "mupen64plus_next") return Close();
     api_.init();
     initialized_ = true;
-    if (!load_game) return Close();
+    if (inspect_options) return Close();
     retro_system_info info{};
     api_.get_system_info(&info);
     if (streamed_disc && !info.need_fullpath) {
@@ -414,7 +459,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     if (sega_cd) {
         const auto* firmware = api_.get_memory_data(kLoadedFirmwareMemory);
         if (!firmware || api_.get_memory_size(kLoadedFirmwareMemory) != Systems::kSegaCdBiosSize ||
-            !api_.get_memory_data(RETRO_MEMORY_SAVE_RAM) || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != 8192) {
+            (load_game && (!api_.get_memory_data(RETRO_MEMORY_SAVE_RAM) ||
+                           api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != 8192))) {
             Fail("The Sega CD core did not provide the selected firmware or game save memory.");
             return failed();
         }
@@ -423,7 +469,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     if (neogeo) {
         const auto* firmware = api_.get_memory_data(kLoadedFirmwareMemory);
         if (!firmware || api_.get_memory_size(kLoadedFirmwareMemory) != Systems::kNeoGeoFirmwareSize ||
-            !api_.get_memory_data(RETRO_MEMORY_SAVE_RAM) || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != Systems::kNeoGeoCardSize) {
+            (load_game && (!api_.get_memory_data(RETRO_MEMORY_SAVE_RAM) ||
+                           api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != Systems::kNeoGeoCardSize))) {
             Fail("The Neo Geo AES core did not provide the selected firmware and memory card.");
             return failed();
         }
@@ -433,13 +480,15 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         const auto* firmware_hash = api_.get_memory_data(kLoadedFirmwareDigest);
         Digest firmware{};
         if (!firmware_hash || api_.get_memory_size(kLoadedFirmwareDigest) != firmware.size() ||
-            !api_.get_memory_data(RETRO_MEMORY_SAVE_RAM) || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != Systems::kSaturnBackupRamSize) {
+            (load_game && (!api_.get_memory_data(RETRO_MEMORY_SAVE_RAM) ||
+                           api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != Systems::kSaturnBackupRamSize))) {
             Fail("The Sega Saturn core did not provide the selected firmware identity and backup RAM.");
             return failed();
         }
         std::memcpy(firmware.data(), firmware_hash, firmware.size());
         game_digest_ = CombineDigest(game_digest_, firmware);
     }
+    if (probe_firmware) return Close();
     if (launch.core_id == "swanstation" && (api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != (128u << 10) ||
                                            !api_.get_memory_data(RETRO_MEMORY_SAVE_RAM))) {
         Fail("The PlayStation core is missing its frontend memory card.");
@@ -510,7 +559,7 @@ bool Session::Close() {
         host_.CloseHardware();
     }
     hardware_open_ = hardware_requested_ = false; hardware_ = {};
-    loaded_ = initialized_ = save_allowed_ = false;
+    loaded_ = initialized_ = save_allowed_ = inspecting_identity_ = false;
     update_option_display_ = nullptr;
     save_files_.Reset();
     archived_.reset();
@@ -603,9 +652,7 @@ bool Session::WriteRam(bool exiting) {
 }
 void Session::CaptureBatterySnapshot(BatterySnapshot::Phase phase, const BatterySnapshot::Members& members) {
     try {
-        const BatterySnapshot::Identity identity{
-            game_digest_, BatterySnapshot::ScopeDigest(launch_.game_key, launch_.save_profile_key)};
-        switch (BatterySnapshot::Publish(save_base_, phase, identity, members)) {
+        switch (BatterySnapshot::Publish(save_base_, phase, SnapshotIdentity(), members)) {
         case BatterySnapshot::Result::published: return;
         case BatterySnapshot::Result::directory_sync_failed:
             host_.Message("A verified battery snapshot was written, but its folder could not be synchronized.");
@@ -794,7 +841,7 @@ void Session::LoadOptions() {
     if (ec == std::errc::no_such_file_or_directory || (!ec && !std::filesystem::exists(status))) return;
     const auto warn = [&] {
         options_warning_ = "Saved game settings could not be read. Nightshade defaults are in use; the original file was kept: " + options_file_;
-        host_.Notification(options_warning_);
+        if (!inspecting_identity_) host_.Notification(options_warning_);
     };
     if (ec || !std::filesystem::is_regular_file(status) || !Read(options_file_, 65536, bytes)) { warn(); return; }
     const auto json = nlohmann::json::parse(bytes, nullptr, false);
@@ -863,6 +910,10 @@ bool Session::Environment(unsigned command, void* data) {
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
     case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY: *static_cast<const char**>(data) = self->launch_.system_directory.c_str(); return true;
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+        if (self->inspecting_identity_) {
+            *static_cast<const char**>(data) = nullptr;
+            return false;
+        }
         *static_cast<const char**>(data) = self->api_.save_files ? self->save_files_directory_.c_str() : self->launch_.save_directory.c_str(); return true;
     case RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE: {
         if (!self->archived_) return false;
@@ -882,7 +933,8 @@ bool Session::Environment(unsigned command, void* data) {
     }
     case RETRO_ENVIRONMENT_GET_VFS_INTERFACE: {
         auto* info = static_cast<retro_vfs_interface_info*>(data);
-        if (!self->api_.save_files || info->required_interface_version > 3) return false;
+        if (self->inspecting_identity_ || !self->api_.save_files || info->required_interface_version > 3)
+            return false;
         info->iface = self->save_files_.Activate(self->save_files_directory_); return true;
     }
     case RETRO_ENVIRONMENT_GET_CAN_DUPE: *static_cast<bool*>(data) = true; return true;
@@ -890,7 +942,9 @@ bool Session::Environment(unsigned command, void* data) {
     case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION: *static_cast<unsigned*>(data) = 2; return true;
     case RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION: *static_cast<unsigned*>(data) = 1; return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: static_cast<retro_log_callback*>(data)->log = Log; return true;
-    case RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE: static_cast<retro_rumble_interface*>(data)->set_rumble_state = Rumble; return true;
+    case RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE:
+        if (self->inspecting_identity_) return false;
+        static_cast<retro_rumble_interface*>(data)->set_rumble_state = Rumble; return true;
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: {
         const auto format = *static_cast<retro_pixel_format*>(data);
         if (format != RETRO_PIXEL_FORMAT_0RGB1555 && format != RETRO_PIXEL_FORMAT_RGB565 && format != RETRO_PIXEL_FORMAT_XRGB8888) return false;
@@ -898,7 +952,7 @@ bool Session::Environment(unsigned command, void* data) {
     }
     case RETRO_ENVIRONMENT_SET_HW_RENDER: {
         auto& request = *static_cast<retro_hw_render_callback*>(data);
-        if (self->loaded_ || self->hardware_requested_ || !request.context_reset ||
+        if (self->inspecting_identity_ || self->loaded_ || self->hardware_requested_ || !request.context_reset ||
             !self->host_.SupportsHardware(request)) return false;
         request.get_current_framebuffer = HardwareFramebuffer;
         request.get_proc_address = HardwareProcAddress;
@@ -997,13 +1051,13 @@ bool Session::Environment(unsigned command, void* data) {
     }
     case RETRO_ENVIRONMENT_SET_MESSAGE: {
         const auto* message = static_cast<retro_message*>(data);
-        if (message->msg) self->host_.Notification(message->msg);
+        if (message->msg && !self->inspecting_identity_) self->host_.Notification(message->msg);
         return true;
     }
     case RETRO_ENVIRONMENT_SET_MESSAGE_EXT: {
         const auto* message = static_cast<retro_message_ext*>(data);
         if (message->msg) {
-            self->host_.Notification(message->msg);
+            if (!self->inspecting_identity_) self->host_.Notification(message->msg);
             if (message->level == RETRO_LOG_ERROR) self->core_error_ = message->msg;
         }
         return true;

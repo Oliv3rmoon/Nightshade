@@ -370,6 +370,12 @@ In a classic game, press **Touchpad + L1** to pause, then **Triangle** to open *
 
 The D-pad, the sticks and the [in-game shortcuts](../README.md#in-game-shortcuts) do not change. With the usual mapping the touchpad is the game's Minus; the Create button presses whatever the touchpad presses, unless it has a game button of its own.
 
+## Classic save snapshots
+
+Open a classic game's settings from the Library and press **Square** for **Save snapshots**. Choose **Before last play** or **After last save**, then confirm the restore. Square follows your **Menu keybinds**. The snapshots belong to the current game and player profile.
+
+Nightshade verifies the snapshot against the game and keeps a recovery copy of the current save before replacing it. Choose **Before last restore** in the same menu to recover that copy. If a restore is interrupted, Nightshade checks it before the next launch. If the live save has changed since the restore started, the game stays closed so Nightshade can preserve the saves for recovery.
+
 ## Language and accessibility
 
 The launcher follows the language the PS5 is set to: Arabic, Chinese (simplified and traditional), Czech, Danish, Dutch, Finnish, French, German, Greek, Hungarian, Indonesian, Italian, Japanese, Korean, Norwegian, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese (with the regional variants the PS5 has for French, Portuguese and Spanish), and English otherwise. Arabic, Chinese, Greek, Japanese, Korean and Thai are drawn with the PS5's own system fonts. Arabic text runs right to left; the screens themselves are not mirrored. To use another one, put a file named `language.txt` holding its tag (for example `en-US` or `pt-BR`) in `/data/homebrew/PPSA99008`. The language *games* use is a separate setting, **Settings > Language**.

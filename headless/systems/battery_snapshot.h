@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../update_check/self_update_sha256.h"
+#include "directory_fd.h"
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -10,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fcntl.h>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -46,6 +48,8 @@ inline Digest ScopeDigest(std::string_view game_key, std::string_view profile_ke
 struct Member {
     std::size_t bytes = 0;
     Digest hash{};
+    bool operator==(const Member&) const = default;
+    bool Present() const { return bytes != 0 || hash != Digest{}; }
 };
 using Members = std::array<Member, 3>;
 inline constexpr std::array extensions{".srm", ".rtc", ".savefs"};
@@ -65,8 +69,18 @@ struct File {
     bool Close() { return fd < 0 || ::close(std::exchange(fd, -1)) == 0; }
 };
 
-constexpr int kDirectory = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+constexpr int kDirectory = Systems::kDirectoryFlags;
 constexpr int kRead = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC;
+
+inline int OpenSaveParent(const std::filesystem::path& base, int& failure) {
+    const auto name = base.filename().native();
+    if (name.empty() || name == "." || name == ".." || name.find('\0') != name.npos) {
+        failure = EINVAL;
+        return -1;
+    }
+    return Systems::OpenDirectoryNoLinks(base.parent_path().native(), failure,
+                                         Systems::DirectoryRootAliases::darwin_temporary);
+}
 
 // Version, content digest, game/profile scope digest, then length (little-endian)
 // and SHA-256 for each member. A zero length and digest record a missing live
@@ -112,20 +126,24 @@ inline bool Write(int fd, std::span<const std::uint8_t> bytes) {
     return true;
 }
 
-inline bool MatchData(int input, const Member& member, int output = -1) {
+inline std::optional<Digest> HashData(int input, std::size_t bytes, int output = -1) {
     std::array<std::uint8_t, 16384> buffer;
     self_update_sha256 sha;
     self_update_sha256_start(&sha);
-    std::size_t left = member.bytes;
+    std::size_t left = bytes;
     while (left) {
         const auto chunk = std::span{buffer}.first(std::min(left, buffer.size()));
-        if (!Read(input, chunk) || (output >= 0 && !Write(output, chunk))) return false;
+        if (!Read(input, chunk) || (output >= 0 && !Write(output, chunk))) return {};
         self_update_sha256_add(&sha, chunk.data(), chunk.size());
         left -= chunk.size();
     }
     Digest digest;
     self_update_sha256_finish(&sha, digest.data());
-    return digest == member.hash;
+    return digest;
+}
+
+inline bool MatchData(int input, const Member& member, int output = -1) {
+    return HashData(input, member.bytes, output) == member.hash;
 }
 
 inline bool Verify(int fd, const Header& expected, const Members& files) {
@@ -134,7 +152,7 @@ inline bool Verify(int fd, const Header& expected, const Members& files) {
     Header actual{};
     if (!ValidSize(fd, length) || ::lseek(fd, 0, SEEK_SET) != 0 || !Read(fd, actual) || actual != expected)
         return false;
-    for (const auto& file : files) if (file.bytes && !MatchData(fd, file)) return false;
+    for (const auto& file : files) if (file.Present() && !MatchData(fd, file)) return false;
     return true;
 }
 
@@ -161,7 +179,8 @@ inline Result Publish(const std::string& save_base, Phase phase, const Identity&
 
     const std::filesystem::path base(save_base);
     const auto stem = base.filename().string();
-    File parent(::open(base.parent_path().c_str(), kDirectory));
+    int directory_error = 0;
+    File parent(OpenSaveParent(base, directory_error));
     if (parent.fd < 0) return Result::failed;
     const auto missing_members_are_absent = [&] {
         for (std::size_t i = 0; i < files.size(); ++i) {

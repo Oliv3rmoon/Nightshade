@@ -1341,6 +1341,75 @@ int main(int argc, char** argv) {
     if (core == "fceumm") {
         assert(saving_frames == 2);
         std::cout << "PASS: Saving frame presented before writes and displayed again before successful retry\n";
+        using namespace ps5::pad;
+        const auto read = [](const std::filesystem::path& path) {
+            std::ifstream file(path, std::ios::binary);
+            assert(file.good());
+            return std::vector<char>(std::istreambuf_iterator<char>(file), {});
+        };
+        const auto saved = read(live_save);
+        assert(!saved.empty());
+        auto changed = saved;
+        changed.front() ^= 1;
+        {
+            std::ofstream file(live_save, std::ios::binary | std::ios::trunc);
+            assert(file.write(changed.data(), changed.size()));
+        }
+        auto snapshots = live_save;
+        snapshots.replace_extension(".snapshots");
+        const auto before = read(snapshots / "before");
+        const auto after = read(snapshots / "after");
+        bool restored_exactly = false, recovered_exactly = false;
+        scripted_buttons.assign(2, 0);
+        const auto tap = [&](std::uint32_t button) {
+            scripted_buttons.push_back(button);
+            scripted_buttons.push_back(0);
+        };
+        const auto next = [&](std::function<void()> check) {
+            scripted_actions[static_cast<unsigned>(scripted_buttons.size()) + 1] = std::move(check);
+            scripted_buttons.push_back(0);
+        };
+        const auto capture = [&](const char* name) {
+            scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = name;
+        };
+        tap(kButtonSquare); tap(kButtonDown); tap(kButtonCross);
+        capture("SV04-restore-confirmation");
+        tap(kButtonCircle);
+        next([&] {
+            assert(read(live_save) == changed);
+            assert(!std::filesystem::exists(snapshots / "recovery"));
+        });
+        tap(kButtonCross); tap(kButtonCross);
+        capture("SV05-snapshot-restored");
+        const auto check_recovery = [&](const std::vector<char>& expected) {
+            const auto recovery = read(snapshots / "recovery");
+            using Nightshade::Retro::BatterySnapshot::Detail::Header;
+            assert(recovery.size() >= Header{}.size() + expected.size());
+            assert(std::equal(expected.begin(), expected.end(), recovery.begin() + Header{}.size()));
+            assert(read(snapshots / "before") == before && read(snapshots / "after") == after);
+        };
+        next([&] {
+            assert(read(live_save) == saved);
+            check_recovery(changed);
+            restored_exactly = true;
+        });
+        tap(kButtonDown); tap(kButtonCross); tap(kButtonCross);
+        capture("SV06-previous-save-recovered");
+        next([&] {
+            assert(read(live_save) == changed);
+            check_recovery(saved);
+            recovered_exactly = true;
+        });
+        tap(kButtonCircle); tap(kButtonCircle);
+        const auto previous_audio = audio_energy.load();
+        poll_count = swaps = 0;
+        const auto error = Nightshade::Systems::RunPresentedSession(game, launch, argv[1], Eden::Preferences{},
+            [] { ++remembered; return true; }, true);
+        if (!error.empty()) std::cerr << error << '\n';
+        assert(error.empty() && restored_exactly && recovered_exactly);
+        assert(remembered == 2 && previous_audio == audio_energy && swaps > 5);
+        scripted_buttons.clear(); scripted_actions.clear(); scripted_captures.clear();
+        std::cout << "PASS: prelaunch confirmation and cancellation, byte-exact save restore and recovery, no history or audio\n";
     }
     if (pokemini_mode) {
         const auto first_save_directory = launch.save_directory;
