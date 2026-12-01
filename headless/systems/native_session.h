@@ -40,6 +40,9 @@ inline bool NativeCoreIncluded(System system) {
 #ifdef NIGHTSHADE_CORE_BSNES
     if (system == System::snes) return true;
 #endif
+#ifdef NIGHTSHADE_CORE_SWANSTATION
+    if (system == System::ps1) return true;
+#endif
     (void)system;
     return false;
 }

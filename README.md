@@ -57,7 +57,7 @@ Nightshade 2 is where the project is going next: every system on the roadmap in 
   <img src="docs/images/nightshade-2-roadmap.jpg" width="100%" alt="Nightshade 2 concept roadmap covering more than 30 systems">
 </p>
 
-Switch runs on PS5 today. Development builds have PC-tested cores for Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo DS, Nintendo 64, Virtual Boy and Pokémon Mini. Switch 2 uses a separate experimental runtime. See the [roadmap](docs/ROADMAP.md) for current system status.
+Switch runs on PS5 today. Development builds have PC-tested cores for Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo DS, Nintendo 64, Virtual Boy, Pokémon Mini and PlayStation. Switch 2 uses a separate experimental runtime. See the [roadmap](docs/ROADMAP.md) for current system status.
 
 ### Update: 11 November 2026
 
@@ -79,7 +79,7 @@ The complete list, by where each piece stands. "Built" means it is in the code a
   <img src="docs/images/nightshade-2-full-circle.jpg" width="100%" alt="Nightshade 2, checkpoint Full Circle: the scene's engines, one library. 33 systems on the roadmap. PlayStation 2, planned. GameCube and Wii, planned. Switch 2, in progress. PlayStation and PSP, planned. PlayStation 3, investigating. Switch runs on PS5 today">
 </p>
 
-The roadmap grows to 33 systems: PlayStation 2 and PlayStation 3 join it. PS2 games, GameCube and Wii games and Switch 2 games are each to be run by a separate engine that Nightshade starts from the same library and returns from, built on open-source PS5 ports with their licences and source kept in every build. PlayStation and PSP are planned as classic cores. PlayStation 3 is the heaviest system on the list and is being researched before anything is promised. Only Switch runs today; everything else on this card is planned or in progress, and none of it has run on a PS5 in Nightshade yet.
+The roadmap now lists 33 systems, including PlayStation 2 and PlayStation 3. PS2, GameCube, Wii and Switch 2 are each planned to run through an engine that Nightshade starts from the same library and returns from. PlayStation has an optional development core and PSP is planned. PlayStation 3 is still under investigation. Switch is the only system on this card with verified Nightshade gameplay on PS5.
 
 ### Lights Out (13 November 2026)
 

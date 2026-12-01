@@ -3,6 +3,7 @@
 #include "retro_session.h"
 #include "ds_prelaunch_options.h"
 #include "native_firmware.h"
+#include "playstation_media.h"
 #include "catalog.h"
 #include "rom_archive.h"
 #include "../update_check/self_update_sha256.h"
@@ -65,7 +66,8 @@ bool ReadArchive(const std::string& path, std::vector<std::uint8_t>& bytes) {
                        static_cast<std::uintmax_t>(st.st_size) <= kMaxArchive;
     FILE* stream = valid ? ::fdopen(fd, "rb") : nullptr;
     if (!stream) { ::close(fd); return false; }
-    const std::unique_ptr<FILE, decltype(&std::fclose)> file(stream, std::fclose);
+    const auto close_stream = [](FILE* value) { std::fclose(value); };
+    const std::unique_ptr<FILE, decltype(close_stream)> file(stream, close_stream);
     bytes.reserve(static_cast<std::size_t>(st.st_size));
     return ReadContents(file.get(), kMaxArchive, bytes) && !bytes.empty();
 }
@@ -171,7 +173,27 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         const std::filesystem::path game_path(launch.game_path);
         const std::size_t rom_limit = launch.core_id == "melondsds" ? 512u << 20 : kMaxRom;
         const auto extension = LowerExtension(game_path);
-        if (extension == ".zip" || extension == ".7z") {
+        if (launch.core_id == "swanstation") {
+            std::error_code error;
+            // Keep the selected file itself an ordinary file. Canonicalize its parent so
+            // host aliases such as macOS /var also work with the core's anchored reads.
+            const auto parent = std::filesystem::canonical(game_path.has_parent_path() ? game_path.parent_path() : ".", error);
+            if (error) {
+                Fail("The PlayStation disc folder is unavailable.");
+                return failed();
+            }
+            const auto media = parent / game_path.filename();
+            std::string problem;
+            auto disc = Systems::InspectPlayStationMedia(media, problem);
+            if (!disc) {
+                Fail(problem);
+                return failed();
+            }
+            game_digest_ = *disc;
+            launch_.game_path = media.string();
+            const auto bios = std::filesystem::canonical(launch.system_directory, error);
+            if (!error) launch_.system_directory = bios.string();
+        } else if (extension == ".zip" || extension == ".7z") {
             const auto identity = Systems::ParseKey(launch.game_key);
             if (!identity || Systems::Describe(identity->system).core != launch.core_id ||
                 !Systems::Accepts(identity->system, game_path.filename().string())) {
@@ -220,7 +242,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
                 return failed();
             }
         }
-        game_digest_ = Hash(rom_.data(), rom_.size());
+        if (launch.core_id != "swanstation") game_digest_ = Hash(rom_.data(), rom_.size());
         std::error_code ec;
         std::filesystem::create_directories(launch.save_directory, ec);
         if (ec) { Fail("The game's save folder is not writable."); return failed(); }
@@ -260,6 +282,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     if (!load_game) return Close();
     retro_system_info info{};
     api_.get_system_info(&info);
+    if (launch.core_id == "swanstation" && !info.need_fullpath) {
+        Fail("The PlayStation core does not support streamed disc images.");
+        return failed();
+    }
     const std::string core_identity = launch.core_id + ":" + launch.core_revision + ":" +
                                       (info.library_version ? info.library_version : "unknown");
     core_digest_ = Hash(core_identity.data(), core_identity.size());
@@ -274,6 +300,11 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     const retro_game_info game{path.c_str(), use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
     if (!api_.load_game(&game)) { Fail("The emulator could not load this game."); return failed(); }
     loaded_ = true;
+    if (launch.core_id == "swanstation" && (api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != (128u << 10) ||
+                                           !api_.get_memory_data(RETRO_MEMORY_SAVE_RAM))) {
+        Fail("The PlayStation core is missing its frontend memory card.");
+        return failed();
+    }
     if (launch.core_id == "pokemini" && api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != 8192) {
         Fail("The Pokemon Mini core returned invalid save memory."); return failed();
     }

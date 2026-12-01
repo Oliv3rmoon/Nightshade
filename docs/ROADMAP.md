@@ -20,8 +20,8 @@ while their engines are being integrated.
 | Status | Systems |
 | --- | --- |
 | Runs on PS5 | Nintendo Switch |
-| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini |
-| Planned | Wii U, Nintendo 3DS, GameCube, Wii, Game & Watch, iQue Player, PlayStation, PlayStation 2, PlayStation 3, PSP, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo |
+| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, PlayStation |
+| Planned | Wii U, Nintendo 3DS, GameCube, Wii, Game & Watch, iQue Player, PlayStation 2, PlayStation 3, PSP, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo |
 
 ### Library and launcher
 
@@ -61,6 +61,7 @@ while their engines are being integrated.
 - **Switch 2** - Switch 2 games to be started from the same library through a second runtime, [EglantinePS5](https://github.com/heydemoura/EglantinePS5) by Heyde Moura, with Nightshade's own loading screen and performance overlay. Off by default and labelled in development. A game that fails returns to the library and is never restarted on its own, and no game is listed as running until a console has run it. *In progress.*
 - **GameCube, Wii, Wii U and 3DS** - each as its own program that Nightshade starts and returns from, one system at a time. *Planned.*
 - **PlayStation 2** - PS2 games in the same library, run by a separate PS2 engine that Nightshade starts and returns from. Games are found and listed first; starting one waits for the engine. *Planned.*
+- **PlayStation** - the optional SwanStation core opens games from the PlayStation library with software rendering, save states and a memory card for each game and profile. Physical PS5 gameplay remains to be verified. *In progress.*
 - **PlayStation 3** - the heaviest system on the list. Whether it can run well enough on a PS5 is being researched before anything is promised. *Investigating.*
 
 ### Trust
