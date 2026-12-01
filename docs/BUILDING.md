@@ -79,11 +79,12 @@ when it is the repository's newest one that is neither a draft nor a pre-release
 (`releases/latest`), its tag is `v` and the content version as `tools/ci/make-dist.py` names it
 (`v1.005.100` for `01.005.100`) and higher than the running one, and it has `SHA256SUMS` and a ZIP
 named `<anything>-<tag>.zip` that `SHA256SUMS` lists (one). The ZIP is checked against that
-SHA-256, and the update helper still checks the title ID and version in what it unpacks. There is
-no signature as the catalog has: the check trusts TLS to api.github.com and github.com and the
-release's own `SHA256SUMS`. A renamed repository keeps working: GitHub's redirect to its new
-address, `https://api.github.com/repositories/<number>/releases/latest`, is followed, to exactly
-that address and nowhere else. The update check's host test is
+SHA-256, and the update helper still checks the title ID and version in what it unpacks.
+The default GitHub check uses TLS and the release's own `SHA256SUMS`. Build with
+`EDEN_UPDATE_GITHUB_PUBLIC_KEY` to require a publisher signature for stable and test builds.
+See [signing Nightshade releases](../headless/update_check/README.md#signed-nightshade-releases).
+A renamed repository follows GitHub's redirect to
+`https://api.github.com/repositories/<number>/releases/latest`. The update check's host test is
 `tools/check-update-check.py` (also run by every release build, and as `eden-update-check` by
 `make test`).
 
@@ -513,17 +514,21 @@ EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-se
   --wiiu-wuhb build/wiiu-diagnostic/prism-crossing.wuhb
 ```
 
-### GameCube homebrew host assessment
+### GameCube and Wii homebrew host assessment
 
-The Library recognizes standalone GameCube `.dol` programs. A Linux x86_64 test
-runs the original Lumen Ferry diagnostic through Nightshade's libretro Session.
-The test uses a copied DOL, temporary emulator storage, and the Cached
-Interpreter with fast memory disabled. Native PS5 playback remains planned.
+The Library recognizes standalone `.dol` programs in their matching GameCube or
+Wii folders. DOL files share a header format, so the Library checks the startup
+instructions for the same Wii marker that Dolphin uses. The Linux x86_64 check
+runs the original Lumen Ferry and Cloud Marker diagnostics through Nightshade's
+libretro Session. It checks frames and controller input with the Cached
+Interpreter, fast memory disabled, and temporary emulator storage. Cloud Marker
+uses an emulated Wii Remote. Native PS5 playback remains planned for both systems.
 
 Build the diagnostic with [devkitPPC, libogc and gamecube-tools](https://devkitpro.org/wiki/Getting_Started).
 
 ```sh
 make -C tools/gamecube-diagnostic
+make -C tools/wii-diagnostic
 ```
 
 Use Mesa EGL/OpenGL development libraries, `libXi.so.6`, `libusb-1.0.so.0`, and
@@ -535,7 +540,9 @@ If running in a container, allocate at least 256 MiB of shared memory for Dolphi
 
 ```sh
 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-session.py \
-  /path/to/dolphin_libretro.so --core-id dolphin --gamecube-dol build/gamecube-diagnostic/lumen-ferry.dol
+  /path/to/dolphin_libretro.so --core-id dolphin \
+  --gamecube-dol build/gamecube-diagnostic/lumen-ferry.dol \
+  --wii-dol build/wii-diagnostic/cloud-marker.dol
 ```
 
 ## Host tools

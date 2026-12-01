@@ -8,6 +8,9 @@
 #include "update_check/github_release.h"
 #include "update_check/self_update.h"
 #include "update_check/update_check.h"
+#ifdef NIGHTSHADE_TEST_ED25519
+#include "update_check/update_ed25519.h"
+#endif
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -1257,6 +1260,89 @@ void TestBuildCheck() {
         for (const std::string& url : network.asked) assert(url.find("github.com") == std::string::npos);
     }
 }
+#ifdef NIGHTSHADE_TEST_ED25519
+void SignedGitHubCheck() {
+    // An ephemeral Ed25519 test key and its signature over the exact kSumsText bytes.
+    constexpr char publisher_key[] = "abffd6193d0efc2d2082262d195b5b049404031fefe4046107953e30e3a89434";
+    constexpr unsigned char signature[] = {
+        0xa0, 0x76, 0x17, 0xc6, 0x5c, 0x88, 0xe5, 0x20,
+        0xb7, 0xd3, 0x80, 0xb5, 0xac, 0x2d, 0xb5, 0x2b,
+        0xaf, 0x75, 0x42, 0x77, 0x7e, 0xa5, 0x9d, 0xfb,
+        0x6a, 0x86, 0x58, 0x81, 0x43, 0x85, 0x6a, 0x8c,
+        0xba, 0x8c, 0xcb, 0x6f, 0x21, 0xca, 0x34, 0x7d,
+        0xbd, 0xf7, 0x41, 0xf2, 0x98, 0x4f, 0x76, 0x07,
+        0xb4, 0x47, 0xde, 0x8e, 0x81, 0x59, 0x11, 0x8e,
+        0x86, 0x11, 0x52, 0x4e, 0xdd, 0xdf, 0x1f, 0x0d,
+    };
+    const std::string signature_url = std::string(kSums) + ".sig";
+    const std::string valid_signature(reinterpret_cast<const char*>(signature), sizeof(signature));
+    self_update_platform platform = kPlatform;
+    platform.verify = update_verify_ed25519;
+    self_update_offer offer{};
+    github_release_report report{};
+    const auto check = [&](const char* key, const char* installed = "01.005.099", int tests = 0) {
+        network.asked.clear();
+        return github_release_check_signed(&platform, kRepository, "Nightshade", "PPSA99008", installed,
+                                           &offer, &report, key, tests);
+    };
+    const auto rejected = [&](const char* key) {
+        assert(check(key) == SELF_UPDATE_UNTRUSTED);
+        assert(report.reason == GITHUB_RELEASE_BAD_SIGNATURE);
+        assert(offer.artifact[0] == '\0' && offer.sha256[0] == '\0');
+    };
+
+    Serve(200, Compact(kRelease));
+    network.files[signature_url] = valid_signature;
+    assert(check(publisher_key) == SELF_UPDATE_AVAILABLE);
+    assert(std::strcmp(offer.artifact, kZip) == 0 && std::strcmp(offer.sha256, kDigest) == 0);
+    assert((network.asked == std::vector<std::string>{kApi, kSums, signature_url}));
+    assert(check(publisher_key, "01.005.100") == SELF_UPDATE_UP_TO_DATE);
+    assert((network.asked == std::vector<std::string>{kApi}));
+
+    auto wrong_key = std::string(publisher_key);
+    wrong_key[0] = wrong_key[0] == '0' ? '1' : '0';
+    rejected(wrong_key.c_str());
+    assert((network.asked == std::vector<std::string>{kApi, kSums, signature_url}));
+    rejected(nullptr);
+    assert(network.asked.empty());
+    rejected("");
+    assert(network.asked.empty());
+    wrong_key.back() = 'x';
+    rejected(wrong_key.c_str());
+    assert(network.asked.empty());
+    platform.verify = nullptr;
+    rejected(publisher_key);
+    assert(network.asked.empty());
+    platform.verify = update_verify_ed25519;
+
+    network.files.erase(signature_url);
+    rejected(publisher_key);
+    assert((network.asked == std::vector<std::string>{kApi, kSums, signature_url}));
+    network.files[signature_url] = valid_signature.substr(0, valid_signature.size() - 1);
+    rejected(publisher_key);
+    network.files[signature_url] = valid_signature + "!";
+    rejected(publisher_key);
+    network.files[signature_url] = valid_signature;
+    network.files[signature_url][0] ^= 1;
+    rejected(publisher_key);
+    network.files[signature_url] = valid_signature;
+    network.files[kSums] = kSumsText + "\n";
+    rejected(publisher_key);
+
+    ServeList(ListOf({ReleaseOf("v1.005.100", true, "Signed test")}));
+    network.files[kSums] = kSumsText;
+    network.files[signature_url] = valid_signature;
+    assert(check(publisher_key, "01.005.099", 1) == SELF_UPDATE_AVAILABLE);
+    assert(offer.prerelease && std::strcmp(offer.release_title, "Signed test") == 0);
+    assert((network.asked == std::vector<std::string>{kList, kSums, signature_url}));
+    network.files.erase(signature_url);
+    assert(check(publisher_key, "01.005.099", 1) == SELF_UPDATE_UNTRUSTED);
+    assert(report.reason == GITHUB_RELEASE_BAD_SIGNATURE && offer.artifact[0] == '\0');
+    std::puts("signed GitHub checks: authentic stable and test releases, tampered and absent signatures, "
+              "malformed keys, and no unsigned fallback PASS");
+}
+#endif
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1319,6 +1405,9 @@ int main(int argc, char** argv) {
     Picking();
     Listed();
     TestBuildCheck();
+#ifdef NIGHTSHADE_TEST_ED25519
+    SignedGitHubCheck();
+#endif
     std::puts("update check: versions, request address, newer/same/older and silent answers PASS");
     std::puts("update check from GitHub: tag versions, addresses and redirects, SHA256SUMS lines, release notes, "
               "releases/latest answers, the ZIP SHA256SUMS lists, the check, its redirects and silent answers, no "

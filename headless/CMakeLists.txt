@@ -3648,6 +3648,11 @@ else()
     target_compile_options(eden-update-check PRIVATE -UNDEBUG)
     find_package(Threads REQUIRED)
     target_link_libraries(eden-update-check PRIVATE Threads::Threads)
+    find_package(OpenSSL 1.1.1 QUIET COMPONENTS Crypto)
+    if(TARGET OpenSSL::Crypto)
+        target_compile_definitions(eden-update-check PRIVATE NIGHTSHADE_TEST_ED25519=1)
+        target_link_libraries(eden-update-check PRIVATE OpenSSL::Crypto)
+    endif()
     # The self-update helper keeps the version it replaces: moving it to where it is kept.
     add_executable(eden-update-files-check
         "${EDEN_PORT_DIR}/self_update_files_check.cpp" "${EDEN_PORT_DIR}/self_update_helper/files.cpp")
@@ -3670,9 +3675,11 @@ write_derived("${PORT_BUILD_DIR}/version/app_version.h"
 # Nightshade, this release line, asks its own repository (EDEN_UPDATE_REPOSITORY= for the catalog).
 set(EDEN_UPDATE_REPOSITORY "Oliv3rmoon/Nightshade" CACHE STRING
     "GitHub repository (owner/name) whose releases the update check asks; empty: the homebrew.page catalog")
-include("${EDEN_PORT_DIR}/update_repository.cmake") # refuses what the update check would refuse
+set(EDEN_UPDATE_GITHUB_PUBLIC_KEY "" CACHE STRING
+    "Ed25519 public key in raw hexadecimal form for GitHub release signing")
+include("${EDEN_PORT_DIR}/update_repository.cmake")
 write_derived("${PORT_BUILD_DIR}/version/update_repository.h"
-    "// Generated from EDEN_UPDATE_REPOSITORY (headless/CMakeLists.txt).\n#pragma once\n#define EDEN_UPDATE_REPOSITORY \"${EDEN_UPDATE_REPOSITORY}\"\n")
+    "// Generated update configuration (headless/CMakeLists.txt).\n#pragma once\n#define EDEN_UPDATE_REPOSITORY \"${EDEN_UPDATE_REPOSITORY}\"\n#define EDEN_UPDATE_GITHUB_PUBLIC_KEY \"${EDEN_UPDATE_GITHUB_PUBLIC_KEY}\"\n")
 target_include_directories(eden-headless PRIVATE "${PORT_BUILD_DIR}/version")
 target_link_libraries(eden-headless PRIVATE core eden-pad)
 # A game's text entry on the PS5's own on-screen keyboard (system_keyboard.h, keyboard_applet.h).

@@ -23,3 +23,12 @@ if(NOT EDEN_UPDATE_REPOSITORY STREQUAL "")
             "at most 39 characters, a name of at most 100), not '${EDEN_UPDATE_REPOSITORY}'")
     endif()
 endif()
+
+if(DEFINED EDEN_UPDATE_GITHUB_PUBLIC_KEY AND NOT EDEN_UPDATE_GITHUB_PUBLIC_KEY STREQUAL "")
+    string(LENGTH "${EDEN_UPDATE_GITHUB_PUBLIC_KEY}" eden_update_key_length)
+    if(EDEN_UPDATE_REPOSITORY STREQUAL "" OR NOT eden_update_key_length EQUAL 64
+       OR NOT EDEN_UPDATE_GITHUB_PUBLIC_KEY MATCHES "^[0-9A-Fa-f]+$")
+        message(FATAL_ERROR
+            "EDEN_UPDATE_GITHUB_PUBLIC_KEY requires a GitHub repository and 64 hexadecimal characters")
+    endif()
+endif()

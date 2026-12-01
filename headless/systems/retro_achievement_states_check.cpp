@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "diagnostic_nes.h"
+#include "presentation.h"
 #include "retro_session.h"
 #include <rc_consoles.h>
 #include <cassert>
@@ -16,8 +17,16 @@ namespace {
 
 struct TestHost final : Host {
     bool a = false;
-    void Video(const Frame&) override {}
-    void Audio(std::span<const std::int16_t>, double) override {}
+    bool observe_playback = false;
+    unsigned presented = 0;
+    std::size_t audio_samples = 0;
+    std::vector<std::uint8_t> frame;
+    void Video(const Frame& image) override {
+        if (!observe_playback) return;
+        ++presented;
+        assert(ConvertFrame(image, frame));
+    }
+    void Audio(std::span<const std::int16_t> samples, double) override { audio_samples += samples.size(); }
     void PollInput() override {}
     std::int16_t Input(unsigned port, unsigned device, unsigned, unsigned id) override {
         if (port || device != RETRO_DEVICE_JOYPAD || !a) return 0;
@@ -272,6 +281,64 @@ int main(int argc, char** argv) {
     play(true, 35);
     assert(hardcore.idle == 1 && hardcore.frames == 35 && hardcore.hits > 0);
     assert(session.SaveRamForExit() && session.SaveFrameResume() == FrameResume::SaveResult::unavailable && session.Close());
+
+    // The same original cartridge checks rewind of real CPU, picture and battery data.
+    auto timed = launch;
+    timed.settings_directory = (base / "playback-settings").string();
+    timed.save_directory = (base / "playback-saves").string();
+    constexpr auto option = "nightshade_time_controls";
+    assert(session.InspectOptions(api, timed));
+    const auto settings = session.Options();
+    assert(std::any_of(settings.begin(), settings.end(), [&](const auto& value) {
+        return value.key == option && value.next_launch == "off";
+    }));
+    assert(session.Open(api, timed) && !session.TimeControlsEnabled());
+    assert(session.SaveOption(option, "on") && !session.TimeControlsEnabled());
+    assert(!session.Run(Playback::fast_forward) && !session.RewindFrame() && session.Close());
+
+    LocalEvaluator timed_soft;
+    const AchievementLaunch timed_achievements{timed_soft, RC_CONSOLE_NINTENDO, Achievements::Mode::softcore, kSetRevision};
+    host.observe_playback = true;
+    assert(session.Open(api, timed, &timed_achievements) && session.TimeControlsEnabled());
+    assert(session.AllowsPlayback(Playback::fast_forward) && session.AllowsPlayback(Playback::slow_motion) &&
+           session.AllowsPlayback(Playback::rewind) && !session.RewindFrame());
+    play(false, 40);
+    assert(!host.frame.empty());
+    const auto original_frame = host.frame;
+    const auto timeline_start = timed_soft.hits;
+    const auto durable_save = session.SaveBase() + ".srm";
+    assert(session.SaveRam());
+    const auto original_battery = Read(durable_save);
+    const auto audio_before = host.audio_samples;
+    host.a = true;
+    for (unsigned frame = 0; frame < 3; ++frame) assert(session.Run(Playback::fast_forward));
+    assert(session.Run(Playback::slow_motion));
+    assert(host.audio_samples == audio_before && timed_soft.frames == 44 && timed_soft.hits > timeline_start && core_input() == 1);
+    const auto presented = host.presented;
+    assert(session.RewindFrame() && timed_soft.frames == 44 && core_input() == 0 && timed_soft.hits == timeline_start);
+    assert(host.presented == presented + 1 && host.frame == original_frame && host.audio_samples == audio_before);
+    assert(Read(durable_save) == original_battery);
+    assert(static_cast<const std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SAVE_RAM))[1] == original_battery[1]);
+    assert(session.SaveState(2));
+    play(true, 8);
+    assert(host.audio_samples > audio_before && session.LoadState(2) && !session.RewindFrame());
+    assert(session.CanUndoLoadState() && session.UndoLoadState() && !session.RewindFrame());
+    play(false, 8);
+    play(true, 4);
+    const auto before_rejected = timed_soft.hits;
+    timed_soft.rejects = 1;
+    assert(!session.RewindFrame() && !session.ShutdownRequested() && core_input() == 1 && timed_soft.hits == before_rejected);
+    assert(!session.AllowsPlayback(Playback::rewind) && session.Close());
+
+    LocalEvaluator timed_hard;
+    const AchievementLaunch timed_ranked{timed_hard, RC_CONSOLE_NINTENDO, Achievements::Mode::hardcore, kSetRevision};
+    assert(session.Open(api, timed, &timed_ranked));
+    assert(session.AllowsPlayback(Playback::fast_forward) && !session.AllowsPlayback(Playback::slow_motion) &&
+           !session.AllowsPlayback(Playback::rewind));
+    assert(!session.Run(Playback::slow_motion) && !session.RewindFrame() && !timed_hard.frames && !timed_hard.captures);
+    assert(session.Run(Playback::fast_forward) && session.Run(Playback::fast_forward));
+    assert(timed_hard.frames == 2 && !timed_hard.captures && session.Close());
+    std::cout << "PASS: opt-in FCEUmm playback, muted speed changes, bounded rewind of frame, battery and progress, rollback and Hardcore\n";
     dlclose(library);
     std::cout << "PASS: FCEUmm achievement frame/idle, atomic state formats, matching progress, rollback, Undo and Hardcore\n";
 }

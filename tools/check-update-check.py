@@ -16,7 +16,7 @@ Then headless/update_repository.cmake, which refuses an EDEN_UPDATE_REPOSITORY w
 and CMAKE name other programs; without cmake that part is skipped, saying so.
 """
 from pathlib import Path
-import os, shutil, subprocess, sys, tempfile
+import os, shlex, shutil, subprocess, sys, tempfile
 
 # GitHub repositories as owner/name, and whether the update check takes them.
 REPOSITORIES = [
@@ -41,8 +41,16 @@ with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', *flags, '-c', str(headless / 'update_check' / name),
                         '-o', objects[-1]], check=True)
     exe = Path(tmp) / 'eden-update-check'
+    crypto_flags = []
+    if pkg_config := shutil.which('pkg-config'):
+        crypto = subprocess.run([pkg_config, '--cflags', '--libs', 'libcrypto >= 1.1.1'],
+                                capture_output=True, text=True)
+        if crypto.returncode == 0:
+            crypto_flags = ['-DNIGHTSHADE_TEST_ED25519=1', *shlex.split(crypto.stdout)]
+    if not crypto_flags:
+        print('Ed25519 verification checks: skipped, libcrypto 1.1.1 or newer was not found')
     subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-pthread', *flags, '-I' + str(headless),
-                    str(headless / 'update_check_check.cpp'), *objects, '-o', str(exe)], check=True)
+                    str(headless / 'update_check_check.cpp'), *objects, *crypto_flags, '-o', str(exe)], check=True)
     result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120)
     sys.stdout.write(result.stdout)
     if result.returncode != 0:
@@ -70,3 +78,20 @@ with tempfile.TemporaryDirectory() as tmp:
         sys.exit('EDEN_UPDATE_REPOSITORY in CMake and C differ:\n  ' + '\n  '.join(wrong))
     print(f'EDEN_UPDATE_REPOSITORY in CMake: takes and refuses what the update check does '
           f'({len(REPOSITORIES)} names and the empty one) PASS')
+
+    for repository, key, valid in [
+        ('Oliv3rmoon/Nightshade', 'aB' * 32, True),
+        ('Oliv3rmoon/Nightshade', '', True),
+        ('Oliv3rmoon/Nightshade', '1' * 63, False),
+        ('Oliv3rmoon/Nightshade', '1' * 65, False),
+        ('Oliv3rmoon/Nightshade', '1' * 63 + 'x', False),
+        ('Oliv3rmoon/Nightshade', '1' * 63 + '"', False),
+        ('Oliv3rmoon/Nightshade', '1' * 63 + '\n', False),
+        ('', '1' * 64, False),
+    ]:
+        taken = subprocess.run([cmake, '-DEDEN_UPDATE_REPOSITORY=' + repository,
+                                '-DEDEN_UPDATE_GITHUB_PUBLIC_KEY=' + key, '-P', script],
+                               capture_output=True, text=True).returncode == 0
+        if taken != valid:
+            sys.exit('EDEN_UPDATE_GITHUB_PUBLIC_KEY accepted an invalid setting or refused a valid setting')
+    print('EDEN_UPDATE_GITHUB_PUBLIC_KEY in CMake: accepts a valid build key and rejects malformed settings PASS')

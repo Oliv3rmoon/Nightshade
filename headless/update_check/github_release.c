@@ -949,6 +949,8 @@ const char *github_release_reason_text(github_release_reason reason)
         return "bad-tag";
     case GITHUB_RELEASE_OWNER_CHANGED:
         return "owner-changed";
+    case GITHUB_RELEASE_BAD_SIGNATURE:
+        return "sha256sums-signature-unverified";
     }
     return "unknown";
 }
@@ -1001,6 +1003,8 @@ static self_update_check_result no_offer(self_update_offer *offer, github_releas
 {
     memset(offer, 0, sizeof(*offer));
     report->reason = reason;
+    if (reason == GITHUB_RELEASE_BAD_SIGNATURE)
+        return SELF_UPDATE_UNTRUSTED;
     return reason == GITHUB_RELEASE_NOT_NEWER ? SELF_UPDATE_UP_TO_DATE : SELF_UPDATE_UNKNOWN;
 }
 
@@ -1057,12 +1061,29 @@ static github_release_reason fetch_latest(const self_update_platform *platform, 
     return fetch_release(platform, repository, 0, answer, capacity, length, report);
 }
 
+/* Verify the exact bytes used to choose the ZIP. Signature downloads go through
+ * the same bounded transport and allowed redirects as SHA256SUMS. */
+static int verify_release_sums(const self_update_platform *platform, const char *repository,
+                               const char *tag, const unsigned char key[32],
+                               const char *sums, size_t length)
+{
+    char url[512];
+    unsigned char signature[64];
+    sums_sink sink = {(char *)signature, sizeof(signature), 0};
+    return platform->verify != NULL &&
+           github_release_file_url(url, sizeof(url), repository, tag, "SHA256SUMS.sig") != 0 &&
+           self_update_url_allowed(url, 0) &&
+           platform->download(platform->user, url, sizeof(signature), on_sums, &sink) == 0 &&
+           sink.used == sizeof(signature) &&
+           platform->verify(platform->user, key, signature, sums, length) == 1;
+}
+
 /* The offer of a release found newer (github_release_evaluate, or _listed): its SHA256SUMS chooses
  * the ZIP and gives its SHA-256, and the offer is filled. */
 static self_update_check_result offer_release(const self_update_platform *platform, const char *repository,
                                               const char *name, const char *title_id, const char *installed,
                                               github_release *release, self_update_offer *offer,
-                                              github_release_report *report)
+                                              github_release_report *report, const unsigned char *key)
 {
     char sums_url[512];
     char sums[GITHUB_RELEASE_MAX_SUMS];
@@ -1080,6 +1101,8 @@ static self_update_check_result offer_release(const self_update_platform *platfo
     sink.used = 0;
     if (platform->download(platform->user, sums_url, sizeof(sums), on_sums, &sink) != 0)
         return no_offer(offer, report, GITHUB_RELEASE_SUMS_UNREADABLE);
+    if (key != NULL && !verify_release_sums(platform, repository, release->tag, key, sums, sink.used))
+        return no_offer(offer, report, GITHUB_RELEASE_BAD_SIGNATURE);
     report->reason = github_release_choose(release, sums, sink.used, offer->sha256);
     if (report->reason != GITHUB_RELEASE_NEWER)
         return no_offer(offer, report, report->reason);
@@ -1103,11 +1126,11 @@ static self_update_check_result offer_release(const self_update_platform *platfo
     return SELF_UPDATE_AVAILABLE;
 }
 
-self_update_check_result github_release_check(const self_update_platform *platform,
-                                              const char *repository, const char *name,
-                                              const char *title_id, const char *installed,
-                                              self_update_offer *offer,
-                                              github_release_report *report)
+static self_update_check_result release_check(const self_update_platform *platform,
+                                               const char *repository, const char *name,
+                                               const char *title_id, const char *installed,
+                                               self_update_offer *offer, github_release_report *report,
+                                               const unsigned char *key)
 {
     /* One check at a time: the buffers are shared (the release holds 16 KiB of notes). */
     static char answer[GITHUB_RELEASE_MAX_ANSWER];
@@ -1122,7 +1145,7 @@ self_update_check_result github_release_check(const self_update_platform *platfo
     if (offer == NULL)
         return SELF_UPDATE_UNKNOWN;
     /* update_check_url also refuses anything that isn't a title ID. */
-    if (platform == NULL || !is_file_name(name, 40) || update_check_url(url, sizeof(url), title_id) == 0 ||
+    if (platform == NULL || platform->fetch == NULL || platform->download == NULL || !is_file_name(name, 40) || update_check_url(url, sizeof(url), title_id) == 0 ||
         !update_check_version_parse(installed, NULL) || github_release_url(url, sizeof(url), repository) == 0)
         return no_offer(offer, report, GITHUB_RELEASE_BAD_ARGUMENT);
 
@@ -1135,14 +1158,14 @@ self_update_check_result github_release_check(const self_update_platform *platfo
         log_text(report->zip, sizeof(report->zip), release.zips[0]);
     if (report->reason != GITHUB_RELEASE_NEWER)
         return no_offer(offer, report, report->reason);
-    return offer_release(platform, repository, name, title_id, installed, &release, offer, report);
+    return offer_release(platform, repository, name, title_id, installed, &release, offer, report, key);
 }
 
-self_update_check_result github_release_test_check(const self_update_platform *platform,
-                                                   const char *repository, const char *name,
-                                                   const char *title_id, const char *installed,
-                                                   self_update_offer *offer,
-                                                   github_release_report *report)
+static self_update_check_result test_release_check(const self_update_platform *platform,
+                                                    const char *repository, const char *name,
+                                                    const char *title_id, const char *installed,
+                                                    self_update_offer *offer, github_release_report *report,
+                                                    const unsigned char *key)
 {
     /* One check at a time, as github_release_check (whose buffers these are not). The list's
      * answer is the larger, and only held while it is read. */
@@ -1162,7 +1185,7 @@ self_update_check_result github_release_test_check(const self_update_platform *p
         return SELF_UPDATE_UNKNOWN;
     memset(&release, 0, sizeof(release));
     /* update_check_url also refuses anything that isn't a title ID. */
-    if (platform == NULL || !is_file_name(name, 40) || update_check_url(url, sizeof(url), title_id) == 0 ||
+    if (platform == NULL || platform->fetch == NULL || platform->download == NULL || !is_file_name(name, 40) || update_check_url(url, sizeof(url), title_id) == 0 ||
         !update_check_version_parse(installed, NULL) || github_release_list_url(url, sizeof(url), repository) == 0)
         return no_offer(offer, report, GITHUB_RELEASE_BAD_ARGUMENT);
     answer = (char *)malloc(GITHUB_RELEASE_MAX_LIST_ANSWER);
@@ -1188,7 +1211,7 @@ self_update_check_result github_release_test_check(const self_update_platform *p
         reason = GITHUB_RELEASE_NOT_NEWER;
     if (reason != GITHUB_RELEASE_NEWER)
         return no_offer(offer, report, reason);
-    result = offer_release(platform, repository, name, title_id, installed, &release, offer, report);
+    result = offer_release(platform, repository, name, title_id, installed, &release, offer, report, key);
     if (result == SELF_UPDATE_AVAILABLE)
     {
         offer->prerelease = release.prerelease;
@@ -1196,6 +1219,50 @@ self_update_check_result github_release_test_check(const self_update_platform *p
             (void)snprintf(offer->release_title, sizeof(offer->release_title), "%s", release.title);
     }
     return result;
+}
+
+self_update_check_result github_release_check(const self_update_platform *platform,
+                                              const char *repository, const char *name,
+                                              const char *title_id, const char *installed,
+                                              self_update_offer *offer, github_release_report *report)
+{
+    return release_check(platform, repository, name, title_id, installed, offer, report, NULL);
+}
+
+self_update_check_result github_release_test_check(const self_update_platform *platform,
+                                                   const char *repository, const char *name,
+                                                   const char *title_id, const char *installed,
+                                                   self_update_offer *offer, github_release_report *report)
+{
+    return test_release_check(platform, repository, name, title_id, installed, offer, report, NULL);
+}
+
+self_update_check_result github_release_check_signed(const self_update_platform *platform,
+                                                     const char *repository, const char *name,
+                                                     const char *title_id, const char *installed,
+                                                     self_update_offer *offer, github_release_report *report,
+                                                     const char *key_hex, int tests)
+{
+    unsigned char key[32];
+    size_t i;
+    github_release_report unused;
+    if (offer == NULL)
+        return SELF_UPDATE_UNKNOWN;
+    if (report == NULL)
+        report = &unused;
+    memset(report, 0, sizeof(*report));
+    if (key_hex == NULL || strlen(key_hex) != sizeof(key) * 2 || platform == NULL || platform->verify == NULL)
+        return no_offer(offer, report, GITHUB_RELEASE_BAD_SIGNATURE);
+    for (i = 0; i < sizeof(key); ++i)
+    {
+        int high = hex_value(key_hex[2 * i]);
+        int low = hex_value(key_hex[2 * i + 1]);
+        if (high < 0 || low < 0)
+            return no_offer(offer, report, GITHUB_RELEASE_BAD_SIGNATURE);
+        key[i] = (unsigned char)((high << 4) | low);
+    }
+    return tests ? test_release_check(platform, repository, name, title_id, installed, offer, report, key)
+                 : release_check(platform, repository, name, title_id, installed, offer, report, key);
 }
 
 self_update_check_result self_update_check_tests_from(const self_update_platform *platform,

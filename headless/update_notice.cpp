@@ -35,6 +35,7 @@ constexpr std::size_t kStackSize = 1024 * 1024;
 // Where the check asks (EDEN_UPDATE_REPOSITORY, headless/CMakeLists.txt): empty, the catalog;
 // "owner/name", that GitHub repository's releases.
 constexpr const char* kRepository = EDEN_UPDATE_REPOSITORY;
+constexpr const char* kPublisherKey = EDEN_UPDATE_GITHUB_PUBLIC_KEY;
 // The app's name as the update says it (the helper's notification: "Nightshade was updated to
 // v1.005.100"): a build that asks a repository's releases is the Nightshade release line.
 constexpr const char* kAppName = kRepository[0] != '\0' ? "Nightshade" : "ProsperoEden";
@@ -89,9 +90,14 @@ void* Check(void*) {
     // Test builds ask the repository's releases list, pre-releases with it; a build that asks the
     // catalog has none to offer, and asks as it always does.
     const bool tests = test_builds && kRepository[0] != '\0';
-    // With no repository named, this is self_update_check_self(): the catalog, as before.
-    self_update_check_result state = tests ? self_update_check_self_tests(kRepository, kAppName, &result, &github)
-                                           : self_update_check_self_from(kRepository, kAppName, &result, &github);
+    self_update_check_result state;
+    if (kPublisherKey[0] != '\0') {
+        state = self_update_check_self_signed(kRepository, kAppName, &result, &github, kPublisherKey, tests);
+    } else if (tests) {
+        state = self_update_check_self_tests(kRepository, kAppName, &result, &github);
+    } else {
+        state = self_update_check_self_from(kRepository, kAppName, &result, &github);
+    }
     if (tests) {
         char line[640];
         std::snprintf(line, sizeof(line),
@@ -112,7 +118,7 @@ void* Check(void*) {
         Report("update check", "Test builds: this build asks homebrew.page, which has none; asking it as usual");
     }
 #ifdef EDEN_DEV_PROFILE
-    if (DevelopmentOffer(result)) {
+    if (kPublisherKey[0] == '\0' && DevelopmentOffer(result)) {
         Report("update check", "Development: update-offer.txt replaces the check's answer");
         state = SELF_UPDATE_AVAILABLE;
     }

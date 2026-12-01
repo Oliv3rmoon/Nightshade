@@ -32,16 +32,26 @@ constexpr Diagnostic wiiu{"cemu", "58c6bf77", "nightshade-system:wiiu:test:prism
 constexpr Diagnostic gamecube{"dolphin", "09b3ef04d0", "nightshade-system:gamecube:test:lumen-ferry.dol", ".dol",
                               640, 528, RETRO_DEVICE_ID_JOYPAD_A, {254, 0, 0}, {0, 128, 1},
                               std::array{254, 254, 254}};
+constexpr Diagnostic wii{"dolphin", "09b3ef04d0", "nightshade-system:wii:test:cloud-marker.dol", ".dol",
+                         640, 528, RETRO_DEVICE_ID_JOYPAD_A, {0, 0, 255}, {0, 128, 1},
+                         std::array{254, 0, 0}};
 struct TestHost final : Host {
     explicit TestHost(const Diagnostic& fixture) : fixture(fixture) {}
     const Diagnostic& fixture;
     HardwareGL graphics;
     bool button_pressed = false;
+    bool booted_expected_dolphin_mode = false;
     unsigned frames = 0, polls = 0, idle = 0, pressed = 0, released = 0;
 
     void Video(const Frame& frame) override { assert(!frame.pixels); }
     void Audio(std::span<const std::int16_t>, double) override {}
-    void Message(const std::string& text) override { std::cerr << text << '\n'; }
+    void Message(const std::string& text) override {
+        if (fixture.core == "dolphin") {
+            const auto mode = &fixture == &wii ? "Starting core = Wii mode" : "Starting core = GameCube mode";
+            booted_expected_dolphin_mode |= text.find(mode) != std::string::npos;
+        }
+        std::cerr << text << '\n';
+    }
     void PollInput() override { ++polls; }
     std::int16_t Input(unsigned port, unsigned device, unsigned index, unsigned id) override {
         if (!button_pressed || port || index || device != RETRO_DEVICE_JOYPAD) return 0;
@@ -106,8 +116,9 @@ std::string Read(const fs::path& path) {
 int main(int argc, char** argv) {
     assert(argc == 5);
     const std::string_view core(argv[4]);
-    const auto& fixture = core == vita.core ? vita : core == wiiu.core ? wiiu : gamecube;
-    assert(fixture.core == argv[4]);
+    const bool wii_dol = core == "wii";
+    const auto& fixture = core == vita.core ? vita : core == wiiu.core ? wiiu : wii_dol ? wii : gamecube;
+    assert(wii_dol || fixture.core == core);
     const fs::path base = argv[2], original = argv[3];
     const auto original_bytes = Read(original);
     const auto bios = base / "bios";
@@ -165,13 +176,15 @@ int main(int argc, char** argv) {
     assert(!session.Open(api, invalid));
     if (fixture.core == gamecube.core) {
         invalid = launch;
-        invalid.game_key = "nightshade-system:wii:test:lumen-ferry.dol";
+        invalid.game_key = wii_dol ? "nightshade-system:gamecube:test:cloud-marker.dol" :
+                                      "nightshade-system:wii:test:lumen-ferry.dol";
         assert(!session.Open(api, invalid));
         invalid = launch;
-        const auto disc = base / "lumen-ferry.iso";
+        const auto disc = base / (wii_dol ? "cloud-marker.iso" : "lumen-ferry.iso");
         std::ofstream(disc, std::ios::binary) << original_bytes;
         invalid.game_path = disc.string();
-        invalid.game_key = "nightshade-system:gamecube:test:lumen-ferry.iso";
+        invalid.game_key = wii_dol ? "nightshade-system:wii:test:cloud-marker.iso" :
+                                      "nightshade-system:gamecube:test:lumen-ferry.iso";
         assert(!session.Open(api, invalid));
     }
     assert(!session.OpenForContinue(api, launch));
@@ -185,15 +198,17 @@ int main(int argc, char** argv) {
     // Dolphin sends duplicate frames until the display changes. One frame with
     // both expected color bands is enough to activate or release the controller.
     const unsigned observations = fixture.second_idle_color ? 1 : 2;
-    for (unsigned tick = 0; tick < 240 && !host.released; ++tick) {
+    const unsigned max_frames = wii_dol ? 600 : 240;
+    for (unsigned tick = 0; tick < max_frames && !host.released; ++tick) {
         host.button_pressed = host.idle >= observations && host.pressed < observations;
         assert(session.Run());
         check_frontend();
         std::this_thread::sleep_for(std::chrono::milliseconds(12));
     }
-    std::cerr << fixture.core << " hardware frames=" << host.frames << " idle=" << host.idle << " pressed=" << host.pressed
+    std::cerr << core << " hardware frames=" << host.frames << " idle=" << host.idle << " pressed=" << host.pressed
               << " released=" << host.released << " polls=" << host.polls << '\n';
     assert(host.idle >= observations && host.pressed >= observations && host.released && host.polls);
+    if (fixture.core == "dolphin") assert(host.booted_expected_dolphin_mode);
     assert(session.SaveRamForExit());
     assert(session.Close());
     check_frontend();
@@ -214,5 +229,5 @@ int main(int argc, char** argv) {
     eglDestroyContext(display, frontend);
     eglDestroySurface(display, surface);
     eglTerminate(display);
-    std::cout << "PASS: " << fixture.core << " diagnostic boot, mapped input, scoped storage, and frontend GL isolation.\n";
+    std::cout << "PASS: " << core << " diagnostic boot, mapped input, scoped storage, and frontend GL isolation.\n";
 }
