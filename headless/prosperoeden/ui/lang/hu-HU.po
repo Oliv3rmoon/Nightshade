@@ -3074,3 +3074,27 @@ msgstr "A gyűjtemények nem olvashatók."
 
 msgid "No available games in this collection."
 msgstr "Ebben a gyűjteményben nincs elérhető játék."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Folytatás"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Itt jelennek meg a nemrég játszott játékok."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "Játékidő: {0} ó {1} p"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "Játékidő: {0} p"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Játékidő: kevesebb mint 1 perc"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "A játékállás kilépéskor mentve"

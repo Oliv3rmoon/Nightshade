@@ -3074,3 +3074,27 @@ msgstr "컬렉션을 읽을 수 없습니다."
 
 msgid "No available games in this collection."
 msgstr "이 컬렉션에 이용 가능한 게임이 없습니다."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "이어서 하기"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "최근에 플레이한 게임이 여기에 표시됩니다."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "플레이 시간 {0}시간 {1}분"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "플레이 시간 {0}분"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "플레이 시간 1분 미만"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "종료 시 게임 저장됨"

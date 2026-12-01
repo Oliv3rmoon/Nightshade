@@ -318,7 +318,19 @@ ui::Home FakeServices::home()
                            {launch_error, "/data/prosperoeden/logs/stderr.log"});
         home.launch_failed = true;
     }
-    if (has_history && setup_ready)
+    if (!recent_activity_settings.empty() && setup_ready) {
+        const auto profile = Eden::Settings::Load(recent_activity_settings);
+        const auto available = games();
+        for (const auto& key : Eden::RecentGames(profile)) {
+            const auto game = std::find_if(available.begin(), available.end(), [&](const ui::Game& entry) {
+                return entry.file == key && !entry.remote && game_exists(key);
+            });
+            if (game == available.end()) continue;
+            const auto activity = Eden::ReadRecentActivity(profile, key);
+            home.recents.push_back({game->file, game->name, game->cover, game->system,
+                                    activity.seconds, activity.last_exit_saved});
+        }
+    } else if (has_history && setup_ready)
     {
         const auto find = [&](const char *name) -> const ui::Game &
         {

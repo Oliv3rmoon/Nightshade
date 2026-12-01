@@ -96,6 +96,10 @@ int main() {
     assert(Eden::Settings::LoadWhole(settings).dump() == settled);
     // The rest of this check plays with one game on the list.
     assert(Eden::SaveRecentGame("First.nsp", settings));
+    assert(Eden::ReadRecentActivity(Eden::Settings::Load(settings), "First.nsp").seconds == 0);
+    assert(Eden::RecordRecentActivity("First.nsp", 59, false, settings));
+    assert(Eden::RecordRecentActivity("First.nsp", 61, true, settings));
+    assert(!Eden::RecordRecentActivity("Missing.nsp", 500, true, settings));
     {
         Eden::Settings::Json trimmed = Eden::Settings::LoadWhole(settings);
         trimmed["library"]["recent"] = {"First.nsp"};
@@ -109,12 +113,15 @@ int main() {
     assert(Choose(profiles[2], 7, settings));
     assert(CurrentIndex(file, settings) == 2);
     assert(Eden::LoadLastGame(settings).empty() && Eden::LoadRecentGames(settings).empty());
+    assert(Eden::ReadRecentActivity(Eden::Settings::Load(settings), "First.nsp").seconds == 0);
     assert(Eden::SaveLastGame("Other.nsp", settings) && Eden::SaveRecentGame("Other.nsp", settings));
     assert(Eden::LoadLastGame(settings) == "Other.nsp");
     // Back to the first: what it played is as it was.
     assert(Choose(profiles[0], 3, settings));
     assert(Eden::LoadLastGame(settings) == "First.nsp");
     assert(Eden::LoadRecentGames(settings) == std::vector<std::string>{"First.nsp"});
+    const auto first_activity = Eden::ReadRecentActivity(Eden::Settings::Load(settings), "First.nsp");
+    assert(first_activity.seconds == 120 && first_activity.last_exit_saved);
 
     // Settings are each profile's own: the ones under Settings and each game's. A new profile
     // starts with those of the one that made it, and what one changes the other never sees.

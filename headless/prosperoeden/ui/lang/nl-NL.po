@@ -3074,3 +3074,27 @@ msgstr "De verzamelingen konden niet worden gelezen."
 
 msgid "No available games in this collection."
 msgstr "Deze verzameling bevat geen beschikbare games."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Doorgaan"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Recent gespeelde games verschijnen hier."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "{0} u {1} min gespeeld"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "{0} min gespeeld"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Minder dan 1 min gespeeld"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "Spelvoortgang opgeslagen bij afsluiten"

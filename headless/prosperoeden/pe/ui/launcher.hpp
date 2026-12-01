@@ -142,6 +142,7 @@ class Launcher
         files,
         language,
         about,
+        continue_wall,
     };
     enum class Modal : std::uint8_t
     {
@@ -224,6 +225,7 @@ class Launcher
 
     // ---- the shell around every screen: the section rail, the clock (shell.cpp) ----
     static constexpr int kSections = 5; // home, library, multiplayer, settings, about
+    static constexpr int kContinueSection = kSections;
     // The section the screen shown belongs to.
     int section() const;
     // Whether L1 and R1 change the section here: on a section's own screen, with no dialog open.
@@ -707,7 +709,7 @@ class Launcher
     int rail_index_ = 0;
     tween::Spring rail_open_;                           // 0 icons only .. 1 with their names
     std::array<tween::Spring, kSections> rail_springs_{}; // the highlight on each section
-    std::array<tween::Spring, kSections> rail_active_{};  // which section is shown
+    std::array<tween::Spring, kSections + 1> rail_active_{}; // which section or Continue is shown
 
     // library
     std::vector<Game> games_;
@@ -868,6 +870,9 @@ class Launcher
 
     // Nightshade's own layout (showcase.cpp).
     std::vector<int> shelf_games_;     // the home screen's row of covers (indexes into games_)
+    std::string continue_file_;
+    void press_continue(Key key);
+    void draw_continue(Canvas& c);
     std::string shelf_file_;           // ... the game its focus is on
     std::string library_file_;         // the game the Library's grid has the focus on
     ListView shelf_;                   // ... and where its focus is

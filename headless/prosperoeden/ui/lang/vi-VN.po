@@ -3074,3 +3074,27 @@ msgstr "Không thể đọc các bộ sưu tập."
 
 msgid "No available games in this collection."
 msgstr "Bộ sưu tập này không có trò chơi nào khả dụng."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Chơi tiếp"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Các trò chơi bạn chơi gần đây sẽ hiện ở đây."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "Đã chơi {0} giờ {1} phút"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "Đã chơi {0} phút"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Đã chơi dưới 1 phút"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "Đã lưu tiến độ khi thoát"

@@ -3074,3 +3074,27 @@ msgstr "ไม่สามารถอ่านคอลเลกชันได
 
 msgid "No available games in this collection."
 msgstr "ไม่มีเกมที่พร้อมใช้งานในคอลเลกชันนี้"
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "เล่นต่อ"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "เกมที่คุณเล่นล่าสุดจะแสดงที่นี่"
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "เล่นไป {0} ชม. {1} นาที"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "เล่นไป {0} นาที"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "เล่นไม่ถึง 1 นาที"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "บันทึกเกมเมื่อออกแล้ว"

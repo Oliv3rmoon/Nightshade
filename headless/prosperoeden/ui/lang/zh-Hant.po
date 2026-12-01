@@ -3074,3 +3074,27 @@ msgstr "無法讀取收藏夾。"
 
 msgid "No available games in this collection."
 msgstr "此收藏夾中沒有可用遊戲。"
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "繼續"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "最近玩過的遊戲會顯示在這裡。"
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "已玩 {0} 小時 {1} 分鐘"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "已玩 {0} 分鐘"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "已玩不到 1 分鐘"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "離開時已儲存遊戲進度"

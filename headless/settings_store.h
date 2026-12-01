@@ -44,6 +44,7 @@
 // text files of earlier versions (settings.txt, last-game.txt, recent-games.txt, assets-dir.txt,
 // game-<title>-mode.txt) are read once into the JSON file and left in place.
 #pragma once
+#include <limits>
 #include "hud.h"
 #include <algorithm>
 #include <array>
@@ -1182,9 +1183,8 @@ inline bool SaveLastGame(std::string_view name, const std::string& file = Settin
     return Settings::Write(document, file);
 }
 
-inline std::vector<std::string> LoadRecentGames(const std::string& file = SettingsFile()) {
+inline std::vector<std::string> RecentGames(const Settings::Json& document) {
     using Settings::Json;
-    const Json document = Settings::Load(file);
     const Json::json_pointer at("/library/recent");
     std::vector<std::string> recent;
     if (!document.contains(at) || !document.at(at).is_array()) return recent;
@@ -1197,18 +1197,62 @@ inline std::vector<std::string> LoadRecentGames(const std::string& file = Settin
     return recent;
 }
 
+inline std::vector<std::string> LoadRecentGames(const std::string& file = SettingsFile()) {
+    return RecentGames(Settings::Load(file));
+}
+
 inline bool SaveRecentGame(std::string_view name, const std::string& file = SettingsFile()) {
     if (!ValidHistoryKey(name)) return false;
-    auto recent = LoadRecentGames(file);
+    Settings::Json document = Settings::Load(file);
+    auto recent = RecentGames(document);
     recent.erase(std::remove(recent.begin(), recent.end(), name), recent.end());
     recent.insert(recent.begin(), std::string(name));
     if (recent.size() > 8) recent.resize(8);
-    Settings::Json document = Settings::Load(file);
     document["version"] = 1;
     document["library"]["recent"] = recent;
+    auto& library = document["library"];
+    if (auto activity = library.find("recent_activity"); activity != library.end() && activity->is_object()) {
+        for (auto entry = activity->begin(); entry != activity->end();) {
+            if (std::find(recent.begin(), recent.end(), entry.key()) == recent.end()) entry = activity->erase(entry);
+            else ++entry;
+        }
+    }
     return Settings::Write(document, file);
 }
 
+struct RecentActivity {
+    unsigned seconds = 0;
+    bool last_exit_saved = false;
+};
+
+inline RecentActivity ReadRecentActivity(const Settings::Json& document, std::string_view name) {
+    const auto activity = Settings::Json::json_pointer("/library/recent_activity");
+    if (!document.contains(activity) || !document.at(activity).is_object()) return {};
+    const auto& games = document.at(activity);
+    const auto entry = games.find(name);
+    if (entry == games.end() || !entry->is_object()) return {};
+    const auto seconds = entry->find("seconds"), saved = entry->find("last_exit_saved");
+    constexpr auto max_seconds = std::numeric_limits<unsigned>::max();
+    return {seconds != entry->end() && seconds->is_number_unsigned() ?
+                static_cast<unsigned>(std::min<std::uint64_t>(seconds->get<std::uint64_t>(), max_seconds)) : 0,
+            saved != entry->end() && saved->is_boolean() && saved->get<bool>()};
+}
+
+// Both frontends call this after a session ends. A session which was evicted from the recent list
+// cannot recreate its entry, and the metadata stays under the same profile as the recent list.
+inline bool RecordRecentActivity(std::string_view name, unsigned seconds, bool last_exit_saved,
+                                 const std::string& file = SettingsFile()) {
+    auto document = Settings::Load(file);
+    const auto recent = RecentGames(document);
+    if (std::find(recent.begin(), recent.end(), name) == recent.end()) return false;
+    const auto previous = ReadRecentActivity(document, name);
+    constexpr auto max_seconds = std::numeric_limits<unsigned>::max();
+    auto& activity = document["library"]["recent_activity"];
+    if (!activity.is_object()) activity = Settings::Json::object();
+    activity[std::string(name)] = {{"seconds", previous.seconds + std::min(seconds, max_seconds - previous.seconds)},
+                                  {"last_exit_saved", last_exit_saved}};
+    return Settings::Write(document, file);
+}
 // The saved game files folder, or empty when none is saved.
 inline std::string LoadSavedAssetsDir(const std::string& file = SettingsFile()) {
     const std::string value = Settings::String(Settings::Load(file), Settings::Json::json_pointer("/game_files"));

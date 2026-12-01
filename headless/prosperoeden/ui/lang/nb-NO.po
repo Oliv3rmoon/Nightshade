@@ -3074,3 +3074,27 @@ msgstr "Kunne ikke lese samlingene."
 
 msgid "No available games in this collection."
 msgstr "Ingen spill i denne samlingen er tilgjengelige."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Fortsett"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Spill du nylig har spilt, vises her."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "Spilt i {0} t {1} min"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "Spilt i {0} min"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Spilt i under 1 min"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "Spillet lagret ved avslutning"

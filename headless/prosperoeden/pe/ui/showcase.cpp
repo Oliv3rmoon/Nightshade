@@ -1,5 +1,5 @@
 // Nightshade - The launcher's own layout (Theme::showcase): the top bar with the mark, the wordmark
-// and four tabs; the home screen over the selected game's art with a row of covers under its title;
+// and section tabs; the home screen over the selected game's art with a row of covers under its title;
 // the Library's grid with a search and filters; and the hints at the bottom right. Settings' column
 // and panel are in settings.cpp, beside the categories they show. docs/THEMES.md describes it.
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -42,7 +42,7 @@ constexpr float kTabsCentre = 1000.0f; // the tabs are a group around here...
 constexpr float kTabsLeft = 600.0f;    // ... starting no further left than this (the wordmark's end)
 constexpr float kTabsRight = 1700.0f;  // ... and ending before the clock (a long translation gets smaller)
 constexpr float kUnderline = 100.0f;
-constexpr const char *kTabNames[] = {TR("Home"), TR("Library"), TR("Multiplayer"), TR("Settings")};
+constexpr const char *kTabNames[] = {TR("Home"), TR("Library"), TR("Multiplayer"), TR("Settings"), TR("Continue")};
 constexpr float kClockRight = 1868.0f;
 
 // ---- the hints ----
@@ -84,6 +84,10 @@ constexpr float kTilePitchY = 236.0f; // three rows, and the top of a fourth und
 constexpr float kGridTop = 248.0f;
 constexpr int kGridRowsShown = 3;
 constexpr Rect kGridWindow{40.0f, 228.0f, 1840.0f, 772.0f}; // down to the hints
+constexpr int kContinueColumns = 4;
+constexpr float kContinueGap = 24.0f;
+constexpr float kContinueWidth = (kRight - kLeft - 3 * kContinueGap) / kContinueColumns;
+constexpr float kContinueHeight = 350.0f;
 constexpr const char *kFilterNames[] = {TR("All"), TR("Recently played"), TR("Favorites")};
 constexpr int kFilters = 3;
 
@@ -285,11 +289,11 @@ void Launcher::draw_top_bar(Canvas &c)
              Align::left, 15.0f);
     }
 
-    // The tabs: Home, Library, Multiplayer, Settings, a hairline between two, the shown one in
+    // The section tabs, a hairline between two, the shown one in
     // bold over a line of the accent.
-    float widths[4];
+    float widths[std::size(kTabNames)];
     float total = 0.0f;
-    for (int i = 0; i < 4; ++i)
+    for (std::size_t i = 0; i < std::size(kTabNames); ++i)
     {
         widths[i] = text_width(c, tr(kTabNames[i]), kTabSize) + 2.0f * kTabPad;
         total += widths[i];
@@ -301,9 +305,10 @@ void Launcher::draw_top_bar(Canvas &c)
     list.push_transform(fit, start, cy, 0.0f, 0.0f);
     float x = start;
     const bool connected = services_.room_status().phase == Eden::Multiplayer::Phase::Connected;
-    for (int i = 0; i < 4; ++i)
+    for (std::size_t i = 0; i < std::size(kTabNames); ++i)
     {
-        const float active = tween::clamp01(rail_active_[static_cast<std::size_t>(i)].value);
+        const auto section_index = i == std::size(kTabNames) - 1 ? kContinueSection : i;
+        const float active = tween::clamp01(rail_active_[section_index].value);
         const float w = widths[i];
         if (i > 0)
             list.rounded_rect({x, cy - 18.0f, 1.0f, 36.0f}, 0.0f, t.panel_edge.with_alpha(0.9f));
@@ -1223,6 +1228,92 @@ void Launcher::press_showcase_library(Key key)
     default:
         return;
     }
+}
+
+void Launcher::press_continue(Key key)
+{
+    if (key == Key::circle) {
+        go_section(0);
+        return;
+    }
+    if (home_.recents.empty()) return;
+    const auto current = std::find_if(home_.recents.begin(), home_.recents.end(), [&](const Recent& game) {
+        return game.file == continue_file_;
+    });
+    const int index = current == home_.recents.end() ? 0 : static_cast<int>(current - home_.recents.begin());
+    int next = index;
+    switch (key) {
+    case Key::left:
+        if (index % kContinueColumns != 0) --next;
+        break;
+    case Key::right:
+        if (index % kContinueColumns + 1 < kContinueColumns) ++next;
+        break;
+    case Key::up:
+        next -= kContinueColumns;
+        break;
+    case Key::down:
+        if (index / kContinueColumns < (static_cast<int>(home_.recents.size()) - 1) / kContinueColumns)
+            next = std::min(index + kContinueColumns, static_cast<int>(home_.recents.size()) - 1);
+        break;
+    case Key::cross: {
+        const auto game = home_.recents[static_cast<std::size_t>(index)];
+        launch_from_ = {kLeft + (index % kContinueColumns) * (kContinueWidth + kContinueGap),
+                        kGridTop - 50.0f + (index / kContinueColumns) * (kContinueHeight + kContinueGap),
+                        kContinueWidth, 224.0f};
+        launch(game.file, game.title, game.cover);
+        return;
+    }
+    default:
+        return;
+    }
+    if (next != index && next >= 0 && next < static_cast<int>(home_.recents.size())) {
+        continue_file_ = home_.recents[static_cast<std::size_t>(next)].file;
+        message_.clear();
+        cue(Cue::focus);
+    }
+}
+
+void Launcher::draw_continue(Canvas& c)
+{
+    const auto& t = th();
+    const auto selected = std::find_if(home_.recents.begin(), home_.recents.end(), [&](const Recent& game) {
+        return game.file == continue_file_;
+    });
+    const bool has_games = !home_.recents.empty();
+    if (!has_games) {
+        text_shrink(c, tr("Your recently played games will appear here."), 960.0f, 540.0f, t.size_text,
+                    t.copy, 1400.0f, Align::center);
+    }
+    for (std::size_t i = 0; i < home_.recents.size(); ++i) {
+        const auto& game = home_.recents[i];
+        const auto x = kLeft + (i % kContinueColumns) * (kContinueWidth + kContinueGap);
+        const auto y = kGridTop - 50.0f + (i / kContinueColumns) * (kContinueHeight + kContinueGap);
+        const Rect card{x, y, kContinueWidth, kContinueHeight};
+        const float focused = (selected == home_.recents.end() ? i == 0 : &*selected == &game) ? 1.0f : 0.0f;
+        c.list.push_opacity(arrive(static_cast<int>(i)));
+        focus_ring(c, card, t.radius_card, focused);
+        glass(c, card, t.radius_card, t.panel.with_alpha(0.94f), t.panel_edge, 1.0f);
+        cover_fill(c, game.cover, {x + 10.0f, y + 10.0f, card.w - 20.0f, 224.0f}, t.radius_card);
+        text_fit(c, game.title, x + 20.0f, y + 269.0f, t.size_text, t.title, card.w - 40.0f);
+        const auto& system = Nightshade::Systems::Describe(game.system);
+        std::string play_info(system.short_name);
+        if (game.played_seconds) {
+            const auto minutes = game.played_seconds / 60;
+            const auto played = minutes >= 60 ? fill(tr("{0} h {1} min played"),
+                {std::to_string(minutes / 60), std::to_string(minutes % 60)}) :
+                minutes > 0 ? fill(tr("{0} min played"), {std::to_string(minutes)}) : tr("Under 1 min played");
+            play_info += "  /  " + played;
+        }
+        text_fit(c, play_info, x + 20.0f, y + 301.0f, t.size_small, t.copy, card.w - 40.0f);
+        if (game.last_exit_saved)
+            text_fit(c, tr("Game save preserved on exit"), x + 20.0f, y + 330.0f, t.size_small,
+                     t.accent_pale, card.w - 40.0f);
+        c.list.pop_opacity();
+    }
+    static constexpr Hint kHints[] = {{Pad::cross, TR("Play")}, {Pad::circle, TR("Back")},
+                                      {Pad::l1, TR("Sections"), Pad::r1}};
+    draw_showcase_footer(c, kHints + (has_games ? 0 : 1), has_games ? 3 : 2);
 }
 
 void Launcher::draw_showcase_library(Canvas &c)

@@ -3074,3 +3074,27 @@ msgstr "Δεν ήταν δυνατή η ανάγνωση των συλλογών
 
 msgid "No available games in this collection."
 msgstr "Δεν υπάρχουν διαθέσιμα παιχνίδια σε αυτή τη συλλογή."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Συνέχεια"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Εδώ εμφανίζονται τα παιχνίδια που έπαιξες πρόσφατα."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "Χρόνος: {0} ώρ. {1} λεπ."
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "Χρόνος: {0} λεπ."
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Χρόνος κάτω από 1 λεπ."
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "Η πρόοδος αποθηκεύτηκε στην έξοδο"

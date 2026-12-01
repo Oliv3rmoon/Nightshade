@@ -3074,3 +3074,27 @@ msgstr "Nie udało się odczytać kolekcji."
 
 msgid "No available games in this collection."
 msgstr "W tej kolekcji nie ma dostępnych gier."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Kontynuuj"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Tutaj pojawią się ostatnio uruchamiane gry."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "Czas gry: {0} godz. {1} min"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "Czas gry: {0} min"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Czas gry: poniżej 1 min"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "Postęp zapisano przy wyjściu"

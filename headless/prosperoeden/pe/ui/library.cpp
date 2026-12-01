@@ -105,7 +105,7 @@ void Launcher::start_scan(bool automatic)
 bool Launcher::automatic_scan_allowed() const
 {
     return selected_game_.empty() && modal_shown_ == Modal::none &&
-           (screen_ == Screen::home || screen_ == Screen::library);
+           (screen_ == Screen::home || screen_ == Screen::library || screen_ == Screen::continue_wall);
 }
 
 void Launcher::poll_library_refresh(float dt)
@@ -253,7 +253,7 @@ void Launcher::read_home()
 void Launcher::check_games_present()
 {
     // The home screen: its game, or one of its recent ones, is gone. Its focus stays where it can.
-    if (screen_ == Screen::home && modal_ == Modal::none)
+    if ((screen_ == Screen::home || screen_ == Screen::continue_wall) && modal_ == Modal::none)
     {
         bool gone = home_.last_exists && !services_.game_exists(home_.last_file);
         for (const Recent &recent : home_.recents)

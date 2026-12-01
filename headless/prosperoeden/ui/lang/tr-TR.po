@@ -3074,3 +3074,27 @@ msgstr "Koleksiyonlar okunamadı."
 
 msgid "No available games in this collection."
 msgstr "Bu koleksiyonda kullanılabilir oyun yok."
+
+#: pe/ui/showcase.cpp
+msgid "Continue"
+msgstr "Devam et"
+
+#: pe/ui/showcase.cpp
+msgid "Your recently played games will appear here."
+msgstr "Son oynadığın oyunlar burada görünür."
+
+#: pe/ui/showcase.cpp
+msgid "{0} h {1} min played"
+msgstr "Oynama süresi: {0} sa {1} dk"
+
+#: pe/ui/showcase.cpp
+msgid "{0} min played"
+msgstr "Oynama süresi: {0} dk"
+
+#: pe/ui/showcase.cpp
+msgid "Under 1 min played"
+msgstr "Oynama süresi: 1 dk altında"
+
+#: pe/ui/showcase.cpp
+msgid "Game save preserved on exit"
+msgstr "Oyun çıkışta kaydedildi"
