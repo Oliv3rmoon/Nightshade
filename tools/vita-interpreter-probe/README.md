@@ -73,8 +73,49 @@ C++ bridge suite with Vita3K's pinned CPUContext. Set `--fmt-include` to the
 header directory if fmt is outside the compiler's include paths. On Linux
 x86_64, `--run-host` also runs the C driver with the exact cross-built archive.
 
-The host and SDK checks cover the interpreter, the memory callbacks, and an
-isolated link. Vita3K still needs to select this backend at runtime and connect
-it to synchronized guest memory, thread-local registers, shared exclusive
-access, and its guest-return sentinel. Native PS5 playback still needs a
-console test.
+The optional Vita3K adapter uses version 2 of the C bridge. It preserves the
+thread-local CP15 registers and stops at Vita3K's generated Thumb guest-return
+instruction. It checks and copies each access against the live flat memory
+allocator and permissions while holding Vita3K's memory locks. Page-table
+renderer mappings and shared guest exclusive instructions need separate
+integration. Native PS5 playback still needs a console test.
+
+## Build the opt-in Vita3K host core
+
+Use a disposable Vita3K-libretro checkout at
+[`5ca83a84d636d7f35ea5091763d18e11af914d4d`](https://github.com/WizzardSK/vita3k-libretro/tree/5ca83a84d636d7f35ea5091763d18e11af914d4d)
+with its pinned recursive submodules and Linux x86_64 build dependencies.
+The CMake option selects the bridge when building the core. The normal Vita3K
+configuration continues to select its existing Dynarmic backend.
+
+From the Nightshade repository, set `VITA3K_SRC` to that checkout and
+`INTERPRETER_SRC` to the pinned interpreter checkout. Build the bridge with the
+Rust x86_64 Linux target installed.
+
+```sh
+probe="$PWD/tools/vita-interpreter-probe"
+work="$(mktemp -d)"
+python3 -B "$probe/sdk/build_cpu.py" "$INTERPRETER_SRC" "$work/bridge" \
+  --target x86_64-unknown-linux-gnu
+git -C "$VITA3K_SRC" apply --unidiff-zero "$probe/vita3k/vita3k-runtime.patch"
+cmake -S "$VITA3K_SRC" -B "$work/core" -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+  -DBUILD_LIBRETRO=ON -DVITA3K_ENABLE_NIGHTSHADE_INTERPRETER=ON \
+  -DVITA3K_NIGHTSHADE_BRIDGE_ARCHIVE="$work/bridge/libnightshade_vita_sdk_probe.a" \
+  -DVITA3K_NIGHTSHADE_BRIDGE_INCLUDE_DIR="$work/bridge"
+cmake --build "$work/core" --target vita3k_libretro
+cmake --build "$work/core" --target interpreter-cpu-tests interpreter-memory-tests
+ctest --test-dir "$work/core" --output-on-failure -R '^interpreter-(cpu|memory)$'
+```
+
+The Nightshade Session checker pins the local library by its digest and requires
+a message confirming the bridge executed guest code. It supplies the flat-memory
+option and checks video and controller input with the original VPK.
+
+```sh
+core="$work/core/lib/vita3k_libretro.so"
+EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B \
+  tools/check-retro-session.py "$core" --core-id vita3k \
+  --vita-vpk build/vita-diagnostic/ripple-lights.vpk \
+  --vita-interpreter-sha256 "$(sha256sum "$core" | cut -d ' ' -f1)"
+```

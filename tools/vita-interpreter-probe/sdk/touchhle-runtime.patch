@@ -1,0 +1,101 @@
+diff --git a/examples/run_arm.rs b/examples/run_arm.rs
+index 9705da9..c22ecb1 100644
+--- a/examples/run_arm.rs
++++ b/examples/run_arm.rs
+@@ -46,0 +47 @@ fn main() {
++            CpuState::WaitForInterrupt => break,
+diff --git a/src/interpreter/arm.rs b/src/interpreter/arm.rs
+index 3ee055e..55ed5be 100644
+--- a/src/interpreter/arm.rs
++++ b/src/interpreter/arm.rs
+@@ -103,0 +104,4 @@ impl super::InterpreterCpu {
++        if let Some(result) = self.transfer_thread_register(insn, pc, false) {
++            return Some(result);
++        }
++
+diff --git a/src/interpreter/mod.rs b/src/interpreter/mod.rs
+index 2b7eace..455d9f7 100644
+--- a/src/interpreter/mod.rs
++++ b/src/interpreter/mod.rs
+@@ -69,0 +70,3 @@ pub struct InterpreterCpu {
++    tpidrurw: u32,
++    tpidruro: u32,
++    stop_on_wfi: bool,
+@@ -121,0 +125,3 @@ impl InterpreterCpu {
++            tpidrurw: 0,
++            tpidruro: 0,
++            stop_on_wfi: false,
+@@ -191,0 +198,37 @@ impl InterpreterCpu {
++    pub fn stop_at_wfi(&mut self) {
++        self.stop_on_wfi = true;
++    }
++
++    pub fn set_thread_registers(&mut self, tpidrurw: u32, tpidruro: u32) {
++        self.tpidrurw = tpidrurw;
++        self.tpidruro = tpidruro;
++    }
++
++    pub fn thread_registers(&self) -> (u32, u32) {
++        (self.tpidrurw, self.tpidruro)
++    }
++
++    fn transfer_thread_register(&mut self, insn: u32, pc: u32, thumb: bool) -> Option<CpuState> {
++        // MRC/MCR p15, 0, Rt, c13, c0, 2 or 3. Keep the operation local
++        // to the emulated thread, matching Vita3K's CP15 register storage.
++        if (thumb && insn >> 28 != 0xe) || insn & 0x0fef_0fdf != 0x0e0d_0f50 {
++            return None;
++        }
++        let rt = ((insn >> 12) & 15) as usize;
++        if rt == PC || (thumb && rt == 13) {
++            return Some(CpuState::Error(CpuError::UndefinedInstruction));
++        }
++        let register = if insn & (1 << 5) == 0 {
++            &mut self.tpidrurw
++        } else {
++            &mut self.tpidruro
++        };
++        if insn & (1 << 20) != 0 {
++            self.regs[rt] = *register;
++        } else {
++            *register = self.regs[rt];
++        }
++        self.regs[PC] = pc.wrapping_add(4);
++        Some(CpuState::Normal)
++    }
++
+@@ -896,2 +939,2 @@ impl InterpreterCpu {
+-            // Advance ITSTATE after a normally-executed in-IT-block instruction.
+-            if in_it && matches!(st, CpuState::Normal) {
++            // WFI completes before the emulator handles the wait.
++            if in_it && matches!(st, CpuState::Normal | CpuState::WaitForInterrupt) {
+diff --git a/src/interpreter/thumb16.rs b/src/interpreter/thumb16.rs
+index 2305cc2..5b2c367 100644
+--- a/src/interpreter/thumb16.rs
++++ b/src/interpreter/thumb16.rs
+@@ -727 +726,0 @@ impl super::InterpreterCpu {
+-                    // Hints: treat as NOP.
+@@ -729 +728,6 @@ impl super::InterpreterCpu {
+-                    Some(CpuState::Normal)
++                    if hw == 0xbf30 && self.stop_on_wfi {
++                        Some(CpuState::WaitForInterrupt)
++                    } else {
++                        // The other hints have no interpreter-side effect.
++                        Some(CpuState::Normal)
++                    }
+diff --git a/src/interpreter/thumb32.rs b/src/interpreter/thumb32.rs
+index ec8a9d6..4adec8c 100644
+--- a/src/interpreter/thumb32.rs
++++ b/src/interpreter/thumb32.rs
+@@ -38,0 +39,3 @@ impl InterpreterCpu {
++        if let Some(result) = self.transfer_thread_register(insn, pc, true) {
++            return Some(result);
++        }
+diff --git a/src/lib.rs b/src/lib.rs
+index ee3f8dd..8d70531 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -37,0 +38 @@
++//!         CpuState::WaitForInterrupt => break,
+@@ -83,0 +85,2 @@ pub enum CpuState {
++    /// A Thumb WFI executed and advanced PC. The emulator owns waiting or stopping.
++    WaitForInterrupt,

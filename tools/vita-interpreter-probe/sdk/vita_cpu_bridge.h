@@ -22,7 +22,8 @@ enum {
     NIGHTSHADE_VITA_SVC = 1,
     NIGHTSHADE_VITA_MEMORY_FAULT = 2,
     NIGHTSHADE_VITA_UNDEFINED = 3,
-    NIGHTSHADE_VITA_BREAKPOINT = 4
+    NIGHTSHADE_VITA_BREAKPOINT = 4,
+    NIGHTSHADE_VITA_WFI = 5
 };
 
 typedef struct {
@@ -31,6 +32,11 @@ typedef struct {
     uint32_t cpsr;
     uint32_t fpscr;
 } NightshadeVitaCpuContext;
+
+typedef struct {
+    uint32_t tpidrurw;
+    uint32_t tpidruro;
+} NightshadeVitaThreadRegisters;
 
 /*
  * A successful copy returns 1. A refused copy returns 0. Read/fetch must fill
@@ -63,12 +69,17 @@ typedef struct {
  * means invalid arguments. Return 1 means outcome and context are available.
  * Limit 0 consumes no instructions. Check host stop requests between calls.
  *
- * This prototype carries ordinary CPU registers across slices. Vita-specific
- * thread-local registers, halt-sentinel ownership and shared exclusives require
- * additional host integration. The single-owner exclusive opcodes are refused.
+ * Version 1 carries general and floating-point registers across slices.
+ * Version 2 also carries the simulated Vita thread-local CP15 registers in a
+ * separate object and reports Thumb WFI after advancing PC. The single-owner
+ * exclusive opcodes are refused.
  */
 uint32_t nightshade_vita_cpu_run_v1(NightshadeVitaCpuContext *context,
     const NightshadeVitaCallbacks *callbacks, uint32_t limit, NightshadeVitaOutcome *outcome);
+
+uint32_t nightshade_vita_cpu_run_v2(NightshadeVitaCpuContext *context,
+    NightshadeVitaThreadRegisters *thread, const NightshadeVitaCallbacks *callbacks,
+    uint32_t limit, NightshadeVitaOutcome *outcome);
 
 #ifdef __cplusplus
 }

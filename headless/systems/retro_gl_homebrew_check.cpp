@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cassert>
 #include <chrono>
 #include <dlfcn.h>
@@ -41,6 +42,7 @@ struct TestHost final : Host {
     HardwareGL graphics;
     bool button_pressed = false;
     bool booted_expected_dolphin_mode = false;
+    std::atomic<bool> ran_vita_interpreter = false;
     unsigned frames = 0, polls = 0, idle = 0, pressed = 0, released = 0;
 
     void Video(const Frame& frame) override { assert(!frame.pixels); }
@@ -50,6 +52,8 @@ struct TestHost final : Host {
             const auto mode = &fixture == &wii ? "Starting core = Wii mode" : "Starting core = GameCube mode";
             booted_expected_dolphin_mode |= text.find(mode) != std::string::npos;
         }
+        if (fixture.core == "vita3k" && text.find("Nightshade Vita CPU bridge executed guest instructions") != text.npos)
+            ran_vita_interpreter = true;
         std::cerr << text << '\n';
     }
     void PollInput() override { ++polls; }
@@ -114,8 +118,10 @@ std::string Read(const fs::path& path) {
 }
 
 int main(int argc, char** argv) {
-    assert(argc == 5);
+    assert(argc == 5 || argc == 6);
     const std::string_view core(argv[4]);
+    const bool expect_vita_interpreter = argc == 6;
+    assert(!expect_vita_interpreter || (core == vita.core && std::string_view(argv[5]) == "--expect-vita-interpreter"));
     const bool wii_dol = core == "wii";
     const auto& fixture = core == vita.core ? vita : core == wiiu.core ? wiiu : wii_dol ? wii : gamecube;
     assert(wii_dol || fixture.core == core);
@@ -169,6 +175,8 @@ int main(int argc, char** argv) {
     const std::string key = wiiu_bundle ? "nightshade-system:wiiu:test:prism-crossing.wuhb" : std::string(fixture.key);
     Launch launch{original.string(), key, std::string(fixture.core),
                   std::string(fixture.revision), bios.string(), saves.string(), {}};
+    if (expect_vita_interpreter)
+        launch.options.emplace("vita3k_memory_mapping", "disabled");
     TestHost host(fixture);
     Session session(host);
     auto invalid = launch;
@@ -209,6 +217,13 @@ int main(int argc, char** argv) {
               << " released=" << host.released << " polls=" << host.polls << '\n';
     assert(host.idle >= observations && host.pressed >= observations && host.released && host.polls);
     if (fixture.core == "dolphin") assert(host.booted_expected_dolphin_mode);
+    if (expect_vita_interpreter) {
+        if (!host.ran_vita_interpreter) {
+            std::cerr << "The Vita core did not report executing guest instructions through the Nightshade bridge.\n";
+            return 1;
+        }
+        std::cout << "PASS: the Nightshade Vita CPU bridge ran inside the libretro session.\n";
+    }
     assert(session.SaveRamForExit());
     assert(session.Close());
     check_frontend();

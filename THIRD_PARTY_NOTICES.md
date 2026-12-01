@@ -11,6 +11,15 @@ See [LICENSE](LICENSE) for the license and warranty terms.
 
 ## Emulator
 
+- **[Vita3K-libretro](https://github.com/WizzardSK/vita3k-libretro)**, based on
+  Vita3K, GPL-2.0-or-later. The experimental host CPU adapter uses the pinned
+  libretro source and its recursive dependencies. It uses a modified
+  **[touchhle-arm-interpreter](https://github.com/moleworld-dev/touchhle-arm-interpreter)**,
+  MPL-2.0. The revisions and patches are recorded in
+  `tools/vita-interpreter-probe`. Preserve the Vita3K `COPYING.txt` file and
+  bundled notices, and the interpreter `LICENSE` file and file notices.
+  Include the matching source, patches and build inputs when distributing a
+  binary that includes the adapter or interpreter.
 - **[PokeMini](https://github.com/libretro/PokeMini)** by JustBurn and
   contributors, GPL-3.0-or-later. The optional Pokémon Mini adapter uses the
   revision and Nightshade patches pinned in `tools/retro-cores.json`.

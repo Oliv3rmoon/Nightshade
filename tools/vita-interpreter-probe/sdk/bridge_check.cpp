@@ -216,6 +216,71 @@ int main() {
     Check(result, NIGHTSHADE_VITA_UNDEFINED, 0, 1);
     assert(memory.data_reads == 1 && memory.writes == 2);
 
+    NightshadeVitaThreadRegisters thread{0x9abcfedc, 0x24681357};
+    cpu = start;
+    cpu.gpr[1] = 0xf0f01234;
+    memory.plant32(kCode, 0xee1d0f70); // MRC p15, 0, r0, c13, c0, 3
+    memory.plant32(kCode + 4, 0xee0d1f50); // MCR p15, 0, r1, c13, c0, 2
+    memory.plant32(kCode + 8, 0x1e1d3f50); // MRCNE p15, 0, r3, c13, c0, 2; Z is set.
+    assert(nightshade_vita_cpu_run_v2(&cpu, &thread, &callbacks, 0, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_QUANTUM, 0, 0);
+    assert(thread.tpidrurw == 0x9abcfedc && thread.tpidruro == 0x24681357);
+    assert(nightshade_vita_cpu_run_v2(&cpu, &thread, &callbacks, 3, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_QUANTUM, 0, 3);
+    assert(cpu.gpr[0] == 0x24681357 && cpu.gpr[3] == start.gpr[3]);
+    assert(cpu.gpr[15] == kCode + 12 && cpu.cpsr == start.cpsr);
+    assert(thread.tpidrurw == 0xf0f01234 && thread.tpidruro == 0x24681357);
+
+    memory.plant32(kCode, 0x2f50ee1d); // Thumb MRC p15, 0, r2, c13, c0, 2
+    memory.plant32(kCode + 4, 0x4f70ee0d); // Thumb MCR p15, 0, r4, c13, c0, 3
+    memory.plant32(kCode + 8, 0xff50ee1d); // Invalid Thumb MRC with PC as Rt.
+    cpu.gpr[15] = kCode;
+    cpu.gpr[4] = 0x10293847;
+    cpu.cpsr |= 0x20;
+    assert(nightshade_vita_cpu_run_v2(&cpu, &thread, &callbacks, 3, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_UNDEFINED, 0, 3);
+    assert(cpu.gpr[2] == 0xf0f01234 && cpu.gpr[15] == kCode + 8);
+    assert(thread.tpidrurw == 0xf0f01234 && thread.tpidruro == 0x10293847);
+
+    auto other_cpu = start;
+    other_cpu.cpsr |= 0x20;
+    NightshadeVitaThreadRegisters other_thread{0x76543210, 0x12345678};
+    assert(nightshade_vita_cpu_run_v2(&other_cpu, &other_thread, &callbacks, 1, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_QUANTUM, 0, 1);
+    assert(other_cpu.gpr[2] == 0x76543210 && other_thread.tpidruro == 0x12345678);
+    assert(thread.tpidrurw == 0xf0f01234 && thread.tpidruro == 0x10293847);
+    memory.plant32(kCode, 0xbf30bf00); // NOP, WFI
+    memory.plant32(kCode + 4, 0xbf00203a); // MOVS r0, #0x3a, NOP
+    cpu = start;
+    cpu.cpsr |= 0x20;
+    assert(nightshade_vita_cpu_run_v2(&cpu, &thread, &callbacks, 3, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_WFI, 0, 2);
+    assert(cpu.gpr[0] == start.gpr[0] && cpu.gpr[15] == kCode + 4);
+    assert(nightshade_vita_cpu_run_v2(&cpu, &thread, &callbacks, 1, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_QUANTUM, 0, 1);
+    assert(cpu.gpr[0] == 0x3a && cpu.gpr[15] == kCode + 6);
+
+    cpu = start;
+    cpu.cpsr |= 0x20;
+    assert(nightshade_vita_cpu_run_v1(&cpu, &callbacks, 3, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_QUANTUM, 0, 3);
+    assert(cpu.gpr[0] == 0x3a && cpu.gpr[15] == kCode + 6);
+
+    memory.plant32(kCode, 0xbf30bf08); // IT EQ, WFI
+    cpu = start;
+    cpu.cpsr |= 0x20;
+    assert(nightshade_vita_cpu_run_v2(&cpu, &thread, &callbacks, 3, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_WFI, 0, 2);
+    assert(cpu.gpr[15] == kCode + 4 && (cpu.cpsr & 0x0600fc00) == 0);
+    cpu = start;
+    cpu.cpsr = (cpu.cpsr | 0x20) & ~(1u << 30);
+    assert(nightshade_vita_cpu_run_v2(&cpu, &thread, &callbacks, 3, &result) == 1);
+    Check(result, NIGHTSHADE_VITA_QUANTUM, 0, 3);
+    assert(cpu.gpr[0] == 0x3a && cpu.gpr[15] == kCode + 6 && (cpu.cpsr & 0x0600fc00) == 0);
+
+    std::puts("PASS: Thumb WFI stops the v2 slice at the following PC and preserves v1 and IT behavior");
+    std::puts("PASS: A32 and Thumb Vita thread registers across separate ABI slices");
+
     std::puts("PASS: C++ Vita register wire, no-op and bounded quanta, ARM and split-page Thumb, SVC and exact advance");
     std::puts("PASS: non-contiguous memory reads/writes, no partial writes on refusal, code/data permissions, null and 32-bit overflow");
     std::puts("PASS: host callback mode refuses local-only guest exclusive instruction");

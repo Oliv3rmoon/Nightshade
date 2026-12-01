@@ -4,24 +4,15 @@
 """Cross-link the interpreter probe against the native PS5 SDK."""
 import argparse
 from pathlib import Path
-import os
 import platform
 import shutil
-import subprocess
 import tempfile
 
-ROOT = Path(__file__).resolve().parent
-PIN = "c3df30cc84f64c618f0fef234b1792c8d2bafa8a"
-TARGET = "x86_64-unknown-freebsd"
+from build_cpu import PS5_TARGET, ROOT, build_cpu, extract_git_archive, prepare, run
 VITA3K_PIN = "5ca83a84d636d7f35ea5091763d18e11af914d4d"
 EXPECTED_IMPORTS = {
     "__stack_chk_fail", "__stack_chk_guard", "abort", "memcpy", "memset", "sqrt", "sqrtf",
 }
-
-
-def run(*args, cwd=None, env=None, capture=False):
-    return subprocess.run(args, cwd=cwd, env=env, check=True, text=True,
-                          stdout=subprocess.PIPE if capture else None).stdout
 
 
 def main():
@@ -51,28 +42,9 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="nightshade-vita-sdk-") as temporary:
         build = Path(temporary)
-        source = build / "interpreter"
-        source.mkdir()
-        archive = build / "upstream.tar"
-        with archive.open("wb") as output:
-            subprocess.run(["git", "-C", args.interpreter, "archive", PIN], stdout=output, check=True)
-        run("tar", "-xf", archive, "-C", source)
-        run("git", "apply", "--unidiff-zero", ROOT / "touchhle-freestanding.patch", cwd=source)
-        run("git", "apply", ROOT.parent / "patches/touchhle-ripple-lights-neon.patch", cwd=source)
-        for name in ("Cargo.toml", "Cargo.lock", "driver.c", "vita_cpu_bridge.h"):
-            shutil.copyfile(ROOT / name, build / name)
-        shutil.copytree(ROOT / "src", build / "src")
-
-        env = os.environ.copy()
-        env["CARGO_TARGET_DIR"] = str(build / "target")
-        if args.rust_sysroot is not None:
-            env["CARGO_ENCODED_RUSTFLAGS"] = "--sysroot\x1f" + str(args.rust_sysroot.resolve())
-        cargo = ["cargo", "build", "--locked", "--release"]
-        if args.offline:
-            cargo.append("--offline")
-        run(*cargo, "--target", TARGET, cwd=build, env=env)
-
-        library = build / "target" / TARGET / "release" / "libnightshade_vita_sdk_probe.a"
+        prepare(args.interpreter, build)
+        shutil.copyfile(ROOT / "driver.c", build / "driver.c")
+        library = build_cpu(build, PS5_TARGET, args.rust_sysroot, args.offline)
         driver = build / "driver.o"
         run(args.clang, "--target=x86_64-sie-ps5", "--sysroot", args.sdk.resolve(), "-std=c11",
             "-Wall", "-Wextra", "-Werror", "-fPIC", "-c", build / "driver.c", "-o", driver)
@@ -107,13 +79,12 @@ def main():
             run(host)
 
         if args.vita3k is not None:
-            env = os.environ.copy()
-            env["CARGO_TARGET_DIR"] = str(build / "host-target")
-            run(*cargo, cwd=build, env=env)
-            host_library = build / "host-target/release/libnightshade_vita_sdk_probe.a"
+            host_library = build_cpu(build, offline=args.offline)
             harness = build / "bridge-check"
-            includes = ["-I" + str(args.vita3k.resolve() / f"vita3k/{module}/include")
-                        for module in ("cpu", "mem", "util")]
+            vita3k = build / "vita3k-source"
+            include_paths = [f"vita3k/{module}/include" for module in ("cpu", "mem", "util")]
+            extract_git_archive(args.vita3k, VITA3K_PIN, vita3k, *include_paths)
+            includes = ["-I" + str(vita3k / path) for path in include_paths]
             if args.fmt_include is not None:
                 includes += ["-isystem", args.fmt_include.resolve()]
             run(args.cxx, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
