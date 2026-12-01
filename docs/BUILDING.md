@@ -189,6 +189,19 @@ What the PS5's home screen shows for the app is in `sce_sys/`, as it goes into t
 `pic1.dds` and `snd0.at9`. The pictures' sources are beside them; `tools/render-home-art.py` draws
 them all (Nightshade's flower, berries and leaves) and writes the DDS files from them.
 
+### Experimental Virtual Boy core
+
+Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`
+for the required target. Native builds use `--platform ps5 --toolchain tools/retro-ps5.cmake`
+and a prepared native SDK. `NIGHTSHADE_ENABLE_MEDNAFEN_VB=ON` opts into the
+core in an OpenGL development build. `NIGHTSHADE_MEDNAFEN_VB_BUILD` can select
+another directory containing the native object, matching build receipt, and
+source archive. The build checks their hashes and source revision before linking.
+Virtual Boy cartridges use the `systems/virtualboy/games` folder and the usual
+profile-specific save and settings directories. The right stick acts as the
+second directional pad by default. Include the exact core archive and build
+inputs with any distributed build containing it.
+
 ## Host tools
 
 `make toolchain` checks them: `clang-18`, `lld-18` and the LLVM 18 tools, `cmake`, `ninja`,

@@ -225,6 +225,18 @@
         "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -frtti"
       }
     },
+    "mednafen_vb": {
+      "repository": "https://github.com/libretro/beetle-vb-libretro.git",
+      "revision": "d5ae54c8e23b573a3b34e888b2d48a588027e92c",
+      "license": "GPL-2.0-or-later",
+      "license_file": "COPYING",
+      "systems": [
+        "virtualboy"
+      ],
+      "target": "mednafen_vb_libretro",
+      "build_system": "make",
+      "makefile": "Makefile"
+    },
     "mupen64plus_next": {
       "repository": "https://github.com/libretro/mupen64plus-libretro-nx.git",
       "revision": "15bada85906593376e8fd697f1b0b3af3a20f512",

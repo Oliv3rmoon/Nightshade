@@ -15,14 +15,15 @@ import tempfile
 from retro_host_archive import archive_objects
 
 root = Path(__file__).resolve().parents[1]
+systems = {"mgba": ["gb"], "fceumm": ["nes", "fds"], "bsnes": ["snes"], "melondsds": ["ds"],
+           "mupen64plus_next": ["n64"], "mednafen_vb": ["virtualboy"]}
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", type=Path)
-parser.add_argument("--core-id", choices=["mgba", "fceumm", "bsnes", "melondsds", "mupen64plus_next"], default="mgba")
-parser.add_argument("--system", choices=["gb", "nes", "fds", "snes", "ds", "n64"])
+parser.add_argument("--core-id", choices=systems, default="mgba")
+parser.add_argument("--system", choices=[system for supported in systems.values() for system in supported])
 parser.add_argument("--ui-build", type=Path, required=True)
 parser.add_argument("--output", type=Path, required=True)
 args = parser.parse_args()
-systems = {"mgba": ["gb"], "fceumm": ["nes", "fds"], "bsnes": ["snes"], "melondsds": ["ds"], "mupen64plus_next": ["n64"]}
 system = args.system or systems[args.core_id][0]
 if system not in systems[args.core_id]:
     parser.error("The selected system must belong to the selected core")

@@ -8,6 +8,9 @@
 #include "diagnostic_snes.h"
 #include "diagnostic_ds.h"
 #include "diagnostic_n64.h"
+#ifdef NIGHTSHADE_CORE_MEDNAFEN_VB
+#include "diagnostic_vb.h"
+#endif
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -23,6 +26,8 @@ bool saving_blocked = false;
 bool disk_mode = false;
 bool snes_mode = false;
 bool ds_mode = false;
+bool vb_mode = false;
+std::uint8_t vb_saved_frame = 0;
 unsigned initial_disk_status = 0;
 std::vector<std::uint32_t> scripted_buttons;
 std::map<unsigned, std::function<void()>> scripted_actions;
@@ -33,6 +38,12 @@ void Capture(const std::string& name) {
     assert(glGetError() == GL_NO_ERROR);
     const auto maximum = *std::max_element(pixels.begin(), pixels.end());
     assert(maximum == 255);
+    if (name == "VB01-gameplay") {
+        // Check the game's three distinct bands and black sector away from overlays.
+        const auto red = [&](unsigned x) { return pixels[(360 * 1280 + x) * 4]; };
+        const auto first = red(190), second = red(490), third = red(790);
+        assert(first > 0 && second > first && third > second && red(1090) == 0);
+    }
     stbi_flip_vertically_on_write(1);
     assert(stbi_write_png((output_path + "/" + name + ".png").c_str(), 1280, 720, 4, pixels.data(), 1280*4));
 }
@@ -60,6 +71,21 @@ std::int32_t scePadReadState(std::int32_t, ps5::pad::Data* pad) {
         pad->buttons = scripted_buttons[poll_count - 1];
         if (scripted_actions.contains(poll_count)) scripted_actions.at(poll_count)();
         return 0;
+    }
+    if (vb_mode && poll_count >= 5 && poll_count <= 40) {
+        const auto api = Nightshade::Systems::CoreApi("mednafen_vb");
+        auto* ram = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+        assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 65536);
+        // The cartridge writes its marker, frame counter, and controller bits at offsets 0, 4, and 8.
+        assert(ram[0] == 0x42 && ram[1] == 0x56 && ram[2] == 0x51 && ram[3] == 0x4e);
+        if (poll_count >= 6 && poll_count <= 9) pad->buttons = kButtonCircle;
+        if (poll_count == 10) assert((ram[8] & 0x84) == 0x04);
+        if (poll_count >= 13 && poll_count <= 16) pad->right_stick.x = 255;
+        if (poll_count == 17) assert((ram[8] & 0x84) == 0x80);
+        if (poll_count == 20) assert((ram[8] & 0x84) == 0);
+        if (poll_count == 36) vb_saved_frame = ram[4];
+        if (poll_count == 38) ram[4] ^= 0x80;
+        if (poll_count == 40) assert(ram[4] == vb_saved_frame);
     }
     if (ds_mode && poll_count >= 5 && poll_count <= 28) {
         const auto api = Nightshade::Systems::CoreApi("melondsds");
@@ -99,7 +125,8 @@ std::int32_t scePadReadState(std::int32_t, ps5::pad::Data* pad) {
     }
     // In the failure case, the save-and-return action must retain the session.
     if (saving_blocked && poll_count == (disk_mode ? 78 : 45)) {
-        Capture(ds_mode ? "DS04-save-error-preserves-session" : snes_mode ? "SN04-save-error-preserves-session" : "S04-save-error-preserves-session");
+        Capture(vb_mode ? "VB04-save-error-preserves-session" : ds_mode ? "DS04-save-error-preserves-session" :
+            snes_mode ? "SN04-save-error-preserves-session" : "S04-save-error-preserves-session");
         for (const auto& entry : std::filesystem::directory_iterator(output_path + "/saves"))
             if (entry.path().extension() == ".pending") std::filesystem::remove(entry.path());
     }
@@ -143,6 +170,12 @@ bool Display::swap() {
         if (scripted_captures.contains(poll_count)) Capture(scripted_captures.at(poll_count));
         return true;
     }
+    if (vb_mode) {
+        if (poll_count == 25) Capture("VB01-gameplay");
+        if (poll_count == 32) Capture("VB02-pause");
+        if (poll_count == 40) Capture("VB03-restored-state");
+        return true;
+    }
     if (poll_count == 25) Capture(ds_mode ? "DS01-gameplay" : snes_mode ? "SN01-gameplay" : "S01-gameplay");
     if (poll_count == 32) Capture(ds_mode ? "DS02-pause" : snes_mode ? "SN02-pause" : "S02-pause");
     if (poll_count == 40) Capture(ds_mode ? "DS03-restored-state" : snes_mode ? "SN03-restored-state" : "S03-restored-state");
@@ -184,19 +217,26 @@ int main(int argc, char** argv) {
     snes_mode = true;
     const auto rom = Nightshade::Retro::Test::DiagnosticSNES();
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::snes));
+#elif defined(NIGHTSHADE_CORE_MEDNAFEN_VB)
+    const std::string system = "virtualboy", core = "mednafen_vb";
+    vb_mode = true;
+    const auto rom = Nightshade::Retro::Test::DiagnosticVB();
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::virtualboy));
 #else
     const std::string system = "gb", core = "mgba";
     const auto rom = Nightshade::Retro::Test::DiagnosticGB();
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::gb));
 #endif
-    const auto rom_path = output_path + "/diagnostic." + (ds_mode ? "nds" : snes_mode ? "sfc" : system);
+    const auto filename = "diagnostic." + (vb_mode ? "vb" : ds_mode ? "nds" : snes_mode ? "sfc" : system);
+    const auto rom_path = output_path + "/" + filename;
     { std::ofstream file(rom_path, std::ios::binary); file.write(reinterpret_cast<const char*>(rom.data()), rom.size()); }
     Nightshade::Systems::Game game;
     game.system = Nightshade::Systems::Find(system)->system;
     game.name = "Nightshade diagnostic cartridge";
-    Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:diagnostic." + system, core, "host-check",
+    Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:diagnostic." + (vb_mode ? "vb" : system), core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
     if (system == "n64") launch.options = {{"mupen64plus-cpucore", "cached_interpreter"}};
+    if (vb_mode) launch.options.clear(); // exercise the production right-stick default
     if (ds_mode) {
         std::filesystem::create_directories(launch.system_directory);
         launch.options={{"melonds_console_mode","ds"}, {"melonds_sysfile_mode","builtin"},
@@ -265,6 +305,7 @@ int main(int argc, char** argv) {
     };
     run();
     assert(poll_count == (disk_mode ? 76 : 43) && audio_energy > 10000);
+    if (vb_mode) std::cout << "PASS: Virtual Boy framebuffer bands, A, right stick as second D-pad, and restored cartridge RAM\n";
     {
         Nightshade::Systems::CoreActivity activity;
         assert(activity.Phase(true, false) == 0);
