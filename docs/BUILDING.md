@@ -189,6 +189,19 @@ What the PS5's home screen shows for the app is in `sce_sys/`, as it goes into t
 `pic1.dds` and `snd0.at9`. The pictures' sources are beside them; `tools/render-home-art.py` draws
 them all (Nightshade's flower, berries and leaves) and writes the DDS files from them.
 
+### Super Game Boy development builds
+
+Super Game Boy uses the existing `NIGHTSHADE_ENABLE_MGBA` option and mGBA
+artifact. Place compatible `.gb` or `.gbc` cartridges in `systems/sgb/games`,
+or register an additional Super Game Boy folder. The game starts in the
+Super Game Boy model with borders enabled. Per-game core settings can turn
+the borders off on the next launch. Saves, states and settings are separate
+from the regular Game Boy entry and from other profiles.
+
+mGBA can start with its built-in boot routine. For players who use their own
+BIOS dump, the optional file is `systems/sgb/bios/sgb_bios.bin`. The native
+launcher check uses an original diagnostic cartridge and needs no BIOS file.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

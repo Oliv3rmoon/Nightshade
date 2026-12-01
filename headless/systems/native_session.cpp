@@ -26,6 +26,18 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using namespace ps5::pad;
 
+void ApplyMgbaDefaults(System system, Retro::Launch& launch) {
+    switch (system) {
+    case System::gb: launch.options["mgba_gb_model"] = "Game Boy"; break;
+    case System::gbc: launch.options["mgba_gb_model"] = "Game Boy Color"; break;
+    case System::sgb:
+        launch.options["mgba_gb_model"] = "Super Game Boy";
+        launch.options["mgba_sgb_borders"] = "ON";
+        break;
+    default: launch.options["mgba_gb_model"] = "Game Boy Advance"; break;
+    }
+}
+
 #if defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY) && NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_INTERPRETER_ONLY
 constexpr char kN64CpuOption[] = "mupen64plus-cpucore";
 constexpr char kN64CachedInterpreter[] = "cached_interpreter";
@@ -731,9 +743,7 @@ std::string RunNativeSession(const std::string& key, bool settings_only) {
     if (game->system == System::n64)
         launch.options[kN64CpuOption] = kN64CachedInterpreter;
 #endif
-    if (launch.core_id == "mgba")
-        launch.options["mgba_gb_model"] = game->system == System::gb ? "Game Boy" :
-            game->system == System::gbc ? "Game Boy Color" : "Game Boy Advance";
+    if (launch.core_id == "mgba") ApplyMgbaDefaults(game->system, launch);
     if (launch.core_id == "melondsds") {
         launch.options["melonds_number_of_screen_layouts"] = "2";
         launch.options["melonds_screen_layout1"] = "top-bottom";
