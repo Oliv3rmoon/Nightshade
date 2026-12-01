@@ -88,6 +88,105 @@ std::string Read(const fs::path& path) {
 void Write(const fs::path& path, const std::string& text) {
     std::ofstream output(path, std::ios::binary); output << text; assert(output.good());
 }
+void CheckSystemDefaults(const fs::path& base, const Api& api, TestHost& host, Launch launch) {
+    using Nightshade::Systems::Key;
+    using Nightshade::Systems::System;
+    constexpr char scaling[] = "nightshade_picture_scale";
+    const auto profiles = base / "classic-system-defaults";
+    launch.game_key = Key({System::gb, "fixture", "first.gb"});
+    launch.core_id = "mgba";
+    launch.save_profile_key = "profile-one";
+    launch.settings_directory = (profiles / "one/config").string();
+    launch.save_directory = (profiles / "one/saves").string();
+    launch.options["test_video"] = "on";
+    auto second = launch;
+    second.game_key = Key({System::gb, "fixture", "second.gb"});
+
+    const auto row = [](const Session& session, std::string_view key, OptionScope scope = OptionScope::game) {
+        for (const auto& option : session.Options(scope)) if (option.key == key) return option;
+        assert(false && "missing option in fixture");
+        return CoreOption{};
+    };
+
+    Session session(host);
+    assert(session.InspectOptions(api, launch) && session.HasSystemDefaults());
+    assert(!fs::exists(launch.settings_directory) && !fs::exists(launch.save_directory));
+    assert(row(session, scaling).next_launch == "fit" && row(session, scaling).inherits_system_default);
+    assert(row(session, "test_video", OptionScope::system).next_launch == "on");
+    assert(session.SaveOption(scaling, "integer", OptionScope::system));
+    assert(session.SaveOption("test_mode", "fast", OptionScope::system));
+    assert(session.SaveOption("test_video", "off", OptionScope::system));
+    const auto system_path = fs::path(launch.settings_directory) / "mgba-gb-defaults.json";
+    const auto saved_system = Read(system_path);
+    const auto manifest = nlohmann::json::parse(saved_system);
+    assert(manifest.at("schema") == "nightshade-system-options/1" && manifest.at("profile") == "profile-one");
+    assert(manifest.at("core") == "mgba" && manifest.at("system") == "gb");
+    assert(!fs::exists(session.OptionsFile()) && !fs::exists(launch.save_directory));
+    assert(!session.IntegerScaling() && row(session, scaling).next_launch == "integer");
+
+    assert(session.Open(api, second) && value_on_load == "fast" && Current("test_video") == "off" && session.IntegerScaling());
+    assert(row(session, "test_mode").inherits_system_default);
+    assert(session.SaveOption(scaling, "fit") && session.SaveOption("test_mode", "accurate"));
+    assert(session.IntegerScaling() && Current() == "fast" && !row(session, scaling).inherits_system_default);
+    const auto game_path = session.OptionsFile();
+    const auto saved_game = Read(game_path);
+    assert(Read(system_path) == saved_system);
+    assert(session.Close() && session.Open(api, second));
+    assert(!session.IntegerScaling() && value_on_load == "accurate" && !row(session, "test_mode").inherits_system_default);
+    assert(session.Close() && session.Open(api, launch));
+    assert(session.IntegerScaling() && value_on_load == "fast" && session.Close());
+
+    auto another_system = launch;
+    another_system.game_key = Key({System::gbc, "fixture", "third.gbc"});
+    assert(session.InspectOptions(api, another_system) && row(session, scaling).next_launch == "fit");
+    auto another_profile = launch;
+    another_profile.save_profile_key = "profile-two";
+    another_profile.settings_directory = (profiles / "two/config").string();
+    assert(session.InspectOptions(api, another_profile) && row(session, scaling).next_launch == "fit");
+    fs::create_directories(another_profile.settings_directory);
+    const auto copied = fs::path(another_profile.settings_directory) / system_path.filename();
+    Write(copied, saved_system);
+    assert(session.InspectOptions(api, another_profile) && !session.SystemOptionsWarning().empty());
+    assert(!session.ResetOptions(OptionScope::system) && Read(copied) == saved_system);
+
+    assert(session.InspectOptions(api, launch) && session.ResetOptions(OptionScope::system));
+    assert(row(session, scaling, OptionScope::system).next_launch == "fit");
+    assert(row(session, "test_video", OptionScope::system).next_launch == "on");
+    assert(Read(game_path) == saved_game);
+    assert(session.InspectOptions(api, second) && !row(session, "test_mode").inherits_system_default);
+    assert(session.SaveOption(scaling, "integer", OptionScope::system));
+    assert(session.SaveOption("test_mode", "fast", OptionScope::system));
+    auto mapping = Eden::kDefaultMapping;
+    std::swap(mapping[0], mapping[1]);
+    assert(session.SavePlayerOneMapping(mapping) && session.ResetOptions());
+    assert(session.PlayerOneMapping() == mapping && row(session, scaling).inherits_system_default);
+    assert(row(session, scaling).next_launch == "integer" && row(session, "test_mode").next_launch == "fast");
+
+    Session stale(host);
+    assert(stale.InspectOptions(api, launch));
+    assert(session.SaveOption("test_video", "off", OptionScope::system));
+    const auto latest = Read(system_path);
+    assert(!stale.ResetOptions(OptionScope::system) && Read(system_path) == latest);
+    const auto pending = system_path.string() + ".pending";
+    Write(pending, "interrupted write");
+    assert(!session.ResetOptions(OptionScope::system));
+    assert(Read(system_path) == latest && Read(pending) == "interrupted write");
+    fs::remove(pending);
+
+    const auto alias = profiles / "linked";
+    fs::create_directory_symlink(profiles / "one", alias);
+    auto redirected = another_profile;
+    redirected.settings_directory = (alias / "config").string();
+    assert(session.InspectOptions(api, redirected) && !session.SystemOptionsWarning().empty());
+    assert(!session.SaveOption(scaling, "integer", OptionScope::system) && Read(system_path) == latest);
+
+    Write(system_path, "malformed settings");
+    assert(session.InspectOptions(api, second) && !session.SystemOptionsWarning().empty());
+    assert(row(session, scaling).next_launch == "fit" && session.PlayerOneMapping() == mapping);
+    assert(!session.ResetOptions(OptionScope::system) && Read(system_path) == "malformed settings");
+    assert(session.SaveOption(scaling, "integer") && row(session, scaling).next_launch == "integer");
+    assert(Read(system_path) == "malformed settings");
+}
 }
 int main(int argc, char** argv) {
     assert(argc == 2);
@@ -290,6 +389,8 @@ int main(int argc, char** argv) {
         assert(session.SaveOption("test_mode", "accurate") && session.Close());
     }
     std::cout << "PASS: classic player-one mapping migration, profile and game isolation, atomic failure and reset\n";
+    CheckSystemDefaults(base, api, host, launch);
+    std::cout << "PASS: per-system core and picture defaults, factory/game reset, read-only inspection, profile and system isolation, stale writes and symlink refusal\n";
 
     struct PortsHost : TestHost {
         std::vector<unsigned> reads, rumbles;

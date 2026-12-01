@@ -297,6 +297,12 @@ One more is in the settings file only, for a game whose graphics break with it: 
 { "games": { "<the game's title ID>": { "vertex_input_dynamic": false } } }
 ```
 
+### Classic system defaults
+
+Open a classic game's **Game settings** from the Library or its pause menu. Press **Triangle** to open **System defaults**, where Left and Right change the selected core option or **Picture scaling**. Triangle follows your **Menu keybinds**. Changes apply at the next launch.
+
+A game's own choices take precedence over the current player's system defaults. When neither scope has a choice, Nightshade uses the factory value. The game settings screen marks inherited values as **System default**. **Reset game settings to system defaults** clears the game's core and picture overrides. **Reset system defaults to factory values** clears the player's defaults for that system. Button mapping has its own reset.
+
 ## Video profiles
 
 A video profile sets several of the Video and Performance settings at once: **Settings > Video > Video profile** for every game, and **Video profile** in a game's own Video (or its Quick settings) for one game.

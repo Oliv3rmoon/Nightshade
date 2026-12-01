@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
 
@@ -14,11 +15,13 @@ namespace Nightshade::Systems {
 
 inline constexpr int kDirectoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
 enum class DirectoryRootAliases { none, darwin_temporary };
+enum class DirectoryCreation { never, missing };
 
 // Walk a path from the filesystem root. Every opened child stays pinned while
 // opening the next component, and no component is opened through a symlink.
 inline int OpenDirectoryNoLinks(std::string_view path, int& failure,
-                                [[maybe_unused]] DirectoryRootAliases aliases = DirectoryRootAliases::none) {
+                                [[maybe_unused]] DirectoryRootAliases aliases = DirectoryRootAliases::none,
+                                DirectoryCreation create = DirectoryCreation::never) {
     failure = EINVAL;
     if (!path.starts_with('/') || path.size() > 4096 || path.find('\0') != path.npos ||
         path.find("/./") != path.npos || path.find("/../") != path.npos ||
@@ -58,6 +61,11 @@ inline int OpenDirectoryNoLinks(std::string_view path, int& failure,
         }
         at_root = false;
 #endif
+        if (child < 0 && child_error == ENOENT && create == DirectoryCreation::missing) {
+            if (::mkdirat(directory.fd, component.c_str(), 0700) == 0 || errno == EEXIST)
+                child = ::openat(directory.fd, component.c_str(), kDirectoryFlags);
+            child_error = child < 0 ? errno : 0;
+        }
         if (child < 0) { failure = child_error; return -1; }
         ::close(std::exchange(directory.fd, child));
         if (slash == path.npos) break;

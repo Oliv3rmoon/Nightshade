@@ -574,11 +574,18 @@ void CheckSnapshotIdentities(const fs::path& base) {
         identity_fixture.cold = false;
         auto expected = first;
         if (test.firmware_memory) {
-            assert(session.InspectOptions(api, launch) && session.SaveOption("fixture_region", "alternate"));
+            assert(session.InspectOptions(api, launch));
+            assert(session.SaveOption("fixture_region", "alternate", OptionScope::system));
             identity_fixture.cold = true;
             expected = session.InspectSnapshotIdentity(api, launch);
             assert(expected && expected->scope == first->scope && expected->content != first->content);
             assert(identity_fixture.selected == "alternate");
+            assert(session.SaveOption("fixture_region", "default"));
+            const auto overridden = session.InspectSnapshotIdentity(api, launch);
+            assert(overridden && overridden->content == first->content && identity_fixture.selected == "default");
+            assert(session.ResetOptions());
+            const auto inherited = session.InspectSnapshotIdentity(api, launch);
+            assert(inherited && inherited->content == expected->content && identity_fixture.selected == "alternate");
             identity_fixture.cold = false;
         } else if (test.system == System::pcengine) {
             Put(fs::path(launch.system_directory) / "syscard3.pce",

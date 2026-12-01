@@ -7,6 +7,7 @@
 #include "native_firmware.h"
 #include "disc_media.h"
 #include "catalog.h"
+#include "directory_fd.h"
 #include "rom_archive.h"
 #include "../update_check/self_update_sha256.h"
 #include <nlohmann/json.hpp>
@@ -20,6 +21,7 @@
 #include <filesystem>
 #include <memory>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -98,11 +100,11 @@ bool MatchesExtension(std::string_view list, std::string_view extension) {
     }
     return false;
 }
-bool Write(const std::string& path, std::span<const std::uint8_t> data) {
+bool WriteAt(int directory, const std::string& path, std::span<const std::uint8_t> data) {
     // Exclusive staging avoids following a stale/symlink temporary file. A failed save
     // leaves the previous one intact; a successful rename commits a complete synced file.
     const std::string temporary = path + ".pending";
-    const int fd = ::open(temporary.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0600);
+    const int fd = ::openat(directory, temporary.c_str(), O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) return false;
     bool ok = true;
     for (std::size_t at = 0; at < data.size();) {
@@ -113,9 +115,12 @@ bool Write(const std::string& path, std::span<const std::uint8_t> data) {
     }
     if (ok && ::fsync(fd) != 0) ok = false;
     if (::close(fd) != 0) ok = false;
-    if (ok && std::rename(temporary.c_str(), path.c_str()) != 0) ok = false;
-    if (!ok) std::remove(temporary.c_str());
+    if (ok && ::renameat(directory, temporary.c_str(), directory, path.c_str()) != 0) ok = false;
+    if (!ok) ::unlinkat(directory, temporary.c_str(), 0);
     return ok;
+}
+bool Write(const std::string& path, std::span<const std::uint8_t> data) {
+    return WriteAt(AT_FDCWD, path, data);
 }
 bool Contains(const CoreOption& option, const std::string& value) {
     return std::any_of(option.values.begin(), option.values.end(), [&](const auto& item) { return item.value == value; });
@@ -123,6 +128,31 @@ bool Contains(const CoreOption& option, const std::string& value) {
 constexpr char kPictureScaleOption[] = "nightshade_picture_scale";
 constexpr char kFitScaling[] = "fit";
 constexpr char kIntegerScaling[] = "integer";
+const CoreOption& PictureOption() {
+    static const CoreOption option{kPictureScaleOption, "Picture scaling",
+        "Fit preserves the game's display aspect. Integer uses whole source pixels and falls back to Fit when the frame is too large.",
+        "Nightshade picture", kFitScaling, kFitScaling, kFitScaling, {{kFitScaling, "Fit"}, {kIntegerScaling, "Integer"}}};
+    return option;
+}
+using OptionValues = std::map<std::string, std::string>;
+std::optional<OptionValues> DecodeOptionValues(const nlohmann::json& document) {
+    const auto values = document.find("values");
+    if (values == document.end() || !values->is_object() || values->size() > 256) return {};
+    OptionValues result;
+    for (const auto& [key, value] : values->items()) {
+        if (key.empty() || key.size() > 128 || !value.is_string() || value.get_ref<const std::string&>().size() > 4096)
+            return {};
+        result.emplace(key, value.get<std::string>());
+    }
+    return result;
+}
+struct OptionsDirectory {
+    int error = 0;
+    int fd;
+    OptionsDirectory(const std::string& path, Systems::DirectoryCreation create)
+        : fd(Systems::OpenDirectoryNoLinks(path, error, Systems::DirectoryRootAliases::darwin_temporary, create)) {}
+    ~OptionsDirectory() { if (fd >= 0) ::close(fd); }
+};
 constexpr char kRepairMappingBeforeWrite[] = "Repair Button mapping in the pause menu before changing the other game settings.";
 std::string Text(const char* text, std::size_t limit = 4096) {
     if (!text) return {};
@@ -208,6 +238,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
     joypad_ports_ = JoypadPorts(launch.core_id, system);
     error_.clear(); core_error_.clear(); options_.clear(); shutdown_ = false; variables_changed_ = false;
     option_order_.clear(); saved_options_.clear(); options_file_.clear(); options_warning_.clear();
+    system_options_.clear(); system_options_name_.clear(); system_options_id_.clear(); system_options_warning_.clear();
     player_one_mapping_.reset();
     player_one_mapping_warning_.clear();
     integer_scaling_ = false;
@@ -388,8 +419,15 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode) {
     if (!launch.settings_directory.empty()) {
         options_file_ = launch.settings_directory + "/" + launch.core_id + "-" +
             Hex(Hash(launch.game_key.data(), launch.game_key.size())) + ".json";
+        const auto& descriptor = Systems::Describe(system);
+        if (identity && descriptor.engine == Systems::Engine::libretro && descriptor.core == launch.core_id &&
+            !launch.save_profile_key.empty()) {
+            system_options_id_ = descriptor.id;
+            system_options_name_ = launch.core_id + "-" + system_options_id_ + "-defaults.json";
+            LoadSystemOptions();
+        }
         LoadOptions();
-        integer_scaling_ = SavedIntegerScaling();
+        integer_scaling_ = ConfiguredOption(PictureOption(), OptionScope::game).next_launch == kIntegerScaling;
     }
     if (inspect_options && launch.core_id == "melondsds") {
         const bool registered = RegisterOptions(DSPrelaunchOptions());
@@ -788,9 +826,24 @@ bool Session::SetOption(const std::string& key, const std::string& value) {
     }
     return true;
 }
-std::string Session::DefaultOption(const CoreOption& option) const {
+std::string Session::FactoryOption(const CoreOption& option) const {
+    if (option.key == kPictureScaleOption) return option.default_value;
     const auto initial = launch_.options.find(option.key);
     return initial != launch_.options.end() && Contains(option, initial->second) ? initial->second : option.default_value;
+}
+std::string Session::SystemOption(const CoreOption& option) const {
+    const auto configured = system_options_.find(option.key);
+    return configured != system_options_.end() && Contains(option, configured->second) ?
+        configured->second : FactoryOption(option);
+}
+CoreOption Session::ConfiguredOption(CoreOption option, OptionScope scope) const {
+    option.next_launch = SystemOption(option);
+    if (scope == OptionScope::game) {
+        const auto saved = saved_options_.find(option.key);
+        if (saved != saved_options_.end() && Contains(option, saved->second)) option.next_launch = saved->second;
+        else option.inherits_system_default = HasSystemDefaults();
+    }
+    return option;
 }
 bool Session::RegisterOptions(std::vector<CoreOption> options) {
     std::map<std::string, CoreOption> parsed;
@@ -803,7 +856,7 @@ bool Session::RegisterOptions(std::vector<CoreOption> options) {
         if (launch_.core_id == "swanstation" && option.key == "swanstation_ControllerPorts_MultitapMode") continue;
         if (option.label.empty()) option.label = option.key;
         if (!Contains(option, option.default_value)) option.default_value = option.values.front().value;
-        option.selected = DefaultOption(option);
+        option.selected = SystemOption(option);
         const auto stored = saved_options_.find(option.key);
         const auto current = options_.find(option.key);
         if (stored != saved_options_.end() && Contains(option, stored->second)) option.selected = stored->second;
@@ -813,26 +866,63 @@ bool Session::RegisterOptions(std::vector<CoreOption> options) {
     options_ = std::move(parsed); option_order_ = std::move(order);
     return true;
 }
-std::vector<CoreOption> Session::Options() const {
+std::vector<CoreOption> Session::Options(OptionScope scope) const {
     std::vector<CoreOption> result;
-    for (const auto& key : option_order_) {
-        auto option = options_.at(key);
-        option.next_launch = DefaultOption(option);
-        const auto saved = saved_options_.find(key);
-        if (saved != saved_options_.end() && Contains(option, saved->second)) option.next_launch = saved->second;
-        result.push_back(std::move(option));
-    }
+    if (scope == OptionScope::system && !HasSystemDefaults()) return result;
+    for (const auto& key : option_order_)
+        result.push_back(ConfiguredOption(options_.at(key), scope));
     if (!options_file_.empty()) {
-        result.push_back({kPictureScaleOption, "Picture scaling",
-            "Fit preserves the game's display aspect. Integer uses whole source pixels and falls back to Fit when the frame is too large.",
-            "Nightshade picture", kFitScaling, integer_scaling_ ? kIntegerScaling : kFitScaling,
-            SavedIntegerScaling() ? kIntegerScaling : kFitScaling, {{kFitScaling, "Fit"}, {kIntegerScaling, "Integer"}}});
+        auto picture = PictureOption();
+        picture.selected = integer_scaling_ ? kIntegerScaling : kFitScaling;
+        result.push_back(ConfiguredOption(std::move(picture), scope));
     }
     return result;
 }
-bool Session::SavedIntegerScaling() const {
-    const auto found = saved_options_.find(kPictureScaleOption);
-    return found != saved_options_.end() && found->second == kIntegerScaling;
+std::optional<OptionValues> Session::ReadSystemOptions(int directory) const {
+    const int fd = ::openat(directory, system_options_name_.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return errno == ENOENT ? std::optional<OptionValues>(std::in_place) : std::nullopt;
+    struct stat status{};
+    const bool valid = ::fstat(fd, &status) == 0 && S_ISREG(status.st_mode) && status.st_nlink == 1 &&
+        status.st_size > 0 && status.st_size <= 65536;
+    auto* stream = valid ? ::fdopen(fd, "rb") : nullptr;
+    if (!stream) { ::close(fd); return {}; }
+    const auto close_stream = [](FILE* file) { std::fclose(file); };
+    const std::unique_ptr<FILE, decltype(close_stream)> file(stream, close_stream);
+    std::vector<std::uint8_t> bytes;
+    if (!ReadContents(file.get(), 65536, bytes)) return {};
+    const auto json = nlohmann::json::parse(bytes, nullptr, false);
+    if (!json.is_object() || json.value("schema", nlohmann::json{}) != "nightshade-system-options/1" ||
+        json.value("core", nlohmann::json{}) != launch_.core_id ||
+        json.value("system", nlohmann::json{}) != system_options_id_ ||
+        json.value("profile", nlohmann::json{}) != launch_.save_profile_key) return {};
+    return DecodeOptionValues(json);
+}
+void Session::LoadSystemOptions() {
+    const OptionsDirectory directory(launch_.settings_directory, Systems::DirectoryCreation::never);
+    if (directory.fd < 0 && directory.error == ENOENT) return;
+    auto values = directory.fd >= 0 ? ReadSystemOptions(directory.fd) : std::nullopt;
+    if (values) { system_options_ = std::move(*values); return; }
+    system_options_warning_ = "System defaults could not be read. Factory values are in use.";
+    if (!inspecting_identity_) host_.Notification(system_options_warning_);
+}
+bool Session::WriteSystemOptions(const OptionValues& values) {
+    if (!HasSystemDefaults()) return Fail("System defaults require a saved player profile.");
+    if (!system_options_warning_.empty()) return Fail(system_options_warning_);
+    const nlohmann::json json{{"schema", "nightshade-system-options/1"}, {"core", launch_.core_id},
+        {"system", system_options_id_}, {"profile", launch_.save_profile_key}, {"values", values}};
+    const auto encoded = json.dump(2) + "\n";
+    if (encoded.size() > 65536 || values.size() > 256) return Fail("The system defaults exceed the supported size.");
+    const OptionsDirectory directory(launch_.settings_directory, Systems::DirectoryCreation::missing);
+    if (directory.fd < 0 || ::flock(directory.fd, LOCK_EX | LOCK_NB) != 0)
+        return Fail("Could not open this player's system settings folder. Check storage and retry.");
+    const auto previous = ReadSystemOptions(directory.fd);
+    if (!previous || *previous != system_options_)
+        return Fail("System defaults changed while these settings were open. Reopen Game settings to try again.");
+    if (!WriteAt(directory.fd, system_options_name_, {reinterpret_cast<const std::uint8_t*>(encoded.data()), encoded.size()}))
+        return Fail("System defaults could not be saved. Check storage and retry.");
+    system_options_ = values;
+    error_.clear();
+    return true;
 }
 void Session::LoadOptions() {
     std::vector<std::uint8_t> bytes;
@@ -846,14 +936,12 @@ void Session::LoadOptions() {
     if (ec || !std::filesystem::is_regular_file(status) || !Read(options_file_, 65536, bytes)) { warn(); return; }
     const auto json = nlohmann::json::parse(bytes, nullptr, false);
     if (!json.is_object() || json.value("schema", nlohmann::json{}) != "nightshade-core-options/1" ||
-        json.value("core", nlohmann::json{}) != launch_.core_id || json.value("game", nlohmann::json{}) != launch_.game_key ||
-        !json.contains("values") || !json["values"].is_object() || json["values"].size() > 256) { warn(); return; }
-    std::map<std::string, std::string> parsed;
-    for (const auto& [key, value] : json["values"].items()) {
-        if (key.empty() || key.size() > 128 || !value.is_string() || value.get_ref<const std::string&>().size() > 4096) { warn(); return; }
-        parsed.emplace(key, value.get<std::string>());
+        json.value("core", nlohmann::json{}) != launch_.core_id || json.value("game", nlohmann::json{}) != launch_.game_key) {
+        warn(); return;
     }
-    saved_options_ = std::move(parsed);
+    auto parsed = DecodeOptionValues(json);
+    if (!parsed) { warn(); return; }
+    saved_options_ = std::move(*parsed);
     if (json.contains("player_one_mapping")) {
         Eden::ButtonMapping invalid;
         invalid.fill(-1);
@@ -880,18 +968,20 @@ bool Session::WriteOptions(const std::map<std::string, std::string>& values, std
     error_.clear();
     return true;
 }
-bool Session::SaveOption(const std::string& key, const std::string& value) {
-    if (!player_one_mapping_warning_.empty()) return Fail(kRepairMappingBeforeWrite);
-    const auto option = options_.find(key);
-    const bool picture_scale = key == kPictureScaleOption;
-    const bool valid = picture_scale ? value == kFitScaling || value == kIntegerScaling :
-        option != options_.end() && Contains(option->second, value);
-    if (!valid) return Fail("That game setting is unavailable in this core.");
-    auto next = saved_options_;
-    if (value == (picture_scale ? kFitScaling : DefaultOption(option->second))) next.erase(key); else next[key] = value;
-    return WriteOptions(next, player_one_mapping_);
+bool Session::SaveOption(const std::string& key, const std::string& value, OptionScope scope) {
+    const bool system = scope == OptionScope::system;
+    if (!system && !player_one_mapping_warning_.empty()) return Fail(kRepairMappingBeforeWrite);
+    const auto found = options_.find(key);
+    const auto* option = key == kPictureScaleOption ? &PictureOption() :
+        found != options_.end() ? &found->second : nullptr;
+    if (!option || !Contains(*option, value)) return Fail("That setting is unavailable in this core.");
+    auto next = system ? system_options_ : saved_options_;
+    if (value == (system ? FactoryOption(*option) : SystemOption(*option))) next.erase(key);
+    else next[key] = value;
+    return system ? WriteSystemOptions(next) : WriteOptions(next, player_one_mapping_);
 }
-bool Session::ResetOptions() {
+bool Session::ResetOptions(OptionScope scope) {
+    if (scope == OptionScope::system) return WriteSystemOptions({});
     if (!player_one_mapping_warning_.empty()) return Fail(kRepairMappingBeforeWrite);
     return WriteOptions({}, player_one_mapping_);
 }
