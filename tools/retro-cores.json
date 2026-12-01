@@ -237,6 +237,31 @@
       "build_system": "make",
       "makefile": "Makefile"
     },
+    "pokemini": {
+      "repository": "https://github.com/libretro/PokeMini.git",
+      "revision": "132111b76343559860532a1ccc094f93f1ed5650",
+      "license": "GPL-3.0-or-later",
+      "license_file": "LICENSE",
+      "systems": [
+        "pokemini"
+      ],
+      "target": "pokemini_libretro",
+      "build_system": "make",
+      "makefile": "Makefile.libretro",
+      "ps5_make_options": {
+        "BUILD_LIBRETRO_COMMON": "1"
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/pokemini-bundled-libretro-common.patch",
+          "sha256": "3836c825e9395660ac6118044bed66806e2ea297f1c048c00e01b289d5bbbf7b"
+        },
+        {
+          "path": "tools/retro-patches/pokemini-frontend-eeprom.patch",
+          "sha256": "63389f3753a9ca83da29b3de9cb527fd764fd18317c93813e4d981ca62bea6fd"
+        }
+      ]
+    },
     "mupen64plus_next": {
       "repository": "https://github.com/libretro/mupen64plus-libretro-nx.git",
       "revision": "15bada85906593376e8fd697f1b0b3af3a20f512",

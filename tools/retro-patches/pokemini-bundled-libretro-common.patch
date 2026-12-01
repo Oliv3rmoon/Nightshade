@@ -1,0 +1,15 @@
+diff --git a/build/Makefile.common b/build/Makefile.common
+index d6ff383..bc9fd80 100644
+--- a/build/Makefile.common
++++ b/build/Makefile.common
+@@ -44,6 +44,10 @@ SOURCES_C := \
+ 	$(CORE_DIR)/libretro/libretro.c
+ 
+ ifneq ($(STATIC_LINKING),1)
++	BUILD_LIBRETRO_COMMON := 1
++endif
++
++ifeq ($(BUILD_LIBRETRO_COMMON),1)
+ 	SOURCES_C += \
+ 		$(LIBRETRO_COMM_DIR)/compat/compat_posix_string.c \
+ 		$(LIBRETRO_COMM_DIR)/compat/compat_snprintf.c \

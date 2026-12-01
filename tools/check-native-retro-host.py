@@ -16,7 +16,7 @@ from retro_host_archive import archive_objects
 
 root = Path(__file__).resolve().parents[1]
 systems = {"mgba": ["gb"], "fceumm": ["nes", "fds"], "bsnes": ["snes"], "melondsds": ["ds"],
-           "mupen64plus_next": ["n64"], "mednafen_vb": ["virtualboy"]}
+           "mupen64plus_next": ["n64"], "mednafen_vb": ["virtualboy"], "pokemini": ["pokemini"]}
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", type=Path)
 parser.add_argument("--core-id", choices=systems, default="mgba")
@@ -34,6 +34,8 @@ if not args.core.is_file() or not all(p.is_file() for p in objects):
 bindings = "api_version init deinit set_environment set_video_refresh set_audio_sample set_audio_sample_batch set_input_poll set_input_state get_system_info get_system_av_info set_controller_port_device load_game unload_game run reset serialize_size serialize unserialize get_memory_data get_memory_size".split()
 if args.core_id == "bsnes":
     bindings.append("nightshade_save_files")
+if args.core_id == "pokemini":
+    bindings.append("nightshade_exit_save_ram")
 with tempfile.TemporaryDirectory(prefix="nightshade-native-host-") as temp:
     binary = Path(temp) / "check"
     command = [os.environ.get("CXX", "c++"), "-x", "c++", "-std=c++20", "-g", "-Wall", "-Wextra",

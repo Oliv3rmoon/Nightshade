@@ -202,6 +202,22 @@ profile-specific save and settings directories. The right stick acts as the
 second directional pad by default. Include the exact core archive and build
 inputs with any distributed build containing it.
 
+### Experimental Pokémon Mini core
+
+Build the pinned PokeMini core with `tools/build-retro-core.py pokemini`. For
+native development use `--platform ps5 --toolchain tools/retro-ps5.cmake`
+with the prepared native SDK and set `NIGHTSHADE_ENABLE_POKEMINI=ON` in the
+OpenGL build. `NIGHTSHADE_POKEMINI_BUILD` can select the directory containing
+the native object, matching receipt and source archive.
+
+Place `.min` cartridges in `systems/pokemini/games`. The core can use the
+bundled FreeBIOS or a user-provided `systems/pokemini/bios/bios.min`.
+Nightshade owns EEPROM writes and uses its per-game key and profile save
+directory. When closing a game it collects the EEPROM after the emulated
+power-off sequence. If the write fails in the pause menu, the player can
+retry from the same session. Distribute matching core source and build inputs
+with any binary that includes the core.
+
 ## Host tools
 
 `make toolchain` checks them: `clang-18`, `lld-18` and the LLVM 18 tools, `cmake`, `ninja`,

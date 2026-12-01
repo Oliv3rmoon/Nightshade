@@ -105,6 +105,19 @@ CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_D
 #undef CORE_DECL
 }
 #endif
+#ifdef NIGHTSHADE_CORE_POKEMINI
+extern "C" {
+bool pokemini_retro_nightshade_exit_save_ram(void* data, std::size_t size);
+#define CORE_DECL(name) decltype(retro_##name) pokemini_retro_##name
+CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
+CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
+CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
+CORE_DECL(get_system_av_info); CORE_DECL(set_controller_port_device); CORE_DECL(load_game);
+CORE_DECL(unload_game); CORE_DECL(run); CORE_DECL(reset); CORE_DECL(serialize_size);
+CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_DECL(get_memory_size);
+#undef CORE_DECL
+}
+#endif
 Retro::Api CoreApi(std::string_view id) {
     Retro::Api api;
     (void)id;
@@ -179,6 +192,19 @@ Retro::Api CoreApi(std::string_view id) {
     BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size); BIND(serialize);
     BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
 #undef BIND
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_POKEMINI
+    if (id == "pokemini") {
+#define BIND(name) api.name = &pokemini_retro_##name
+    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
+    BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
+    BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
+    BIND(get_system_av_info); BIND(set_controller_port_device); BIND(load_game);
+    BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size); BIND(serialize);
+    BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#undef BIND
+    api.exit_save_ram = &pokemini_retro_nightshade_exit_save_ram;
     }
 #endif
     return api;
@@ -623,7 +649,7 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                 else if (selection == 1) notice = session.SaveState(slot) ? "State saved." : session.Error();
                 else if (selection == 2) notice = session.LoadState(slot) ? "State restored." : session.Error();
                 else if (selection == 3) {
-                    if (session.SaveRam()) break;
+                    if (session.SaveRamForExit()) break;
                     notice = session.Error(); // retain the live session so the player can retry
                 } else if (selection == count - 1) {
                     options = session.Options(); option_selection = 0; options_open = true;
@@ -693,6 +719,9 @@ std::string RunNativeSession(const std::string& key, bool settings_only) {
 #endif
 #ifdef NIGHTSHADE_CORE_MEDNAFEN_VB_REVISION
     if (launch.core_id == "mednafen_vb") launch.core_revision = NIGHTSHADE_CORE_MEDNAFEN_VB_REVISION;
+#endif
+#ifdef NIGHTSHADE_CORE_POKEMINI_REVISION
+    if (launch.core_id == "pokemini") launch.core_revision = NIGHTSHADE_CORE_POKEMINI_REVISION;
 #endif
     const std::string system_dir = std::string(Eden::kDataDir) + "/systems/" + std::string(Describe(game->system).id);
     launch.system_directory = system_dir + "/bios";

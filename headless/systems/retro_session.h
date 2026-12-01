@@ -38,6 +38,8 @@ struct Api {
     decltype(&retro_get_memory_data) get_memory_data{};
     decltype(&retro_get_memory_size) get_memory_size{};
     void (*save_files)(){}; // explicit pinned-core extension; never discovered from game media
+    // Collect the final battery bytes without leaving the running game changed.
+    bool (*exit_save_ram)(void*, std::size_t){};
     bool Complete() const;
 };
 struct Frame {
@@ -96,6 +98,7 @@ public:
     bool Run();
     bool Close(); // reports a save failure, even though the core is always unloaded
     bool SaveRam();
+    bool SaveRamForExit(); // A failed save leaves the live session available for retry.
     bool SaveState(unsigned slot);
     bool LoadState(unsigned slot);
     bool SetOption(const std::string& key, const std::string& value);
@@ -125,6 +128,7 @@ private:
     static bool Rumble(unsigned, retro_rumble_effect, std::uint16_t);
     static void Log(retro_log_level, const char*, ...);
     bool LoadRam();
+    bool WriteRam(bool exiting);
     bool LoadFiles();
     bool SaveFileCollection();
     bool Serialize(void*, std::size_t);
@@ -157,6 +161,7 @@ private:
     SaveFiles save_files_;
     std::size_t loaded_battery_bytes_ = 0;
     bool has_run_ = false;
+    bool battery_saved_for_exit_ = false;
     bool initialized_ = false, loaded_ = false, save_allowed_ = false, shutdown_ = false, variables_changed_ = false;
     static std::atomic<Session*> active_;
 };
