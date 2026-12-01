@@ -218,6 +218,23 @@ slot buttons. Per-game core settings can override the cabinet's DIP switches
 or leave them at the title's defaults. VS. System uses the usual per-profile
 save and settings folders. It needs no BIOS file.
 
+### Satellaview development builds
+
+Build the pinned Mesen-S core with `tools/build-retro-core.py mesens`.
+For a native build, pass `--platform ps5 --toolchain tools/retro-ps5.cmake`
+with the prepared SDK and set `NIGHTSHADE_ENABLE_MESENS=ON` for the OpenGL
+build. `NIGHTSHADE_MESENS_BUILD` can select a verified native object, build
+receipt and matching source archive in a different directory.
+
+Put `.bs` memory packs and Satellaview-slotted `.sfc` or `.smc` cartridges
+in `systems/satellaview/games` or a registered Satellaview folder. ZIP and
+7z archives can contain one matching cartridge or memory pack. For `.bs`
+files, add a user-supplied 1 MiB `BS-X.bin` to `systems/satellaview/bios`.
+Nightshade checks the size, cartridge header and reset vector before opening
+the pack. Slotted cartridges can load directly. Nightshade keeps SRAM and
+memory-pack flash writes in the game's profile save directory and leaves the
+original game or archive intact.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

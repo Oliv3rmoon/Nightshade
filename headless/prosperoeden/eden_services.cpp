@@ -1074,6 +1074,8 @@ std::vector<pe::ui::Game> EdenServices::games() {
         }
         const auto library = Nightshade::Systems::Scan(roots.roots, {}, &library_probes_);
         if (library_probes_.dirty()) (void)library_probes_.save(cache);
+        using Nightshade::Systems::System;
+        std::map<System, std::string> firmware_checks;
         for (const auto& entry : library.games) {
             pe::ui::Game game;
             game.name = entry.name;
@@ -1083,8 +1085,11 @@ std::vector<pe::ui::Game> EdenServices::games() {
             game.cover = SelectedCover(entry.key, entry.cover);
             game.system = entry.system;
             game.launch_problem = SystemEngineProblem(entry.system);
-            if (game.launch_problem.empty())
-                game.launch_problem = Nightshade::Systems::NativeSetupProblem(entry.system, Eden::kDataDir);
+            if (game.launch_problem.empty() && (entry.system != System::satellaview || entry.format == "BS")) {
+                auto [check, inserted] = firmware_checks.try_emplace(entry.system);
+                if (inserted) check->second = Nightshade::Systems::NativeSetupProblem(entry.system, Eden::kDataDir, entry.path);
+                game.launch_problem = check->second;
+            }
             games.push_back(std::move(game));
         }
         for (const auto& issue : library.issues) {
@@ -1264,7 +1269,7 @@ std::string EdenServices::game_launch_problem(const std::string& file) {
         return setup_.empty() ? std::string{} : SetupMessage(setup_);
     if (const auto problem = system_settings_problem(file); !problem.empty()) return problem;
     const auto identity = Nightshade::Systems::ParseKey(file);
-    return Nightshade::Systems::NativeSetupProblem(identity->system, Eden::kDataDir);
+    return Nightshade::Systems::NativeSetupProblem(identity->system, Eden::kDataDir, identity->relative);
 }
 
 std::string EdenServices::system_settings_problem(const std::string& file) {

@@ -74,6 +74,41 @@
         }
       ]
     },
+    "mesens": {
+      "repository": "https://github.com/libretro/Mesen-S.git",
+      "revision": "9e4fdeb9b336470bc96beb8765b2e79c86a2da1e",
+      "license": "GPL-3.0-or-later",
+      "license_file": "LICENSE",
+      "systems": [
+        "satellaview"
+      ],
+      "target": "mesens_libretro",
+      "build_system": "make",
+      "makefile": "Libretro/Makefile",
+      "make_options": {
+        "LTO": "false",
+        "NIGHTSHADE_MESENS_BS": "1"
+      },
+      "ps5_compile_options": {
+        "CXX": [
+          "-frtti"
+        ]
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/mesens-portable-build.patch",
+          "sha256": "36987daaba31fa0306e9c1eb69dcc343f16e0c3fea2607ef376aeca15975cdc8"
+        },
+        {
+          "path": "tools/retro-patches/mesens-satellaview-runtime.patch",
+          "sha256": "12cd11f61c2ccd0a8ad32f76f9f8209fb351d6987f860dd2659afac790d03e60"
+        },
+        {
+          "path": "tools/retro-patches/mesen-hqx-lazy-table.patch",
+          "sha256": "dcd776f43b51e203718c430c303513bc4383fd24ec7a1624cd5806421f8c0b4e"
+        }
+      ]
+    },
     "mgba": {
       "repository": "https://github.com/libretro/mgba.git",
       "revision": "7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6",
@@ -122,8 +157,7 @@
       "license": "GPL-3.0-or-later",
       "license_file": "LICENSE.txt",
       "systems": [
-        "snes",
-        "satellaview"
+        "snes"
       ],
       "target": "bsnes_libretro",
       "build_system": "make",

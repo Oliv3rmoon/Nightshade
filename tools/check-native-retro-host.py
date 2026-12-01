@@ -15,7 +15,8 @@ import tempfile
 from retro_host_archive import archive_objects
 
 root = Path(__file__).resolve().parents[1]
-systems = {"mgba": ["gb", "sgb"], "fceumm": ["nes", "fds"], "mesen": ["vs"], "bsnes": ["snes"], "melondsds": ["ds"],
+systems = {"mgba": ["gb", "sgb"], "fceumm": ["nes", "fds"], "mesen": ["vs"], "mesens": ["satellaview"],
+           "bsnes": ["snes"], "melondsds": ["ds"],
            "mupen64plus_next": ["n64"], "mednafen_vb": ["virtualboy"], "pokemini": ["pokemini"]}
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", type=Path)
@@ -32,7 +33,7 @@ objects = [args.ui_build / "obj" / ("pe_gfx_" + name + ".cpp.o") for name in gra
 if not args.core.is_file() or not all(p.is_file() for p in objects):
     parser.error("Build the host core and launcher preview first")
 bindings = "api_version init deinit set_environment set_video_refresh set_audio_sample set_audio_sample_batch set_input_poll set_input_state get_system_info get_system_av_info set_controller_port_device load_game unload_game run reset serialize_size serialize unserialize get_memory_data get_memory_size".split()
-if args.core_id == "bsnes":
+if args.core_id in {"bsnes", "mesens"}:
     bindings.append("nightshade_save_files")
 if args.core_id == "pokemini":
     bindings.append("nightshade_exit_save_ram")

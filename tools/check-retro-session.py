@@ -17,7 +17,9 @@ from retro_source import patch_identity
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", type=Path, help="path to the built libretro shared library")
-parser.add_argument("--core-id", choices=["mgba", "fceumm", "bsnes", "melondsds", "mesen"], default="mgba")
+checks = {"fceumm": "retro_nes_check.cpp", "bsnes": "retro_snes_check.cpp", "mgba": "retro_session_check.cpp",
+          "melondsds": "retro_ds_check.cpp", "mesen": "retro_vs_check.cpp", "mesens": "retro_satellaview_check.cpp"}
+parser.add_argument("--core-id", choices=checks, default="mgba")
 parser.add_argument("--host-architecture", choices=["arm64", "x86_64"],
                     help="Compile the macOS session check for this core architecture")
 parser.add_argument("--seven-zip", type=Path,
@@ -30,31 +32,31 @@ if args.host_architecture and sys.platform != "darwin":
 if args.ds_jit and args.core_id != "melondsds":
     parser.error("--ds-jit requires --core-id melondsds")
 if args.seven_zip and (args.core_id == "melondsds" or not args.seven_zip.is_file()):
-    parser.error("--seven-zip needs an existing archiver executable and a GB, NES, VS. System or SNES core")
+    parser.error("--seven-zip needs an existing archiver executable and a GB, NES, VS. System, SNES or Satellaview core")
 if not args.core.is_file():
     parser.error("build the host core with tools/build-retro-core.py first")
-if args.core_id == "mesen":
+receipt_bound = args.core_id in {"mesen", "mesens"}
+if receipt_bound:
     receipt_path = args.core.resolve().parent.parent / "build-receipt.json"
     if not receipt_path.is_file():
-        parser.error("the Mesen host library needs its adjacent Nightshade build receipt")
+        parser.error(f"the {args.core_id} host library needs its adjacent Nightshade build receipt")
     receipt = json.loads(receipt_path.read_text())
-    pin = json.loads((root / "tools/retro-cores.json").read_text())["cores"]["mesen"]
+    pin = json.loads((root / "tools/retro-cores.json").read_text())["cores"][args.core_id]
     identity = pin["revision"]
     if patches := pin.get("patches", []):
         chain = identity + "\n" + "".join(patch_identity(patch) for patch in patches)
         identity += "+" + hashlib.sha256(chain.encode()).hexdigest()[:16]
-    if (receipt.get("core") != "mesen" or receipt.get("platform") != "host" or
+    if (receipt.get("core") != args.core_id or receipt.get("platform") != "host" or
             receipt.get("revision") != pin["revision"] or receipt.get("build_identity") != identity or
             receipt.get("library_sha256") != hashlib.sha256(args.core.read_bytes()).hexdigest()):
-        parser.error("the library and receipt must match the pinned Mesen host core")
+        parser.error(f"the library and receipt must match the pinned {args.core_id} host core")
 includes = [os.environ.get("JSON_INCLUDE", ""), "/usr/include", "/usr/local/include", "/opt/homebrew/include"]
 include = next((p for p in includes if p and (Path(p) / "nlohmann/json.hpp").is_file()), None)
 if not include:
     parser.error("Set JSON_INCLUDE to the directory containing nlohmann/json.hpp")
 with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
     binary = Path(temp) / "session-check"
-    check = {"fceumm": "retro_nes_check.cpp", "bsnes": "retro_snes_check.cpp", "mgba": "retro_session_check.cpp",
-             "melondsds": "retro_ds_check.cpp", "mesen": "retro_vs_check.cpp"}[args.core_id]
+    check = checks[args.core_id]
     sources = ["headless/systems/catalog.cpp", "headless/systems/retro_session.cpp", "headless/systems/" + check,
                "headless/update_check/self_update_sha256.c"]
     command = [os.environ.get("CXX", "c++"), "-x", "c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-g",
@@ -73,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
     run = [str(binary), str(args.core.resolve()), str(Path(temp) / "fixtures")]
     if args.ds_jit:
         run.append(args.ds_jit)
-    if args.core_id == "mesen":
+    if receipt_bound:
         run.append(identity)
     if args.seven_zip:
         fixtures = Path(temp) / "archive-input"
