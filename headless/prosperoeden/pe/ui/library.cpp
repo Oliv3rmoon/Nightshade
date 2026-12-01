@@ -768,6 +768,8 @@ void Launcher::draw_library(Canvas &c)
         // (With high contrast the panel is solid, and of its own colour: glass() in widgets.cpp.)
         const Color ground = look().high_contrast ? gfx::mix(t.scrim, t.panel, 0.4f) : t.panel.with_alpha(0.97f);
         list.gradient_rect({band.x, band.y + 40.0f, band.w, band.h - 39.0f}, 0.0f, ground.with_alpha(0.0f), ground);
+        if (!remote)
+            cover_case(c, game->cover, {band.x + band.w - 142.0f, band.y + 18.0f, 110.0f, 110.0f});
     }
     list.push_transform(1.0f, 0.0f, 0.0f, 0.0f, (1.0f - shown) * 10.0f * motion());
     kicker(c, tr("GAME DETAILS"), x, baseline(kDetail.y + 162.0f, 30.0f, t.size_small), t.accent, width);

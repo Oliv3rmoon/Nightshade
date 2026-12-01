@@ -469,7 +469,8 @@ includes this adapter.
 The Linux x86_64 assessment runs the original Ripple Lights application through
 the Nightshade libretro session. It checks the 960×544 OpenGL frame, Cross input,
 cleanup, and preservation of the frontend's graphics state. Ripple Lights needs
-no Vita firmware. PS5 playback remains planned.
+no Vita firmware. The opt-in Vita3K adapter passed the PS5 SDK build and link
+checks. Console playback remains in development.
 
 Build the diagnostic with [VitaSDK](https://docs.vitasdk.org/) and CMake.
 
@@ -512,7 +513,7 @@ firmware absent. It passed mapped Cross input, framebuffer change, storage
 isolation, close and reopen, and frontend graphics state restoration. Native
 PS5 playback remains in development.
 
-[Reproduce the guest run, bridge checks, and host core build](../tools/vita-interpreter-probe/README.md).
+[Reproduce the guest run, bridge checks, host build, and PS5 SDK link](../tools/vita-interpreter-probe/README.md).
 
 ### Wii U homebrew host assessment
 
@@ -536,6 +537,26 @@ The test checks the binary digest and selects the PowerPC interpreter.
 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-session.py \
   /path/to/parallel_gx2_libretro.so --core-id cemu --wiiu-rpx build/wiiu-diagnostic/prism-crossing.rpx \
   --wiiu-wuhb build/wiiu-diagnostic/prism-crossing.wuhb
+```
+
+The standalone Cemu SDK check cross-compiles the six PowerPC interpreter
+sources and the diagnostic's interpreter-only configuration. Its PS5 ELF
+links real scalar and paired-single arithmetic handlers with the ordinary
+SDK. The Linux check runs the same handlers and verifies the resulting CPU
+state. The standalone Wii U engine and console launch remain planned.
+
+Use Clang/LLVM 18 on Linux x86-64, the ordinary PS5 SDK and application
+PIE linker script, and the pacbrew 0.40.2 homebrew prefix for GLM and fmt
+headers. The script verifies the three upstream source archives by SHA-256.
+[Cemu source](https://codeload.github.com/cemu-project/Cemu/tar.gz/cc6fea125a5d4f559c662d13c5f4af0b6dd0876f) ·
+[Boost 1.90.0](https://github.com/boostorg/boost/releases/download/boost-1.90.0/boost-1.90.0-b2-nodocs.tar.xz) ·
+[Vulkan-Headers](https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/01393c3df0e5285b54ee6527466513f9e614be94)
+
+```sh
+mkdir -p build
+bash tools/wiiu-diagnostic/check-cemu-sdk.sh "$CEMU_ARCHIVE" "$BOOST_ARCHIVE" \
+  "$VULKAN_HEADERS_ARCHIVE" "$PACBREW_PREFIX" "$PS5_PAYLOAD_SDK" \
+  "$PS5_APPLICATION_PIE" build/wiiu-cemu-sdk
 ```
 
 ### GameCube and Wii homebrew host assessment

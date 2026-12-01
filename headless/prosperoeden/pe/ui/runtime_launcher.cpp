@@ -192,6 +192,7 @@ struct RuntimeLauncher::Impl {
     Services& services; Textures& covers; Fonts fonts; gfx::GlBatch& batch; audio::Mixer* mixer;
     std::function<void(gfx::Font&)> configure_font;
     std::string data_root, active = "builtin", last_error, next_id, selected, discovery_error, discovery_report;
+    std::string selected_cover;
     std::unique_ptr<Launcher> builtin; std::unique_ptr<Pack> pack;
     // Mixer clip references remain valid until the frontend has stopped its audio thread.
     std::vector<std::unique_ptr<Pack>> retired;
@@ -575,8 +576,9 @@ struct RuntimeLauncher::Impl {
             // A game on download sources only starts when a source of it sends it to be played where it lies (play_file).
             const auto& g=game(args); const std::string file=play_file(g); if(file.empty() || !launch_available(services,file) || launch.value("stage","idle")!="idle") throw std::runtime_error("Game cannot start now");
             launch_file=file; launch_profile=current_profile(); sync_started=false; launch={{"stage",services.save_sync_wanted(file)?"syncing":"ready"},{"game",g.file},{"title",g.name}};
+            selected_cover = services.launch_cover(file, g.cover);
         }
-        else if (name == "launch.cancel") { services.stop_save_sync(); launch={{"stage","idle"}}; launch_file.clear(); }
+        else if (name == "launch.cancel") { services.stop_save_sync(); launch={{"stage","idle"}}; launch_file.clear(); selected_cover.clear(); }
         else if (name == "launch.commit") { if(launch.value("stage","idle")!="ready" || launch_profile!=current_profile()) throw std::runtime_error("Launch is not ready"); selected=commit_launch(services,launch_file); if(selected.empty()) throw std::runtime_error("Game or room state changed before launch"); launch["stage"]="committed"; }
         else if (name == "update.start") { if(!offer.value("installable",false)) throw std::runtime_error("Update is not installable"); ok=services.start_update(); }
         else if (name == "update.cancel") { services.cancel_update(); services.finish_update(); }
@@ -818,6 +820,7 @@ bool RuntimeLauncher::done()const{
     return true;
 }
 const std::string& RuntimeLauncher::selected_game()const{return impl_->builtin?impl_->builtin->selected_game():impl_->selected;}
+const std::string& RuntimeLauncher::selected_cover() const { return impl_->builtin ? impl_->builtin->selected_cover() : impl_->selected_cover; }
 bool RuntimeLauncher::system_settings_requested()const{return impl_->builtin && impl_->builtin->system_settings_requested();}
 bool RuntimeLauncher::frame_resume_requested() const {
     return impl_->builtin && impl_->builtin->frame_resume_requested();

@@ -1091,6 +1091,7 @@ class Services
     }
 
     // ---- images ----
+    virtual std::string launch_cover(const std::string&, const std::string& listed) { return listed; }
     virtual std::string ready_cover(const std::string& reference) { return reference; }
     virtual bool load_image(const std::string &path, gfx::Image *image) = 0;
 };

@@ -54,6 +54,8 @@ file and reopen Nightshade to turn downloads off.
 Nightshade uses manual art first, then local artwork extracted from the game or
 stored beside it. When a card without artwork is shown, a worker checks the
 cache and requests the cover if needed. The cover appears when it is ready.
+Launching a game puts its cover first in the queue. Artwork that is ready at
+launch also appears during Switch loading or in the classic pause menu.
 
 The provider returns a PNG or JPEG no larger than 4 MiB from one of these paths.
 

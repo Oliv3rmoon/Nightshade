@@ -2191,6 +2191,41 @@ bool EdenServices::delete_game(const pe::ui::Game& game, std::string* message) {
     return true;
 }
 
+std::string EdenServices::launch_cover(const std::string& file, const std::string& listed) {
+    if (!Eden::FilesystemAccess() || file.empty()) return {};
+    if (auto manual = SelectedCover(file, {}); !manual.empty()) return manual;
+
+    using Nightshade::Systems::System;
+    using namespace Nightshade::AutomaticCovers;
+    const auto first = [&](std::string reference) {
+        if (automatic_covers_ && reference.starts_with(kReference)) automatic_covers_->Ready(reference, true);
+        return reference;
+    };
+    if (Nightshade::Systems::IsSystemKey(file)) {
+        const auto game = Nightshade::Systems::Resolve(file, LibraryRootsSnapshot().roots);
+        return game ? first(CoverFor(file, game->cover, game->system, game->path)) : std::string{};
+    }
+    Eden::Remote::Game streamed;
+    if (StreamedGameOf(file, &streamed)) return streamed.cover;
+    if (!Eden::ValidRomPath(file)) return {};
+    const auto embedded = CoverPath(file);
+    if (IsFile(embedded)) return embedded;
+    if (!automatic_covers_) return {};
+    if (listed == std::string(kReference) + file) return first(listed);
+
+    // A foreground choice never waits for the library scanner or reparses ROM metadata.
+    const auto path = Eden::GamesPath("roms/" + file);
+    std::uint64_t title_id = 0;
+    {
+        const std::unique_lock lock(bridge_, std::try_to_lock);
+        if (!lock.owns_lock()) return {};
+        const auto found = switch_metadata_.find(path);
+        if (found != switch_metadata_.end() && Nightshade::Systems::FileStamp::Read(path, true) == found->second.stamp)
+            title_id = found->second.title_id;
+    }
+    return title_id ? first(CoverFor(file, {}, System::switch1, path, title_id)) : std::string{};
+}
+
 std::string EdenServices::ready_cover(const std::string& reference) {
     if (!reference.starts_with(Nightshade::AutomaticCovers::kReference)) return reference;
     return automatic_covers_ ? automatic_covers_->Ready(reference) : std::string{};

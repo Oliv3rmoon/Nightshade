@@ -176,7 +176,8 @@ int SaveCapture(const std::string& path, int width, int height) {
 #endif
 
 std::string RunApp(const std::string& launch_error, bool first_start, Eden::Multiplayer::RoomClient& rooms,
-                   bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report, bool* resume_frame) {
+                   bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report, bool* resume_frame,
+                   std::string* selected_cover) {
     const auto opened = Clock::now();
     // What Settings > Video asks for, and what opened.
     int output = std::clamp(Eden::LoadPreferences().output, 0, static_cast<int>(std::size(Eden::kOutputKeys)) - 1);
@@ -466,6 +467,7 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
         }
         // Let the last sound end (the screen is already dark), then give everything back.
         for (int wait = 0; audio_ready && wait < 60 && mixer->active_voices() > 0; ++wait) sceKernelUsleep(10000);
+        if (selected_cover && !selected_game.empty()) *selected_cover = services.ready_cover(launcher.selected_cover());
         audio.stop();
         if (input_ready) radio_input_shutdown();
         textures.release();
@@ -480,10 +482,12 @@ std::string RunApp(const std::string& launch_error, bool first_start, Eden::Mult
 } // namespace
 
 std::string SelectProsperoEdenGame(Eden::Multiplayer::RoomClient& rooms, const std::string& launch_error,
-                                 bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report, bool* resume_frame) {
+                                 bool* system_settings, std::optional<Nightshade::Compatibility::Draft> report, bool* resume_frame,
+                                 std::string* selected_cover) {
     if (system_settings) *system_settings = false;
     if (resume_frame) *resume_frame = false;
+    if (selected_cover) selected_cover->clear();
     // The first time is the app opening; afterwards the launcher returns from a game.
     static bool first_start = true;
-    return RunApp(launch_error, std::exchange(first_start, false), rooms, system_settings, report, resume_frame);
+    return RunApp(launch_error, std::exchange(first_start, false), rooms, system_settings, report, resume_frame, selected_cover);
 }

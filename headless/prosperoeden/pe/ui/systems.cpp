@@ -212,7 +212,9 @@ void Launcher::draw_system_game(Canvas& c, float opened) {
     const Rect panel{300.0f, 170.0f, 1320.0f, 720.0f};
     c.list.push_opacity(opened);
     glass(c, panel, t.radius_card, t.panel.with_alpha(0.98f), t.accent.with_alpha(0.5f), 1.0f);
-    cover(c, game.cover, {350.0f, 260.0f, 300.0f, 300.0f}, t.radius_card, 1.0f);
+    const Rect art{350.0f, 260.0f, 300.0f, 300.0f};
+    if (!cover_case(c, game.cover, art))
+        cover(c, game.cover, art, t.radius_card, 1.0f);
     text_fit(c, game.name, 700.0f, 270.0f, 40.0f, t.title, 850.0f);
     const auto& system = Nightshade::Systems::Describe(game.system);
     text_fit(c, std::string(system.name) + "  /  " + game.format + "  /  " + tr(SystemStatusText(system.status)),

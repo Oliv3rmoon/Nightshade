@@ -101,7 +101,7 @@ void CompatibilityPrompt::Draw(gfx::DrawList& list, const Fonts& fonts) const {
         float size = text_size(nominal);
         const float measured = fonts.font->measure(line, size);
         if (measured > width) size *= width / measured;
-        list.text(*fonts.font, fonts.texture, line, x, y, size, look().high_contrast ? gfx::Color::rgb(0xffffff) : color);
+        list.text(*fonts.font, fonts.texture, line, x, y, size, look().high_contrast ? theme.text : color);
     };
     const float left = kPanel.x + 48, width = kPanel.w - 96;
     text(tr("Compatibility report"), left, 171, 44, theme.title, width);

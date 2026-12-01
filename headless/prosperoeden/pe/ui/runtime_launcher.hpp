@@ -23,6 +23,7 @@ public:
     int output() const;
     bool done() const;
     const std::string& selected_game() const;
+    const std::string& selected_cover() const;
     bool system_settings_requested() const;
     bool frame_resume_requested() const;
     void set_font_texture(std::uint32_t);

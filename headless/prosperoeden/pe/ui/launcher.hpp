@@ -84,6 +84,7 @@ class Launcher
     {
         return selected_game_;
     }
+    const std::string &selected_cover() const { return launch_cover_; }
     bool system_settings_requested() const { return system_settings_requested_; }
     bool frame_resume_requested() const { return frame_resume_requested_; }
     bool managing_game_folders() const { return modal_ == Modal::game_folders; }
