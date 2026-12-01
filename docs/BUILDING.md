@@ -235,6 +235,28 @@ the pack. Slotted cartridges can load directly. Nightshade keeps SRAM and
 memory-pack flash writes in the game's profile save directory and leaves the
 original game or archive intact.
 
+### PlayStation development builds
+
+Build the pinned SwanStation core with `tools/build-retro-core.py swanstation`.
+For a native build, pass `--platform ps5 --toolchain tools/retro-ps5.cmake`
+and set `NIGHTSHADE_ENABLE_SWANSTATION=ON` for the OpenGL build. Use
+`NIGHTSHADE_SWANSTATION_BUILD` to select another verified core build directory.
+
+Put `.cue`, `.chd` or `.pbp` files in `systems/ps1/games` or a registered
+PlayStation folder. A CUE sheet uses `BINARY` tracks in its own directory or
+subdirectories. Keep the sheet and tracks together. Nightshade hashes the
+disc and its referenced tracks in chunks, and the emulator reads the original
+files by path. A CUE track appears in the library through its sheet. Nightshade
+opens the first disc in a PBP and currently has no disc-swap controls.
+Games that require SBI subchannel files are unsupported in this build.
+
+The core runs with a CPU interpreter, a software renderer and one
+Nightshade-managed memory card for each game and profile. The bundled OpenBIOS
+provides a fallback boot ROM. Optional user-provided regional `scph5500.bin`,
+`scph5501.bin` or `scph5502.bin` files belong in `systems/ps1/bios`. The PC
+diagnostic verified disc gameplay with its own test firmware. Booting games
+with the bundled OpenBIOS still needs verification.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

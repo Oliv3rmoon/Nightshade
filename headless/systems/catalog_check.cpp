@@ -8,6 +8,7 @@
 #define NIGHTSHADE_CORE_BSNES 1
 #define NIGHTSHADE_CORE_MESEN 1
 #define NIGHTSHADE_CORE_MESENS 1
+#define NIGHTSHADE_CORE_SWANSTATION 1
 #define NIGHTSHADE_CORE_MEDNAFEN_VB 1
 #define NIGHTSHADE_CORE_POKEMINI 1
 #include "catalog.h"
@@ -87,7 +88,7 @@ static void PlannedSystems(const fs::path& base) {
     // Even with every engine compiled in, only the integrated systems can start.
     const std::set<System> runnable{System::n64, System::nds, System::gb, System::gbc, System::gba, System::sgb,
                                     System::nes, System::fds, System::snes, System::vs, System::satellaview,
-                                    System::virtualboy, System::pokemini};
+                                    System::virtualboy, System::pokemini, System::ps1};
     for (const auto& d : kSystems) {
         assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
         if (runnable.contains(d.system)) assert(d.status == Status::development);
@@ -513,7 +514,7 @@ static void IncrementalProbes(const fs::path& base) {
 static void DeferredCatalogSystems(const fs::path& base) {
     struct Fixture { System system; const char* id; const char* filename; };
     constexpr Fixture fixtures[]{
-        {System::ps1, "ps1", "Example.CUE"}, {System::psp, "psp", "Example.ISO"},
+        {System::psp, "psp", "Example.ISO"},
         {System::genesis, "genesis", "Example.MD"}, {System::mastersystem, "mastersystem", "Example.SMS"},
         {System::gamegear, "gamegear", "Example.GG"}, {System::segacd, "segacd", "Example.CHD"},
         {System::saturn, "saturn", "Example.CCD"}, {System::dreamcast, "dreamcast", "Example.GDI"},
@@ -531,7 +532,6 @@ static void DeferredCatalogSystems(const fs::path& base) {
         roots.push_back({fixture.system, "usb", path.string()});
         expected.insert(Key({fixture.system, "usb", fixture.filename}));
     }
-    Put(base / "ps1/games/Example.BIN"); // track beside the cue is not a second entry
     Put(base / "dreamcast/games/Example.RAW"); // track beside the gdi
     const auto before = Tree(base);
     const auto scanned = Scan(roots);
@@ -543,6 +543,28 @@ static void DeferredCatalogSystems(const fs::path& base) {
     }
     assert(expected.empty() && Tree(base) == before);
     assert(!AcceptsArchiveMember(System::neogeo, "Example.bin")); // a set stays an archive
+}
+
+static void PlayStationCatalog(const fs::path& base) {
+    const auto ps1 = base / "ps1";
+    const auto ps2 = base / "ps2";
+    Put(ps1 / "First.CUE", "FILE \"First.BIN\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n");
+    Put(ps1 / "First.BIN");
+    Put(ps1 / "Second.CHD");
+    Put(ps1 / "Third.PBP");
+    Put(ps1 / "Unsupported.zip");
+    Put(ps2 / "Owned.CHD");
+    const std::vector<Root> roots{{System::ps1, "ps1", ps1.string()}, {System::ps2, "ps2", ps2.string()}};
+    const auto scanned = Scan(roots);
+    assert(scanned.issues.empty() && scanned.games.size() == 4);
+    std::set<std::string> expected{Key({System::ps1, "ps1", "First.CUE"}), Key({System::ps1, "ps1", "Second.CHD"}),
+                                   Key({System::ps1, "ps1", "Third.PBP"}), Key({System::ps2, "ps2", "Owned.CHD"})};
+    for (const auto& game : scanned.games) {
+        const auto resolved = Resolve(game.key, roots);
+        assert(resolved && resolved->path == game.path && expected.erase(game.key) == 1);
+    }
+    assert(expected.empty() && Describe(System::ps1).core == "swanstation");
+    assert(NativeSetupProblem(System::ps1, base.string()).empty()); // OpenBIOS is bundled with the core
 }
 
 static void ClassicFirmware(const fs::path& base) {
@@ -803,6 +825,7 @@ int main(int argc, char** argv) {
     assert(!ParseConfiguration(twice, base.string()).error.empty());
     PlannedSystems(base);
     DeferredCatalogSystems(base / "deferred");
+    PlayStationCatalog(base / "playstation");
     ClassicFirmware(base / "firmware");
     AdditionalCatalogFormats(base);
     ArchiveCatalogFormats(base);

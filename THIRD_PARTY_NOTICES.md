@@ -3,38 +3,11 @@
 ProsperoEden is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). It
 builds on the following projects, each under its own license.
 
-## Launcher, catalog, and diagnostics source notices
+## Launcher, catalog, filters, and diagnostics
 
-- **[PlayTendoh](https://github.com/premohq/PlayTendoh)** by premohq and
-  contributors, GPL-3.0-or-later. The following adaptations use source from
-  [404d32e20a9d418aecf64cfe1038e067ba2bb421](https://github.com/premohq/PlayTendoh/commit/404d32e20a9d418aecf64cfe1038e067ba2bb421):
-  - `port/app/media_folders.h` in `headless/systems/frontend_media.h`.
-  - The disc header probe from `port/retro/library.cpp` in
-    `headless/systems/optical_disc.h`.
-  - Classic archive extension rules and the bounded ZIP filename probe from
-    `port/retro/library.cpp` in `headless/systems/catalog.cpp`, originating in
-    [2c4c55126ffdc24f27f01ee66bb07d3b8adc91e8](https://github.com/premohq/PlayTendoh/commit/2c4c55126ffdc24f27f01ee66bb07d3b8adc91e8).
-  - Folder containment and registered-root precedence from
-    [`port/app/found_folders.h`](https://github.com/premohq/PlayTendoh/blob/7814ac7c9fab8f8675e74f7112b3e24d67790d81/port/app/found_folders.h)
-    adapted in `headless/systems/discovery.cpp`.
-  - Incremental ROM header checks and the cache record layout from
-    [`port/app/discovery.cpp`](https://github.com/premohq/PlayTendoh/blob/2da3a423ebdd353d4c7eafa3acc7822686a70722/port/app/discovery.cpp)
-    adapted in `headless/systems/probe_cache.h`, `headless/systems/catalog.cpp`,
-    and `headless/prosperoeden/eden_services.cpp`.
-  - Case-insensitive Wii U folder lookup from
-    `patches/cemu/0053-PS5-a-game-whose-Code-Content-and-Meta-have-capitals.patch`
-    in `headless/systems/catalog.cpp`.
-  - Accessibility rules from `port/app/menu_access.h` and
-    `port/app/menu_canvas.h` in `headless/systems/pause_menu_access.h` and
-    `headless/systems/native_session.cpp`.
-  - Symbol parsing and function-range lookup in `tools/symbolize-crash.py`, adapted from
-    [`tools/triage/symbols.py` at `1bd959a97f74f41cfbe73b754863f63d4da2dcb6`](https://github.com/premohq/PlayTendoh/blob/1bd959a97f74f41cfbe73b754863f63d4da2dcb6/tools/triage/symbols.py).
-  - The heap-backed HQX filter table in `tools/retro-patches/mesen-hqx-lazy-table.patch`, from
-    [the Mesen HQX patch at `3bdea3d0be61f9f3ef7982f8df7b1b2fd616f29b`](https://github.com/premohq/PlayTendoh/blob/3bdea3d0be61f9f3ef7982f8df7b1b2fd616f29b/patches/libretro/Mesen/0001-HQX-its-RGB-to-YUV-table-on-the-heap.patch).
-  - The corresponding heap-backed HQX table in Mesen-S, from
-    [the Mesen-S HQX patch at `3bdea3d0be61f9f3ef7982f8df7b1b2fd616f29b`](https://github.com/premohq/PlayTendoh/blob/3bdea3d0be61f9f3ef7982f8df7b1b2fd616f29b/patches/libretro/Mesen-S/0001-HQX-its-RGB-to-YUV-table-on-the-heap.patch).
-  Nightshade modified these sources through 30 November 2026. The adaptations
-  are distributed under GPL-3.0-or-later with the notice in [LICENSE](LICENSE).
+Portions copyright the PlayTendoh contributors. Nightshade modified these
+portions through 30 November 2026. They are distributed under GPL-3.0-or-later.
+See [LICENSE](LICENSE) for the license and warranty terms.
 
 ## Emulator
 
@@ -76,6 +49,18 @@ builds on the following projects, each under its own license.
   source archive, patches and build recipes in its matching source distribution.
   This adapter currently enables SNES only; the bundled SGB implementation is not
   exposed as a supported Nightshade system.
+- **[SwanStation](https://github.com/libretro/swanstation)** by the SwanStation
+  and DuckStation contributors, GPL-3.0-only. The optional PlayStation adapter uses
+  the revision and Nightshade patches recorded in `tools/retro-cores.json`.
+  Preserve `LICENSE`, source copyright notices and notices for bundled
+  dependencies. The bundled OpenBIOS is MIT-licensed, copyright 2019 the
+  PCSX-Redux authors. Preserve `dep/openbios/LICENSE.txt` and its source.
+  The PS5 portability work draws on the public Mandrake build at
+  [`14431b0a`](https://github.com/Oliv3rmoon/Mandrake/tree/14431b0a026041fdd4dfe280ba8cc57ca315ea77),
+  including `tools/patches/SSPS5.patch`, `tools/swanstation-archive.mk` and
+  `tools/build-swanstation.sh`.
+  Distribute the matching core source archive, patches and build inputs with
+  builds that include the core.
 - **[Mesen-S](https://github.com/libretro/Mesen-S)** by M. Bibaud (Sour) and
   contributors, GPL-3.0-or-later. The optional Satellaview adapter uses the
   pinned revision and Nightshade patches in `tools/retro-cores.json`. Keep its

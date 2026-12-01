@@ -1,0 +1,69 @@
+diff --git a/Makefile.libretro b/Makefile.libretro
+index bd88a2f142a1d5432bdda8dd6980146c6e8549eb..c1711e9488ef17f594f178e4bb1443fff6da24b0 100644
+--- a/Makefile.libretro
++++ b/Makefile.libretro
+@@ -76,7 +76,7 @@ CPU_ARCH ?=
+ 
+ ifeq ($(CPU_ARCH),)
+    ifeq ($(platform), osx)
+-      ifeq ($(arch),arm64)
++      ifneq (,$(filter arm64,$(arch) $(shell uname -m)))
+          CPU_ARCH := aarch64
+       else
+          CPU_ARCH := x64
+@@ -469,10 +469,12 @@ SOURCES_C += \
+ # dep/xxhash
+ # ---------------------------------------------------------------------
+ SOURCES_C += $(XXHASH_DIR)/src/xxhash.c
++ifneq ($(STATIC_LINKING),1)
+ ifneq (,$(filter $(CPU_ARCH),x86 x64))
+    SOURCES_C += $(XXHASH_DIR)/src/xxh_x86dispatch.c
+    FLAGS += -DXXH_X86DISPATCH_ALLOW_AVX
+ endif
++endif
+ 
+ # ---------------------------------------------------------------------
+ # dep/libchdr (and bundled lzma / miniz / zstd)
+@@ -574,6 +576,10 @@ FLAGS += \
+    -DGIT_HASH='"$(GIT_HASH)"' \
+    -DBUILD_DATE='"$(BUILD_DATE)"'
+ 
++ifeq ($(NIGHTSHADE_SWANSTATION),1)
++   FLAGS += -DNIGHTSHADE_SWANSTATION=1
++endif
++
+ # File mapping backs RETRO_VFS_FILE_ACCESS_HINT_FREQUENT_ACCESS (and
+ # filestream_get_mapped_ptr): mmap() on POSIX platforms, CreateFileMapping
+ # on Windows (automatic under _WIN32, no define needed).  Mirrors the
+@@ -709,9 +715,18 @@ $(SRC_LIBRETRO_DIR)/version.h:
+ # place but does not need to be rebuilt when their contents change.
+ $(OBJECTS): | $(SRC_DIR)/config.h $(SRC_LIBRETRO_DIR)/version.h
+ 
++ifeq ($(STATIC_LINKING),1)
++# The SDK omits AVX-512 intrinsics. Use the non-dispatching xxHash definitions.
++$(CORE_SRC_DIR)/texture_replacements.o: CXXFLAGS += -DXXH_X86DISPATCH_H_13563687684
++# The SDK exposes CLOCK_REALTIME only from the newer POSIX profile.
++$(LIBRETRO_COMM_DIR)/rthreads/retro_eventcount.o $(LIBRETRO_COMM_DIR)/rthreads/rthreads.o: CFLAGS += -D_POSIX_C_SOURCE=200112L
++$(TARGET): $(OBJECTS)
++	$(AR) rcs $@ $(OBJECTS)
++else
+ $(TARGET): $(OBJECTS)
+ 	@echo "LD $@"
+ 	$(LD) -o $@ $(OBJECTS) $(LDFLAGS)
++endif
+ 
+ %.o: %.cpp
+ 	@if [ "$(SILENT)" != "1" ]; then echo "CXX $<"; fi
+diff --git a/src/common/file_system.cpp b/src/common/file_system.cpp
+index 014ebdbc0195151601f67d8cf662aec228b17abb..bec5f55eb5c2a08a6ec4107b7550fadf674c105a 100644
+--- a/src/common/file_system.cpp
++++ b/src/common/file_system.cpp
+@@ -591,7 +591,7 @@ bool FindFiles(const char* Path, const char* Pattern, uint32_t Flags, FindResult
+ RFILE* OpenMappableRFile(const char* filename)
+ {
+    return filestream_open(filename, RETRO_VFS_FILE_ACCESS_READ,
+-         RETRO_VFS_FILE_ACCESS_HINT_FREQUENT_ACCESS);
++         RETRO_VFS_FILE_ACCESS_HINT_NONE);
+ }
+ 
+ const uint8_t* GetMappedView(RFILE* fp, int64_t* size)

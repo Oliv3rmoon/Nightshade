@@ -10,6 +10,7 @@
 #include "diagnostic_ds.h"
 #include "diagnostic_n64.h"
 #include "diagnostic_pokemini.h"
+#include "diagnostic_ps1.h"
 #include "diagnostic_vs.h"
 #ifdef NIGHTSHADE_CORE_MEDNAFEN_VB
 #include "diagnostic_vb.h"
@@ -107,6 +108,18 @@ void Capture(const std::string& name) {
     if (name == "BS01-gameplay") {
         const auto* center = pixels.data() + (360 * 1280 + 640) * 4;
         assert(center[2] > center[0] + 30 && center[2] > center[1] + 30);
+    }
+    if (name == "PS101-gameplay" || name == "PS102-controller") {
+        const bool pressed = name == "PS102-controller";
+        unsigned matching = 0;
+        for (unsigned y = 150; y < 355; y += 4) {
+            for (unsigned x = 475; x < 800; x += 4) {
+                const auto* color = pixels.data() + (y * 1280 + x) * 4;
+                matching += pressed ? color[1] > 130 && color[0] < 120 && color[2] < 120 :
+                                      color[0] > 130 && color[1] < 110 && color[2] < 110;
+            }
+        }
+        assert(matching > 100);
     }
     stbi_flip_vertically_on_write(1);
     assert(stbi_write_png((output_path + "/" + name + ".png").c_str(), 1280, 720, 4, pixels.data(), 1280*4));
@@ -387,6 +400,9 @@ int main(int argc, char** argv) {
     pokemini_mode = true;
     const auto rom = Nightshade::Retro::Test::DiagnosticPokeMini();
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::pokemini));
+#elif defined(NIGHTSHADE_CORE_SWANSTATION)
+    const std::string system = "ps1", core = "swanstation";
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::ps1));
 #else
     const std::string system = argv[3], core = "mgba";
     sgb_mode = system == "sgb";
@@ -394,13 +410,18 @@ int main(int argc, char** argv) {
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::gb));
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::sgb));
 #endif
+#ifdef NIGHTSHADE_CORE_SWANSTATION
+    const std::string filename = "diagnostic.cue";
+    const auto rom_path = Nightshade::Retro::Test::WritePs1DiagnosticDisc(output_path).string();
+#else
     const auto filename = "diagnostic." + (sgb_mode ? "gb" : vs_mode ? "nes" : satellaview_mode ? "bs" : pokemini_mode ? "min" : vb_mode ? "vb" : ds_mode ? "nds" : snes_mode ? "sfc" : system);
     const auto rom_path = output_path + "/" + filename;
     { std::ofstream file(rom_path, std::ios::binary); file.write(reinterpret_cast<const char*>(rom.data()), rom.size()); }
+#endif
     Nightshade::Systems::Game game;
     game.system = Nightshade::Systems::Find(system)->system;
     game.name = "Nightshade diagnostic cartridge";
-    const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode ? filename : "diagnostic." + system;
+    const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode || system == "ps1" ? filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
     if (core == "mgba") Nightshade::Systems::ApplyMgbaDefaults(game.system, launch);
@@ -500,6 +521,59 @@ int main(int argc, char** argv) {
         if (!error.empty()) std::cerr << error << '\n';
         assert(error.empty() && swaps > (scripted_buttons.empty() ? 30u : 0u) && remembered > 0);
     };
+#ifdef NIGHTSHADE_CORE_SWANSTATION
+    {
+        using namespace ps5::pad;
+        using namespace Nightshade::Retro::Test;
+        namespace fs = std::filesystem;
+        WritePs1DiagnosticBios(fs::path(launch.system_directory) / "scph5501.bin");
+        const auto api = Nightshade::Systems::CoreApi(core);
+        const auto memory = [&] {
+            auto* ram = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+            assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 2 * 1024 * 1024);
+            assert(ram[kPs1BootMarker] == 'N' && ram[kPs1BootMarker + 1] == 'S' &&
+                   ram[kPs1BootMarker + 2] == 'D' && ram[kPs1BootMarker + 3] == '1');
+            return ram;
+        };
+        scripted_buttons.resize(105);
+        const auto button = [&](unsigned frame, std::uint32_t value) { scripted_buttons.at(frame - 1) = value; };
+        scripted_actions[75] = [&] {
+            assert(memory()[kPs1PadMarker] == 0x40);
+            auto* card = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SAVE_RAM));
+            assert(card && api.get_memory_size(RETRO_MEMORY_SAVE_RAM) == 128 * 1024);
+            card[0x2800] = 0x67;
+            memory()[kPs1StateMarker] = 0x35;
+        };
+        for (unsigned frame = 77; frame < 84; ++frame) button(frame, kButtonCross);
+        scripted_actions[80] = [&] { assert(memory()[kPs1PadMarker] == 0); };
+        scripted_captures = {{75, "PS101-gameplay"}, {81, "PS102-controller"}, {90, "PS103-pause"}, {98, "PS104-restored-state"}};
+        button(89, kButtonTouchPad | kButtonL1);
+        button(91, kButtonDown);
+        button(93, kButtonCross);
+        button(95, kButtonDown);
+        scripted_actions[95] = [&] { memory()[kPs1StateMarker] = 0x87; };
+        button(97, kButtonCross);
+        scripted_actions[98] = [&] { assert(memory()[kPs1StateMarker] == 0x35); };
+        button(99, kButtonDown);
+        button(101, kButtonCross);
+        run();
+        assert(poll_count == 101 && swaps > 90 && remembered == 1 && audio_energy > 10000);
+        bool found_card = false, found_state = false;
+        for (const auto& entry : fs::directory_iterator(launch.save_directory)) {
+            const auto extension = entry.path().extension();
+            if (extension == ".state0") found_state = true;
+            if (extension != ".srm") continue;
+            assert(!found_card && fs::file_size(entry.path()) == 128 * 1024);
+            std::ifstream card(entry.path(), std::ios::binary);
+            card.seekg(0x2800);
+            assert(card.get() == 0x67);
+            found_card = true;
+        }
+        assert(found_card && found_state);
+        std::cout << "PASS: PlayStation production presenter disc execution, Cross, audio, pause, save/restore and memory card\n";
+        return 0;
+    }
+#endif
     run();
     assert(poll_count == (disk_mode ? 76 : 43) && audio_energy > 10000);
     if (sgb_mode) std::cout << "PASS: Super Game Boy palette and bordered gameplay use the production launch defaults\n";

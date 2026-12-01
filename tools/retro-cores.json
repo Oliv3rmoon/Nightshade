@@ -1,6 +1,48 @@
 {
   "version": 1,
   "cores": {
+    "swanstation": {
+      "repository": "https://github.com/libretro/swanstation.git",
+      "revision": "631f0fb31b809e0f889d7c551fe695788e39c1d3",
+      "license": "GPL-3.0-only",
+      "license_file": "LICENSE",
+      "systems": [
+        "ps1"
+      ],
+      "target": "swanstation_libretro",
+      "build_system": "make",
+      "makefile": "Makefile.libretro",
+      "make_options": {
+        "NIGHTSHADE_SWANSTATION": "1",
+        "WITH_RECOMPILER": "0",
+        "WITH_MMAP_FASTMEM": "0",
+        "LINK_STATIC_LIBCPLUSPLUS": "0"
+      },
+      "ps5_make_options": {
+        "CPU_ARCH": "x64",
+        "CONFIG_HAVE_ALLOCA_H": ""
+      },
+      "ps5_compile_options": {
+        "C": [
+          "-DZSTD_TRACE=0"
+        ],
+        "CXX": [
+          "-DZSTD_TRACE=0",
+          "-frtti",
+          "-fexceptions"
+        ]
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/swanstation-portable-build.patch",
+          "sha256": "c38ff62d48b6ce8500931fe60d276dd709416825073e931edec813203e8a7289"
+        },
+        {
+          "path": "tools/retro-patches/swanstation-nightshade-runtime.patch",
+          "sha256": "7acb2a7c4ae433ada85e9679a56928504790edadb07aa8dd905c7545799f48f6"
+        }
+      ]
+    },
     "fceumm": {
       "repository": "https://github.com/libretro/libretro-fceumm.git",
       "revision": "e0f3086a8104f8fbbe49a2615b10401504a9533f",
