@@ -311,9 +311,9 @@ A game's own choices take precedence over the current player's system defaults. 
 
 For Nintendo DS, open the **Audio** category to choose **Sound interpolation** before launch. None matches the original DS audio. Linear, Cosine, Cubic, and Gaussian smooth the sound between samples.
 
-### Held playback controls for NES
+### Held playback controls for NES and Famicom Disk System
 
-In an NES game's **Game settings**, turn **Held playback controls** on for the next launch. The factory setting is Off. Choose it in **System defaults** to apply it to NES games on the current player profile.
+Open an NES or Famicom Disk System game's **Game settings** and turn **Held playback controls** on for the next launch. The factory setting is Off. Choose it in **System defaults** to apply it to that system on the current player profile.
 
 | Hold during play | Action |
 | --- | --- |

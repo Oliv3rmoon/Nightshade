@@ -299,6 +299,41 @@ int main(int argc, char** argv) {
         assert(std::memcmp(api.get_memory_data(RETRO_MEMORY_SAVE_RAM), saved_disk.data(), saved_disk.size()) == 0);
         assert(session.Run() && session.Close());
         std::cout << "PASS: FDS original diagnostic BIOS, disk insertion/ejection/side change, state restoration, disk-save reload and unchanged source image\n";
+
+        disk_launch.settings_directory = (base / "fds-playback-config").string();
+        assert(session.InspectOptions(api, disk_launch) && !session.TimeControlsEnabled());
+        assert(session.SaveOption("nightshade_time_controls", "on"));
+        assert(session.Open(api, disk_launch) && session.TimeControlsEnabled());
+        for (unsigned frame = 0; frame < 32; ++frame) assert(session.Run());
+        const auto status = [&] {
+            const auto* memory = static_cast<const std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+            return memory[2] & 1;
+        };
+        const auto input = [&] {
+            const auto* memory = static_cast<const std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+            return memory[3];
+        };
+        const auto before_disk = status();
+        const auto before_audio = disk_host.samples;
+        assert(input() == 0);
+        disk_host.buttons = (1u << RETRO_DEVICE_ID_JOYPAD_R) | (1u << RETRO_DEVICE_ID_JOYPAD_A);
+        assert(session.Run(Playback::fast_forward));
+        disk_host.buttons = 1u << RETRO_DEVICE_ID_JOYPAD_A;
+        for (unsigned frame = 0; frame < 3; ++frame) assert(session.Run(Playback::slow_motion));
+        assert(status() != before_disk && input() == 1 && disk_host.samples == before_audio);
+        disk = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SAVE_RAM));
+        disk[128] = 0x95;
+        const auto presented = disk_host.frames;
+        assert(session.RewindFrame() && disk_host.frames == presented + 1 && disk_host.samples == before_audio);
+        assert(status() == before_disk && input() == 0);
+        disk = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SAVE_RAM));
+        assert(disk[128] == saved_disk[128]);
+        disk_host.buttons = 0;
+        assert(session.Run() && status() == before_disk && input() == 0);
+        assert(Read(session.SaveBase() + ".srm") == saved_disk);
+        assert(Read(disk_launch.game_path) == Test::DiagnosticFDS());
+        assert(session.Close());
+        std::cout << "PASS: FDS opt-in playback, emulated disk insertion, controller and disk-byte rewind, and unchanged source media\n";
     }
     {
         TestHost zip_host;
