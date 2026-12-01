@@ -192,6 +192,7 @@ void Launcher::apply_games(std::vector<Game> games)
     }
     // A scan started before a cover commit must not restore its stale snapshot.
     for (auto& game : games_) if (const auto found = cover_changes_.find(game.file); found != cover_changes_.end()) game.cover = found->second;
+    cover_changes_.clear();
     for (Game &game : games_)
         game.name = shown_name(fonts_.font, game.name, game.file);
     games_loaded_ = true;

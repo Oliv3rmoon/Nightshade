@@ -56,6 +56,16 @@ bool load_cover_image(const std::string& path, Image* image, const std::atomic<b
         if (n <= 0) return false;
         at += static_cast<std::size_t>(n);
     }
+    return decode_cover_image(bytes, extension, image, stop);
+}
+
+bool decode_cover_image(std::span<const std::uint8_t> bytes, std::string_view extension,
+                        Image* image, const std::atomic<bool>* stop)
+{
+    *image = {};
+    const auto cancelled = [&] { return stop && stop->load(); };
+    if (cancelled() || bytes.empty() || bytes.size() > (16u << 20) ||
+        (extension != ".png" && extension != ".jpg" && extension != ".jpeg" && extension != ".tga")) return false;
     if (extension == ".png" && (bytes.size() < 8 || std::memcmp(bytes.data(), "\x89PNG\r\n\x1a\n", 8))) return false;
     if ((extension == ".jpg" || extension == ".jpeg") && (bytes.size() < 2 || bytes[0] != 0xff || bytes[1] != 0xd8)) return false;
     if (extension == ".tga" && (bytes.size() < 18 || bytes[1] != 0 || (bytes[2] != 2 && bytes[2] != 10))) return false;

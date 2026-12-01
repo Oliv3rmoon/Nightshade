@@ -1,7 +1,7 @@
 # Cover artwork
 
-Manual artwork is available for local games in the multisystem development
-build. It does not require the game's engine or Switch title metadata to be available.
+Manual artwork is available for local games, including systems with planned
+engines and Switch games with missing title metadata.
 
 1. Select a game in **Library**, press **Options**, then choose **Cover art**.
 2. Open **Game folder**, **USB 0**, **USB 1**, **Nightshade data**, or **All folders**.
@@ -42,3 +42,28 @@ Validation: `JSON_INCLUDE=/path/to/json SYSTEMS_SANITIZE=1 python3 tools/check-c
 checks the real decoder/store. The launcher preview exercises the controller flow
 and renders its screens. Host renders and a successful native package build do not
 establish physical PS5 gameplay or storage-device qualification.
+
+## Artwork from an HTTPS provider
+
+Automatic downloads are off by default. To enable them, put the provider's
+HTTPS origin on one line in
+`/data/prosperoeden/config/cover-service.txt`, then reopen Nightshade.
+For example, `https://covers.example.org` selects that provider. Remove the
+file and reopen Nightshade to turn downloads off.
+
+Nightshade uses manual art first, then local artwork extracted from the game or
+stored beside it. When a card without artwork is shown, a worker checks the
+cache and requests the cover if needed. The cover appears when it is ready.
+
+The provider returns a PNG or JPEG no larger than 4 MiB from one of these paths.
+
+- `/v1/covers/switch/title-id/<16 lowercase hex digits>` uses the title ID read
+  from a Switch game.
+- `/v1/covers/<system-id>/file-sha256/<64 lowercase hex digits>` uses the exact
+  bytes of a single local game file up to 512 MiB. That includes packaged ROMs,
+  whose hash depends on their container bytes.
+
+The request contains the system and content identifier. Renaming or moving a
+file preserves its provider identity. Multi-file disc sets, folder dumps, and
+larger single-file media use local artwork. The provider-specific cache keeps
+up to 1,024 entries in `/data/prosperoeden/covers/automatic/`.

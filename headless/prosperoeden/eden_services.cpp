@@ -29,6 +29,7 @@
 #include "version.h"
 #include "wallpapers.h"
 #include "cover_art.h"
+#include "automatic_covers.h"
 #include "recent_frames.h"
 #include "video_core/post_processing/fx_preset.h"
 #include "../system_keyboard.h"
@@ -775,6 +776,10 @@ EdenServices::EdenServices(std::string launch_error, Eden::Multiplayer::RoomClie
     setup_ = eden_startup_error();
     if (Eden::FilesystemAccess()) {
         library_roots_ = Nightshade::Systems::ReadLibraryRoots(Eden::kDataDir);
+        const auto cover_origin = Nightshade::Network::ConfiguredOrigin(Eden::ConfigFile("cover-service.txt"));
+        if (!cover_origin.empty())
+            automatic_covers_ = std::make_unique<Nightshade::AutomaticCovers::Worker>(
+                cover_origin, Eden::CoversDir() + "/automatic");
         if (!library_roots_.error.empty()) Eden::Report("systems", library_roots_.error.c_str());
     }
     Eden::Report("setup", setup_.empty() ? "Keys and firmware startup checks passed" : setup_.c_str());
@@ -800,6 +805,7 @@ EdenServices::EdenServices(std::string launch_error, Eden::Multiplayer::RoomClie
 }
 
 EdenServices::~EdenServices() {
+    automatic_covers_.reset();
     if (Eden::FilesystemAccess()) Eden::Remote::Stop();
     {
         const std::lock_guard lock(sync_lock_);
@@ -809,6 +815,15 @@ EdenServices::~EdenServices() {
     if (sync_thread_.joinable()) sync_thread_.join();
     pair_stop_ = true;
     if (pair_thread_.joinable()) pair_thread_.join();
+}
+
+std::string EdenServices::CoverFor(const std::string& file, const std::string& local,
+                                   Nightshade::Systems::System system, const std::string& path, std::uint64_t title_id) {
+    auto selected = SelectedCover(file, local);
+    if (!selected.empty() || !automatic_covers_) return selected;
+    if (auto media = Nightshade::AutomaticCovers::DescribeMedia(system, path, title_id))
+        return automatic_covers_->Remember(file, std::move(*media));
+    return {};
 }
 
 pe::ui::Home EdenServices::home() {
@@ -860,7 +875,7 @@ pe::ui::Home EdenServices::home() {
     if (system_game) {
         if (const auto game = Nightshade::Systems::Resolve(home.last_file, roots.roots)) {
             home.last_title = game->name;
-            home.last_cover = SelectedCover(home.last_file, game->cover);
+            home.last_cover = CoverFor(home.last_file, game->cover, game->system, game->path);
             home.last_caption = std::string(Nightshade::Systems::Describe(game->system).name);
         }
     } else if (!home.last_file.empty()) {
@@ -885,6 +900,8 @@ pe::ui::Home EdenServices::home() {
         const uint64_t title_id = eden_game_title_id(last_path.c_str());
         const GameLanguage language = LanguageFor(last_path, title_id, Eden::PreferencesFor(title_id).language);
         home.last_title_id = title_id;
+        if (home.last_cover.empty())
+            home.last_cover = CoverFor(home.last_file, {}, Nightshade::Systems::System::switch1, last_path, title_id);
         home.last_addons = AddOnSummary(title_id);
         home.last_language = language.label;
         if (!language.note.empty()) {
@@ -906,7 +923,7 @@ pe::ui::Home EdenServices::home() {
         const auto activity = Eden::ReadRecentActivity(profile, name);
         if (Nightshade::Systems::IsSystemKey(name)) {
             if (const auto game = Nightshade::Systems::Resolve(name, roots.roots))
-                home.recents.push_back({name, game->name, SelectedCover(name, game->cover), game->system,
+                home.recents.push_back({name, game->name, CoverFor(name, game->cover, game->system, game->path), game->system,
                                         activity.seconds, activity.last_exit_saved,
                                         Nightshade::RecentFrames::Current(frames, profile_key, name),
                                         Nightshade::Systems::HasNativeFrameResume(game->system, profile_key, name)});
@@ -1039,7 +1056,8 @@ std::vector<pe::ui::Game> EdenServices::games() {
         } catch (const std::exception& error) {
             Eden::Report("library", (file + ": " + error.what()).c_str());
         }
-        game.cover = SelectedCover(file, game.cover.empty() && Eden::FileExists(cover) ? cover : game.cover);
+        game.cover = CoverFor(file, game.cover.empty() && Eden::FileExists(cover) ? cover : game.cover,
+                              Nightshade::Systems::System::switch1, path, game.title_id);
         games.push_back(std::move(game));
     }
     if (key_stamps() == keys) {
@@ -1115,7 +1133,7 @@ std::vector<pe::ui::Game> EdenServices::games() {
             game.format = entry.format;
             game.size = entry.folder ? std::string{} : SizeLabel(static_cast<double>(entry.bytes));
             game.file = entry.key;
-            game.cover = SelectedCover(entry.key, entry.cover);
+            game.cover = CoverFor(entry.key, entry.cover, entry.system, entry.path);
             game.system = entry.system;
             game.launch_problem = SystemEngineProblem(entry.system);
             if (game.launch_problem.empty()) game.launch_problem = Nightshade::Systems::NativeMediaProblem(entry.system, entry.path);
@@ -1648,8 +1666,15 @@ pe::ui::CoverChange EdenServices::change_cover(const std::string& file, const st
     auto path = changed.selection.path;
     if (changed.ok && !changed.selection.custom) {
         if (Nightshade::Systems::IsSystemKey(file)) {
-            if (const auto game = Nightshade::Systems::Resolve(file, LibraryRootsSnapshot().roots)) path = game->cover;
-        } else if (Eden::FileExists(CoverPath(file))) path = CoverPath(file);
+            if (const auto game = Nightshade::Systems::Resolve(file, LibraryRootsSnapshot().roots))
+                path = CoverFor(file, game->cover, game->system, game->path);
+        } else if (Eden::FileExists(CoverPath(file))) {
+            path = CoverPath(file);
+        } else if (automatic_covers_) {
+            const std::lock_guard lock(bridge_);
+            const auto rom = Eden::GamesPath("roms/" + file);
+            path = CoverFor(file, {}, Nightshade::Systems::System::switch1, rom, eden_game_title_id(rom.c_str()));
+        }
     }
     return {changed.ok, path, changed.selection.error, changed.selection.custom};
 }
@@ -2104,7 +2129,17 @@ bool EdenServices::delete_game(const pe::ui::Game& game, std::string* message) {
     return true;
 }
 
-bool EdenServices::load_image(const std::string& path, pe::gfx::Image* image) {
+std::string EdenServices::ready_cover(const std::string& reference) {
+    if (!reference.starts_with(Nightshade::AutomaticCovers::kReference)) return reference;
+    return automatic_covers_ ? automatic_covers_->Ready(reference) : std::string{};
+}
+
+bool EdenServices::load_image(const std::string& reference, pe::gfx::Image* image) {
+    const auto path = ready_cover(reference);
+    if (path.empty()) {
+        *image = {};
+        return false;
+    }
     // Covers have full paths; the launcher's own art is named from its ui folder.
     return pe::gfx::load_cover_image(!path.empty() && path[0] == '/' ? path : Eden::AppFile("ui/" + path), image);
 }

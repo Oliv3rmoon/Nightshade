@@ -65,6 +65,13 @@ void CheckDisc(const Api& api, const fs::path& base, const std::string& revision
     GenesisFixture::Write(firmware, DiagnosticGenesis(true));
     const auto boot = [&] {
         Open(session, api, launch);
+        assert(!session.TimeControlsEnabled() && !session.AllowsPlayback(Playback::fast_forward) &&
+               !session.AllowsPlayback(Playback::slow_motion) && !session.AllowsPlayback(Playback::rewind) &&
+               !session.RewindFrame());
+        const auto settings = session.Options();
+        assert(std::none_of(settings.begin(), settings.end(), [](const auto& option) {
+            return option.key == "nightshade_time_controls";
+        }));
         const auto word = [&](std::size_t offset) {
             const auto* ram = api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
             assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 0x10000);
@@ -208,6 +215,53 @@ int main(int argc, char** argv) {
         owner.seekg(kGenesisSave);
         assert(owner.get() == kGenesisSaveValue);
         assert(!fs::exists(launch.system_directory));
+
+        auto playback = launch;
+        playback.settings_directory = (base / "playback/settings").string();
+        playback.save_directory = (base / "playback/saves").string();
+        playback.save_profile_key = "playback-proof";
+        assert(session.InspectOptions(api, playback) && !session.TimeControlsEnabled());
+        assert(session.SaveOption("nightshade_time_controls", "on"));
+        Open(session, api, playback);
+        assert(session.TimeControlsEnabled() && !session.RewindFrame());
+        boot();
+        Run(session, 16);
+        mutate(kGenesisState, 0x39);
+        Run(session, 4);
+        const auto original_left = host.left, original_right = host.right;
+        const auto original_audio = host.audio_energy;
+        const fs::path playback_save = session.SaveBase() + ".srm";
+        const auto read_save = [&] {
+            std::ifstream input(playback_save, std::ios::binary);
+            assert(input.good());
+            return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(input), {});
+        };
+        assert(save_ram()[kGenesisSave] == 0 && session.SaveRam());
+        const auto initial_bytes = read_save();
+        mutate(kGenesisState, 0x72);
+        host.buttons[0] = 1u << RETRO_DEVICE_ID_JOYPAD_B;
+        for (unsigned frame = 0; frame < 2; ++frame) assert(session.Run(Playback::fast_forward));
+        for (unsigned frame = 0; frame < 2; ++frame) assert(session.Run(Playback::slow_motion));
+        assert(Green(host.left) && Blue(host.right) && host.audio_energy == original_audio &&
+               work(kGenesisPad1) == 0 && work(kGenesisState) == 0x72 && save_ram()[kGenesisSave] == kGenesisSaveValue);
+        const std::vector<std::uint8_t> current_sram(save_ram(), save_ram() + kGenesisSaveSize);
+        assert(current_sram != initial_bytes);
+
+        const auto displayed = host.frames;
+        assert(session.RewindFrame() && host.frames == displayed + 1 && host.left == original_left && host.right == original_right);
+        assert(work(kGenesisState) == 0x39 && work(kGenesisPad1) == 0x10 && host.audio_energy == original_audio);
+        // BlastEm restores CPU/video state and preserves independent cartridge SRAM.
+        assert(std::memcmp(save_ram(), current_sram.data(), current_sram.size()) == 0 && read_save() == initial_bytes);
+        host.buttons[0] = 0;
+        assert(session.Run() && host.audio_energy > original_audio && work(kGenesisPad1) == 0x10);
+        assert(session.Close() && read_save() == current_sram);
+        Open(session, api, playback);
+        assert(!session.RewindFrame());
+        boot();
+        assert(work(kGenesisSavedAtBoot) == kGenesisSaveValue && session.Close());
+        std::ifstream source(cartridge, std::ios::binary);
+        assert(std::vector<std::uint8_t>(std::istreambuf_iterator<char>(source), {}) == rom);
+        std::cout << "PASS: Genesis opt-in playback, displayed panels and 68000 work RAM rewind, cartridge SRAM policy and audio resume\n";
     }
     GenesisHost archived;
     CheckZip(api, archived, launch, cartridge.filename().string(), rom);

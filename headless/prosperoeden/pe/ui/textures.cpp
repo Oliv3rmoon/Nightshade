@@ -92,8 +92,9 @@ void Textures::drop_splash()
     splash_ = 0;
 }
 
-void Textures::load_game_backdrop(const std::string &cover_path)
+void Textures::load_game_backdrop(const std::string &reference)
 {
+    const auto cover_path = services_.ready_cover(reference);
     if (cover_path == game_backdrop_path_)
         return;
     clear_game_backdrop();
@@ -115,8 +116,9 @@ void Textures::load_game_backdrop(const std::string &cover_path)
     game_backdrop_blur_ = create(blurred);
 }
 
-void Textures::show_game_art(const std::string &cover_path)
+void Textures::show_game_art(const std::string &reference)
 {
+    const auto cover_path = services_.ready_cover(reference);
     if (cover_path == game_art_[0].path)
         return;
     batch_.delete_texture(game_art_[1].texture);
@@ -236,8 +238,9 @@ void Textures::invalidate_cover(const std::string& path)
     if (game_backdrop_path_ == path) clear_game_backdrop();
 }
 
-Cover Textures::cover(const std::string &path, float size)
+Cover Textures::cover(const std::string &reference, float size)
 {
+    const auto path = services_.ready_cover(reference);
     if (path.empty())
         return {0, 0.0f, true};
     // Covers are 256 pixels a side: draw a small one from a halved copy, which

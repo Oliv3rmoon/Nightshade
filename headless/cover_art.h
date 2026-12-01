@@ -51,9 +51,9 @@ inline bool Read(const std::string& path, std::size_t maximum, std::vector<std::
     }
     return true;
 }
-inline bool Write(const std::string& path, std::span<const std::uint8_t> bytes) {
+inline bool WriteAt(int directory, const std::string& path, std::span<const std::uint8_t> bytes) {
     const auto staged = path + ".pending";
-    const int fd = ::open(staged.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    const int fd = ::openat(directory, staged.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (fd < 0) return false;
     bool ok = true;
     for (std::size_t at = 0; at < bytes.size();) {
@@ -64,9 +64,12 @@ inline bool Write(const std::string& path, std::span<const std::uint8_t> bytes) 
     }
     if (ok && ::fsync(fd)) ok = false;
     if (::close(fd)) ok = false;
-    if (ok && std::rename(staged.c_str(), path.c_str())) ok = false;
-    if (!ok) std::remove(staged.c_str());
+    if (ok && ::renameat(directory, staged.c_str(), directory, path.c_str())) ok = false;
+    if (!ok) ::unlinkat(directory, staged.c_str(), 0);
     return ok;
+}
+inline bool Write(const std::string& path, std::span<const std::uint8_t> bytes) {
+    return WriteAt(AT_FDCWD, path, bytes);
 }
 inline std::string Index(const std::string& root, const std::string& game) { return root + "/" + Hash(game) + ".json"; }
 inline Selection ReadSelection(const std::string& root, const std::string& game) {
