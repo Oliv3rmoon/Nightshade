@@ -74,6 +74,7 @@ inline constexpr std::array<std::string_view, 2> kSaturnBiosNames{"mpr-17933.bin
 inline constexpr std::size_t kSaturnBackupRamSize = 32u << 10;
 inline constexpr std::string_view kSaturnMediaProblem = "Choose a Sega Saturn CUE or CHD file.";
 inline constexpr std::string_view kDreamcastMediaProblem = "This Dreamcast test engine opens homebrew ELF files. Disc images are still planned.";
+inline constexpr std::string_view kPspMediaProblem = "This PSP test engine opens user-mode homebrew ELF files.";
 inline constexpr std::string_view kNeoGeoAesBios = "aes.zip";
 inline constexpr std::size_t kNeoGeoAesBiosLimit = 8u << 20;
 inline constexpr std::size_t kNeoGeoFirmwareSize = 256u << 10; // selected BIOS and zoom ROM

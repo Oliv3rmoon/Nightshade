@@ -806,6 +806,7 @@ static void DeferredCatalogSystems(const fs::path& base) {
     struct Fixture { System system; const char* id; const char* filename; };
     constexpr Fixture fixtures[]{
         {System::psp, "psp", "Example.ISO"},
+        {System::psp, "psp", "Original.ELF"},
         {System::dreamcast, "dreamcast", "Example.GDI"},
         {System::dreamcast, "dreamcast", "Original.ELF"},
     };
@@ -820,6 +821,9 @@ static void DeferredCatalogSystems(const fs::path& base) {
             assert(NativeSetupProblem(fixture.system, base.string(), filename).empty() == filename.ends_with(".ELF"));
         } else {
             assert(descriptor.status == Status::planned && !NativeCoreIncluded(fixture.system));
+            assert(descriptor.core == "ppsspp");
+            const std::string_view filename(fixture.filename);
+            assert(NativeSetupProblem(fixture.system, base.string(), filename).empty() == filename.ends_with(".ELF"));
         }
         const auto path = base / fixture.id / "games";
         Put(path / fixture.filename);

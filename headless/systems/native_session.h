@@ -65,6 +65,9 @@ inline bool NativeCoreIncluded(System system) {
 #ifdef NIGHTSHADE_CORE_FLYCAST
     if (system == System::dreamcast) return true;
 #endif
+#ifdef NIGHTSHADE_CORE_PPSSPP
+    if (system == System::psp) return true;
+#endif
     (void)system;
     return false;
 }
@@ -73,6 +76,8 @@ inline std::string_view NativeMediaProblem(System system, std::string_view game_
         return kSaturnMediaProblem;
     if (system == System::dreamcast && !game_path.empty() && NativeMediaExtension(game_path) != ".elf")
         return kDreamcastMediaProblem;
+    if (system == System::psp && !game_path.empty() && NativeMediaExtension(game_path) != ".elf")
+        return kPspMediaProblem;
     return {};
 }
 inline std::string NativeSetupProblem(System system, const std::string& data_directory,

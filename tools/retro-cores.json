@@ -667,5 +667,104 @@
         "resources"
       ]
     }
+  },
+  "host_assessments": {
+    "ppsspp": {
+      "repository": "https://github.com/hrydgard/ppsspp.git",
+      "revision": "fa50bb1976065c4f8b1b47af227d367fe9771555",
+      "license": "GPL-2.0-or-later",
+      "license_file": "LICENSE.TXT",
+      "systems": [
+        "psp"
+      ],
+      "target": "ppsspp_libretro",
+      "configure": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_POLICY_VERSION_MINIMUM": "3.5",
+        "NIGHTSHADE_PSP_HOMEBREW": "ON",
+        "NIGHTSHADE_PSP_VERSION": "v1.20.4-fa50bb197606",
+        "CMAKE_C_FLAGS_RELEASE": "-O1 -DNDEBUG",
+        "CMAKE_CXX_FLAGS_RELEASE": "-O1 -DNDEBUG",
+        "CMAKE_DISABLE_FIND_PACKAGE_LIBZIP": "TRUE",
+        "CMAKE_DISABLE_FIND_PACKAGE_X11": "TRUE",
+        "CMAKE_DISABLE_FIND_PACKAGE_Wayland": "TRUE",
+        "USE_SYSTEM_LIBPNG": "OFF",
+        "USE_SYSTEM_ZSTD": "OFF",
+        "USE_CCACHE": "OFF",
+        "ENABLE_OPT": "OFF",
+        "ENABLE_HLSL": "OFF",
+        "OPENXR": "OFF"
+      },
+      "dependencies": {
+        "libretro-common": {
+          "repository": "https://github.com/libretro/libretro-common.git",
+          "revision": "76a3d54feb0ee0ce9d59b90aa24694f3782063d3",
+          "submodule": "libretro/libretro-common"
+        },
+        "spirv-cross": {
+          "repository": "https://github.com/KhronosGroup/SPIRV-Cross.git",
+          "revision": "4212eef67ed0ca048cb726a6767185504e7695e5",
+          "submodule": "ext/SPIRV-Cross"
+        },
+        "aemu_postoffice": {
+          "repository": "https://github.com/Kethen/aemu_postoffice.git",
+          "revision": "530fee545c27ffb8524a8f496cbbcfdb687fe8c5",
+          "submodule": "ext/aemu_postoffice"
+        },
+        "cpu_features": {
+          "repository": "https://github.com/google/cpu_features.git",
+          "revision": "fd4ffc1632db7b4e763bd28ffa6fc9d761cf3587",
+          "submodule": "ext/cpu_features"
+        },
+        "glslang": {
+          "repository": "https://github.com/hrydgard/glslang.git",
+          "revision": "50e0708ec3a5c16020c4f845c654b80b8edb80bd",
+          "submodule": "ext/glslang"
+        },
+        "libchdr": {
+          "repository": "https://github.com/rtissera/libchdr.git",
+          "revision": "8bba7745d758627258b315997a860039244cedaf",
+          "submodule": "ext/libchdr"
+        },
+        "lua": {
+          "repository": "https://github.com/hrydgard/ppsspp-lua.git",
+          "revision": "7648485f14e8e5ee45e8e39b1eb4d3206dbd405a",
+          "submodule": "ext/lua"
+        },
+        "rapidjson": {
+          "repository": "https://github.com/Tencent/rapidjson.git",
+          "revision": "73063f5002612c6bf64fe24f851cd5cc0d83eef9",
+          "submodule": "ext/rapidjson"
+        },
+        "rcheevos": {
+          "repository": "https://github.com/RetroAchievements/rcheevos.git",
+          "revision": "ebfe8ca1bf944358e27200d66964fcb4e00e2487",
+          "submodule": "ext/rcheevos"
+        },
+        "zstd": {
+          "repository": "https://github.com/facebook/zstd.git",
+          "revision": "f8745da6ff1ad1e7bab384bd1f9d742439278e99",
+          "submodule": "ext/zstd"
+        }
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/ppsspp-nightshade-homebrew.patch",
+          "sha256": "f14e9ea454977b8f8d418e329ba7e296d1ac2504ab52e8b297506ab3a4390e3f"
+        },
+        {
+          "path": "tools/retro-patches/ppsspp-pinned-build.patch",
+          "sha256": "896c2349b57252c08ecbb1fa06478facd4cf8072533b21c12ff34b39f371ec4f"
+        }
+      ],
+      "ignored_source_symlinks": [
+        "ext/vulkan/libvulkan.so",
+        "ext/vulkan/libvulkan.so.1"
+      ],
+      "excluded_source_paths": [
+        "assets",
+        "source_assets"
+      ]
+    }
   }
 }

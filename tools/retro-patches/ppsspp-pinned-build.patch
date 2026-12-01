@@ -1,0 +1,32 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -558,7 +558,7 @@
+ 	add_compile_definitions(USING_WIN_UI)
+ endif()
+ 
+-if(NOT ANDROID)
++if(NOT ANDROID AND NOT NIGHTSHADE_PSP_HOMEBREW)
+ 	set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+ 	set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+ endif()
+@@ -2793,6 +2793,7 @@
+ add_custom_command(OUTPUT something_that_never_exists
+ 	COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+ 		-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}
++		-DPINNED_VERSION=${NIGHTSHADE_PSP_VERSION}
+ 		-P ${CMAKE_CURRENT_SOURCE_DIR}/git-version.cmake
+ 	${WIN_VERSION_CMD})
+ 
+--- a/git-version.cmake
++++ b/git-version.cmake
+@@ -3,7 +3,9 @@
+ set(GIT_VERSION_UPDATE "1")
+ 
+ find_package(Git)
+-if(GIT_FOUND AND EXISTS "${SOURCE_DIR}/.git/")
++if(PINNED_VERSION)
++	set(GIT_VERSION "${PINNED_VERSION}")
++elseif(GIT_FOUND AND EXISTS "${SOURCE_DIR}/.git/")
+ 	execute_process(COMMAND ${GIT_EXECUTABLE} describe --always
+ 		WORKING_DIRECTORY ${SOURCE_DIR}
+ 		RESULT_VARIABLE exit_code

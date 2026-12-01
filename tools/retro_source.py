@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Create and verify immutable Git source snapshots for pinned core dependencies."""
 import hashlib
+import json
 from pathlib import Path
 import re
 import os
@@ -21,6 +22,87 @@ def patch_identity(patch):
     return ('dependency:' + dependency + ':' if dependency is not None else '') + patch['sha256'] + '\n'
 
 
+def dependency_identity(name, pin):
+    submodule = pin.get('submodule')
+    suffix = ':' + submodule if submodule is not None else ''
+    return name + ':' + pin['revision'] + suffix + '\n'
+
+
+def build_identity(pin):
+    revision = pin['revision']
+    patches = pin.get('patches', [])
+    dependencies = pin.get('dependencies', {})
+    if not patches and not dependencies:
+        return revision
+    chain = revision + '\n' + ''.join(patch_identity(patch) for patch in patches)
+    chain += ''.join(dependency_identity(name, dependency) for name, dependency in sorted(dependencies.items()))
+    return revision + '+' + hashlib.sha256(chain.encode()).hexdigest()[:16]
+
+
+def matches_archive(archive, revision, sha256):
+    with tarfile.open(archive, 'r:') as package:
+        return package.pax_headers.get('comment') == revision and digest(archive) == sha256
+
+
+def verify_host_assessment(root, name, library):
+    """Check a developmental library and its matching archive inputs before running it."""
+    pin = json.loads((root / 'tools/retro-cores.json').read_text())['host_assessments'][name]
+    library = library.resolve()
+    build = library.parent.parent
+    expected = {'core': name, 'platform': 'host', 'revision': pin['revision'],
+                'build_identity': build_identity(pin), 'patches': pin.get('patches', [])}
+    try:
+        receipt = json.loads((build / 'build-receipt.json').read_text())
+        valid = (all(receipt.get(field) == value for field, value in expected.items()) and
+                 Path(receipt['library']).parts[-3:] == library.parts[-3:] and
+                 receipt['library_sha256'] == digest(library) and
+                 matches_archive(build / 'source.tar', pin['revision'], receipt['source_archive_sha256']))
+        for patch in expected['patches']:
+            valid = valid and patch['sha256'] == digest(root / patch['path'])
+        dependencies = pin.get('dependencies', {})
+        valid = valid and receipt['dependencies'].keys() == dependencies.keys()
+        for dependency, source in dependencies.items():
+            recorded = receipt['dependencies'][dependency]
+            archive = build / 'dependencies' / dependency / 'source.tar'
+            valid = valid and all(recorded.get(field) == value for field, value in source.items())
+            valid = valid and matches_archive(archive, source['revision'], recorded['source_archive_sha256'])
+        configure = receipt['configure']
+        for option, value in pin['configure'].items():
+            prefix = '-D' + option
+            recorded = [arg for arg in configure if arg.startswith((prefix + '=', prefix + ':'))]
+            valid = valid and recorded == [prefix + '=' + value]
+    except (OSError, KeyError, TypeError, ValueError, AttributeError, tarfile.TarError):
+        valid = False
+    if not valid:
+        raise SystemExit(name + ' host assessment requires its matching Nightshade build receipt and source archives')
+
+
+def mount_submodule(checkout, core_revision, pin, destination, source):
+    """Populate one empty pinned Git submodule in a disposable core tree."""
+    mount = pin['submodule']
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*', mount):
+        raise SystemExit('Invalid core submodule path: ' + mount)
+    entry = subprocess.check_output(['git', '--literal-pathspecs', '-C', str(checkout),
+                                     'ls-tree', '-z', core_revision, '--', mount])
+    expected = ('160000 commit ' + pin['revision'] + '\t' + mount + '\0').encode()
+    if entry != expected:
+        raise SystemExit('Core submodule does not match its dependency pin: ' + mount)
+    path = destination
+    for part in Path(mount).parts:
+        path = path / part
+        if path.is_symlink() or not path.is_dir():
+            raise SystemExit('Core submodule mount requires existing regular directories: ' + mount)
+    if any(path.iterdir()):
+        raise SystemExit('Core submodule mount contains files: ' + mount)
+    shutil.copytree(source, path, dirs_exist_ok=True, symlinks=True,
+                    ignore=lambda _, names: {'.nightshade-revision'} & set(names))
+
+
+def snapshot_contents(folder):
+    return {p.relative_to(folder).as_posix(): ('link', os.readlink(p)) if p.is_symlink()
+            else ('file', digest(p)) for p in folder.rglob('*') if p.is_file() or p.is_symlink()}
+
+
 def patched_snapshot(snapshot, patches, output, patch_root):
     """Apply pinned patches to a copy, preserving and verifying existing build inputs."""
     snapshot, output, patch_root = Path(snapshot), Path(output), Path(patch_root)
@@ -33,9 +115,6 @@ def patched_snapshot(snapshot, patches, output, patch_root):
     identity = hashlib.sha256(''.join(patch_identity(p) for p in patches).encode()).hexdigest()[:16]
     destination = output / ('patched-' + identity)
     output.mkdir(parents=True, exist_ok=True)
-    def contents(folder):
-        return {p.relative_to(folder).as_posix(): ('link', os.readlink(p)) if p.is_symlink()
-                else ('file', digest(p)) for p in folder.rglob('*') if p.is_file() or p.is_symlink()}
     with tempfile.TemporaryDirectory(prefix='patch-', dir=output) as temporary:
         working = Path(temporary) / 'source'
         shutil.copytree(snapshot, working, symlinks=True)
@@ -43,10 +122,10 @@ def patched_snapshot(snapshot, patches, output, patch_root):
         for patch in patches:
             subprocess.run(['git', 'apply', '--whitespace=error-all', str((patch_root / patch['path']).resolve())],
                            cwd=working, check=True, env=environment)
-        expected = contents(working)
+        expected = snapshot_contents(working)
         if not destination.exists():
             working.rename(destination)
-    if contents(destination) != expected:
+    if snapshot_contents(destination) != expected:
         raise SystemExit('Patched dependency inputs changed; left unchanged: ' + str(destination))
     return destination
 

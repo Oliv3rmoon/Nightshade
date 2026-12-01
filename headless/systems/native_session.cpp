@@ -328,6 +328,18 @@ CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_D
 #undef CORE_DECL
 }
 #endif
+#ifdef NIGHTSHADE_CORE_PPSSPP
+extern "C" {
+#define CORE_DECL(name) decltype(retro_##name) ppsspp_retro_##name
+CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
+CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
+CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
+CORE_DECL(get_system_av_info); CORE_DECL(set_controller_port_device); CORE_DECL(load_game);
+CORE_DECL(unload_game); CORE_DECL(run); CORE_DECL(reset); CORE_DECL(serialize_size);
+CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_DECL(get_memory_size);
+#undef CORE_DECL
+}
+#endif
 Retro::Api CoreApi(std::string_view id) {
     Retro::Api api;
     (void)id;
@@ -529,6 +541,18 @@ Retro::Api CoreApi(std::string_view id) {
 #ifdef NIGHTSHADE_CORE_FLYCAST
     if (id == "flycast") {
 #define BIND(name) api.name = &flycast_retro_##name
+    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
+    BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
+    BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
+    BIND(get_system_av_info); BIND(set_controller_port_device); BIND(load_game);
+    BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size);
+    BIND(serialize); BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#undef BIND
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_PPSSPP
+    if (id == "ppsspp") {
+#define BIND(name) api.name = &ppsspp_retro_##name
     BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
     BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
     BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
@@ -790,7 +814,7 @@ public:
         for (auto& guest : guest_pads) guest.StopVibration();
         if (!paused && !audio.start(mixer)) Fail("The game audio output could not resume.");
     }
-    bool SupportsSaveStates() const { return system != System::gamewatch; }
+    bool SupportsSaveStates() const { return system != System::gamewatch && system != System::psp; }
     bool Present(const Retro::Session& session, const std::string& name, const std::string& notice, unsigned selection, unsigned slot,
                  const std::vector<Retro::CoreOption>* settings = nullptr, bool launch_failed = false,
                  bool settings_only = false, bool saving = false, std::optional<unsigned> mapping_row = std::nullopt,
@@ -984,7 +1008,7 @@ public:
                     labels.push_back("Save state - slot " + std::to_string(slot + 1));
                     labels.push_back("Load state - slot " + std::to_string(slot + 1));
                 }
-                labels.push_back("Save and return to Library");
+                labels.push_back(system == System::psp ? "Return to Library" : "Save and return to Library");
                 if (system == System::fds) {
                     labels.push_back("Insert / eject disk");
                     labels.push_back("Select next disk side (eject first)");
@@ -1157,7 +1181,7 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
     std::optional<unsigned> mapping_row;
     std::optional<SnapshotMenu> snapshot_menu;
     std::optional<AchievementMenu> achievement_menu;
-    bool snapshot_shortcut = settings_only && !launch.save_profile_key.empty();
+    bool snapshot_shortcut = settings_only && game.system != System::psp && !launch.save_profile_key.empty();
     bool achievement_shortcut = snapshot_shortcut && Retro::AchievementConsole(game.system) != 0;
     bool options_open = settings_only, reset_confirmation = false;
     auto options = session.Options();
@@ -1567,6 +1591,9 @@ std::string RunNativeSession(const std::string& key, bool settings_only, std::op
 #endif
 #ifdef NIGHTSHADE_CORE_FLYCAST_REVISION
     if (launch.core_id == "flycast") launch.core_revision = NIGHTSHADE_CORE_FLYCAST_REVISION;
+#endif
+#ifdef NIGHTSHADE_CORE_PPSSPP_REVISION
+    if (launch.core_id == "ppsspp") launch.core_revision = NIGHTSHADE_CORE_PPSSPP_REVISION;
 #endif
     const std::string system_dir = std::string(Eden::kDataDir) + "/systems/" + std::string(Describe(game->system).id);
     launch.system_directory = system_dir + "/bios";

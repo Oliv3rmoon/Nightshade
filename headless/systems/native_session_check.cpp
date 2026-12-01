@@ -26,6 +26,9 @@
 #include "diagnostic_pce.h"
 #include "diagnostic_pokemini.h"
 #include "diagnostic_ps1.h"
+#ifdef NIGHTSHADE_CORE_PPSSPP
+#include "diagnostic_psp.h"
+#endif
 #include "diagnostic_vs.h"
 #ifdef NIGHTSHADE_CORE_MEDNAFEN_VB
 #include "diagnostic_vb.h"
@@ -636,12 +639,16 @@ int main(int argc, char** argv) {
 #ifdef NIGHTSHADE_CORE_MEDNAFEN_PCE
     assert(argc == 4 || (argc == 5 && std::string_view(argv[4]) == "--pce-disc"));
     const bool optical = argc == 5;
+#elif defined(NIGHTSHADE_CORE_PPSSPP)
+    assert(argc == 5);
 #else
     assert(argc == 4);
 #endif
     CheckLocalControllers();
     output_path = argv[2];
+#ifndef NIGHTSHADE_CORE_PPSSPP
     std::filesystem::create_directories(output_path + "/saves");
+#endif
 #ifdef NIGHTSHADE_CORE_MUPEN64PLUS_NEXT
     const std::string system = "n64", core = "mupen64plus_next";
     const auto rom = Nightshade::Retro::Test::DiagnosticN64();
@@ -713,6 +720,9 @@ int main(int argc, char** argv) {
 #elif defined(NIGHTSHADE_CORE_FLYCAST)
     const std::string system = "dreamcast", core = "flycast";
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::dreamcast));
+#elif defined(NIGHTSHADE_CORE_PPSSPP)
+    const std::string system = "psp", core = "ppsspp";
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::psp));
 #else
     const std::string system = argv[3], core = "mgba";
     sgb_mode = system == "sgb";
@@ -746,6 +756,10 @@ int main(int argc, char** argv) {
 #elif defined(NIGHTSHADE_CORE_FLYCAST)
     const auto executable = Nightshade::Retro::Test::WriteDreamcastElf(std::filesystem::path(output_path) / "games");
     const auto filename = executable.filename().string(), rom_path = executable.string();
+#elif defined(NIGHTSHADE_CORE_PPSSPP)
+    const std::string filename = "signal-garden.ELF";
+    const auto rom_path = output_path + "/" + filename;
+    std::filesystem::copy_file(argv[4], rom_path);
 #else
 #ifdef NIGHTSHADE_CORE_GEARSYSTEM
     const std::string filename = handheld ? "diagnostic.gg" : "diagnostic.sms";
@@ -761,9 +775,10 @@ int main(int argc, char** argv) {
     if (core == "geolith") game.name = "Tile Beacon";
     if (core == "mednafen_saturn") game.name = "Tidal Signal";
     if (core == "flycast") game.name = "Harbor Lights";
+    if (core == "ppsspp") game.name = "Signal Garden";
     const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode || system == "ps1" ||
         core == "gearsystem" || core == "mednafen_pce" || core == "gw" || core == "blastem" || core == "geolith" ||
-        core == "mednafen_saturn" || core == "flycast" ?
+        core == "mednafen_saturn" || core == "flycast" || core == "ppsspp" ?
         filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
@@ -777,6 +792,7 @@ int main(int argc, char** argv) {
     if (core == "mednafen_pce" || core == "blastem" || core == "geolith") launch.options.clear();
     if (core == "mednafen_saturn") launch.options = {{"beetle_saturn_region", "North America"}};
     if (core == "flycast") launch.options.clear();
+    if (core == "ppsspp") launch.options.clear();
     if (core == "gw") {
         launch.options.clear();
         launch.settings_directory = output_path + "/gw-settings";
@@ -1444,6 +1460,57 @@ int main(int argc, char** argv) {
         run();
         assert(poll_count == 34 && remembered == 2);
         std::cout << "PASS: Dreamcast homebrew without external firmware, hardware video, two pads, state restore and relaunch\n";
+        return 0;
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_PPSSPP
+    {
+        using namespace ps5::pad;
+        using namespace Nightshade::Retro::Test;
+        namespace fs = std::filesystem;
+        assert(Nightshade::Systems::Describe(game.system).status == Nightshade::Systems::Status::planned);
+        assert(Nightshade::Systems::NativeSetupProblem(game.system, output_path, rom_path).empty());
+        assert(!Nightshade::Systems::NativeSetupProblem(game.system, output_path, "Game.PBP").empty());
+        scripted_primary_pad = true;
+        const auto api = Nightshade::Systems::CoreApi(core);
+        const auto marker = [&](PspMarker word) {
+            const auto* ram = api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+            assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) >= kPspMinimumWorkRamSize);
+            assert(PspWorkMarker(ram, PspMarker::ready) == kPspMarkerValue);
+            return PspWorkMarker(ram, word);
+        };
+        using Pixel = std::array<std::uint8_t, 4>;
+        const auto beacon = [] {
+            Pixel pixel{};
+            glReadPixels(640, 380, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+            return pixel;
+        };
+        Pixel idle{};
+        constexpr unsigned ready = 35;
+        scripted_buttons.resize(ready + 25);
+        const auto button = [&](unsigned frame, std::uint32_t value) { scripted_buttons.at(frame - 1) = value; };
+        scripted_actions[ready] = [&] {
+            assert(marker(PspMarker::beacons) == 0 && marker(PspMarker::x) == 240);
+            idle = beacon();
+            assert(idle[0] || idle[1] || idle[2]);
+        };
+        for (unsigned frame = ready + 2; frame <= ready + 8; ++frame) button(frame, kButtonCross);
+        scripted_actions[ready + 8] = [&] {
+            assert((marker(PspMarker::buttons) & 0x4000) && marker(PspMarker::beacons) == 1);
+            assert(beacon() != idle);
+        };
+        for (unsigned frame = ready + 11; frame <= ready + 17; ++frame) button(frame, kButtonRight);
+        scripted_actions[ready + 17] = [&] {
+            assert((marker(PspMarker::buttons) & 0x20) && marker(PspMarker::x) > 240);
+        };
+        button(ready + 20, kButtonTouchPad | kButtonL1);
+        button(ready + 22, kButtonDown);
+        button(ready + 24, kButtonCross);
+        scripted_captures = {{ready, "PSP01-gameplay"}, {ready + 8, "PSP02-cross"}, {ready + 21, "PSP03-pause"}};
+        run();
+        assert(poll_count == ready + 24 && remembered == 1 && audio_energy > 10000);
+        assert(!fs::exists(launch.save_directory) && !fs::exists(launch.system_directory));
+        std::cout << "PASS: PSP production presenter, ELF-only setup, software video, mapped input, audio and storage-free return\n";
         return 0;
     }
 #endif
