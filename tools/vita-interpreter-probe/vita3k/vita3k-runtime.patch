@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 0d87f9c..0674767 100644
+index 0d87f9c..6c09233 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -11,0 +12,15 @@ project(Vita3K)
+@@ -11,0 +12,32 @@ project(Vita3K)
 +option(VITA3K_ENABLE_NIGHTSHADE_INTERPRETER "Use the experimental Nightshade interpreter CPU backend" OFF)
 +if(VITA3K_ENABLE_NIGHTSHADE_INTERPRETER)
 +    set(VITA3K_NIGHTSHADE_BRIDGE_ARCHIVE "" CACHE FILEPATH "Linkable Nightshade Vita interpreter archive")
@@ -18,33 +18,102 @@ index 0d87f9c..0674767 100644
 +    add_compile_definitions(VITA3K_NIGHTSHADE_INTERPRETER=1)
 +endif()
 +
++option(VITA3K_NIGHTSHADE_PS5_STATIC "Build the interpreter core as a native PS5 static library" OFF)
++if(VITA3K_NIGHTSHADE_PS5_STATIC)
++    if(NOT CMAKE_CROSSCOMPILING OR NOT CMAKE_C_COMPILER_TARGET STREQUAL "x86_64-sie-ps5"
++        OR NOT VITA3K_ENABLE_NIGHTSHADE_INTERPRETER)
++        message(FATAL_ERROR "The native PS5 static core needs the PS5 SDK toolchain and interpreter backend")
++    endif()
++    set(VITA3K_NIGHTSHADE_PS5_DEPS "" CACHE PATH "PS5-target dependency headers and static libraries")
++    set(VITA3K_NIGHTSHADE_PS5_FFMPEG "" CACHE PATH "Native Vita3K-matched FFmpeg headers and static libraries")
++    if(NOT EXISTS "${VITA3K_NIGHTSHADE_PS5_FFMPEG}/include/libavcodec/codec_internal.h"
++        OR NOT EXISTS "${VITA3K_NIGHTSHADE_PS5_FFMPEG}/include/libavcodec/config.h")
++        message(FATAL_ERROR "Set VITA3K_NIGHTSHADE_PS5_FFMPEG to the native Vita3K-matched build, including its codec_internal.h")
++    endif()
++    if(NOT IS_DIRECTORY "${VITA3K_NIGHTSHADE_PS5_DEPS}/include" OR NOT IS_DIRECTORY "${VITA3K_NIGHTSHADE_PS5_DEPS}/lib")
++        message(FATAL_ERROR "Set VITA3K_NIGHTSHADE_PS5_DEPS to the native dependency directory")
++    endif()
++endif()
++
 diff --git a/external/CMakeLists.txt b/external/CMakeLists.txt
-index 033f218..ca541d0 100644
+index 033f218..de5f227 100644
 --- a/external/CMakeLists.txt
 +++ b/external/CMakeLists.txt
-@@ -136,10 +136,12 @@ endif()
+@@ -94,0 +95,12 @@ endif()
++if(VITA3K_NIGHTSHADE_PS5_STATIC)
++    # Libretro receives controllers from its frontend. Avoid desktop device polling.
++    set(SDL_JOYSTICK OFF)
++    set(SDL_HAPTIC OFF)
++    set(SDL_HIDAPI OFF)
++
++    # The SDK headers declare these functions, but its libraries do not export them.
++    # Static CMake probes cannot detect that gap. Use SDL's standard implementations.
++    set(LIBC_HAS_WCSNLEN OFF)
++    set(LIBC_HAS_WCSLCPY OFF)
++    set(LIBC_HAS_WCSLCAT OFF)
++endif()
+@@ -136,4 +148,5 @@ endif()
 -set(DYNARMIC_TESTS OFF CACHE BOOL "")
 -set(DYNARMIC_NO_BUNDLED_FMT ON CACHE BOOL "")
 -set(DYNARMIC_FRONTENDS "A32" CACHE STRING "")
 -add_subdirectory(dynarmic)
--
--if(MSVC)
--	if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
--		get_target_property(MCL_COMPILE_OPTIONS mcl COMPILE_OPTIONS)
--		list(REMOVE_ITEM MCL_COMPILE_OPTIONS /std:c++latest)
--		set_property(TARGET mcl PROPERTY COMPILE_OPTIONS ${MCL_COMPILE_OPTIONS})
 +if(NOT VITA3K_ENABLE_NIGHTSHADE_INTERPRETER)
 +	set(DYNARMIC_TESTS OFF CACHE BOOL "")
 +	set(DYNARMIC_NO_BUNDLED_FMT ON CACHE BOOL "")
 +	set(DYNARMIC_FRONTENDS "A32" CACHE STRING "")
 +	add_subdirectory(dynarmic)
-+
+@@ -141,5 +154,6 @@ add_subdirectory(dynarmic)
+-if(MSVC)
+-	if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+-		get_target_property(MCL_COMPILE_OPTIONS mcl COMPILE_OPTIONS)
+-		list(REMOVE_ITEM MCL_COMPILE_OPTIONS /std:c++latest)
+-		set_property(TARGET mcl PROPERTY COMPILE_OPTIONS ${MCL_COMPILE_OPTIONS})
 +	if(MSVC)
 +		if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
 +			get_target_property(MCL_COMPILE_OPTIONS mcl COMPILE_OPTIONS)
 +			list(REMOVE_ITEM MCL_COMPILE_OPTIONS /std:c++latest)
 +			set_property(TARGET mcl PROPERTY COMPILE_OPTIONS ${MCL_COMPILE_OPTIONS})
 +		endif()
+@@ -285 +299,13 @@ endif()
+-add_subdirectory(ffmpeg)
++if(VITA3K_NIGHTSHADE_PS5_STATIC)
++    add_library(ffmpeg INTERFACE)
++    target_include_directories(ffmpeg SYSTEM INTERFACE "${VITA3K_NIGHTSHADE_PS5_FFMPEG}/include")
++    foreach(component avformat avcodec swscale avutil avfilter swresample)
++        set(archive "${VITA3K_NIGHTSHADE_PS5_FFMPEG}/lib/lib${component}.a")
++        if(NOT EXISTS "${archive}" OR NOT IS_DIRECTORY "${VITA3K_NIGHTSHADE_PS5_FFMPEG}/include/lib${component}")
++            message(FATAL_ERROR "Missing native FFmpeg component: ${component}")
++        endif()
++        target_link_libraries(ffmpeg INTERFACE "${archive}")
++    endforeach()
++else()
++    add_subdirectory(ffmpeg)
++endif()
+@@ -492 +518,5 @@ add_subdirectory(psvpfstools)
+-find_package(CURL QUIET)
++if(VITA3K_NIGHTSHADE_PS5_STATIC)
++    find_package(CURL REQUIRED)
++else()
++    find_package(CURL QUIET)
++endif()
+@@ -518,0 +549,11 @@ else()
++	if(VITA3K_NIGHTSHADE_PS5_STATIC)
++		find_package(ZLIB REQUIRED)
++		target_link_libraries(libcurl INTERFACE OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB)
++		foreach(component psl zstd)
++			set(archive "${VITA3K_NIGHTSHADE_PS5_DEPS}/lib/lib${component}.a")
++			if(NOT EXISTS "${archive}")
++				message(FATAL_ERROR "Missing native curl dependency: ${component}")
++			endif()
++			target_link_libraries(libcurl INTERFACE "${archive}")
++		endforeach()
++	endif()
+@@ -533 +574 @@ option(XXH_X86DISPATCH_ALLOW_AVX "Allow building XXH3 with AVX even if it crashe
+-if((NOT APPLE) AND (ARCHITECTURE STREQUAL "x86_64"))
++if(NOT VITA3K_NIGHTSHADE_PS5_STATIC AND (NOT APPLE) AND (ARCHITECTURE STREQUAL "x86_64"))
+@@ -594 +635 @@ set(NFD_PORTAL ON)
+-if(NOT ANDROID)
++if(NOT ANDROID AND NOT VITA3K_NIGHTSHADE_PS5_STATIC)
 diff --git a/vita3k/app/src/app_init.cpp b/vita3k/app/src/app_init.cpp
 index 9d59746..d47e234 100644
 --- a/vita3k/app/src/app_init.cpp
@@ -530,6 +599,38 @@ index ac196d0..564212e 100644
 @@ -181 +181 @@ ThreadStatePtr KernelState::create_thread(MemState &mem, const char *name, Ptr<c
 -    CPUStatePtr cpu = init_cpu(cpu_opt, id, static_cast<std::size_t>(core_num), mem);
 +    CPUStatePtr cpu = init_cpu(cpu_opt, id, static_cast<std::size_t>(core_num), mem, halt_instruction_pc);
+diff --git a/vita3k/libretro/CMakeLists.txt b/vita3k/libretro/CMakeLists.txt
+index b4ab0b8..aa5ca05 100644
+--- a/vita3k/libretro/CMakeLists.txt
++++ b/vita3k/libretro/CMakeLists.txt
+@@ -1 +1,6 @@
+-add_library(vita3k_libretro SHARED
++if(VITA3K_NIGHTSHADE_PS5_STATIC)
++	set(core_library_type STATIC)
++else()
++	set(core_library_type SHARED)
++endif()
++add_library(vita3k_libretro ${core_library_type}
+diff --git a/vita3k/libretro/libretro_lazy_pkg.cpp b/vita3k/libretro/libretro_lazy_pkg.cpp
+index bbe8cfe..e0c0662 100644
+--- a/vita3k/libretro/libretro_lazy_pkg.cpp
++++ b/vita3k/libretro/libretro_lazy_pkg.cpp
+@@ -40 +40 @@
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(__PROSPERO__)
+@@ -1937 +1937 @@ static std::string fs_signature(const fs::path &dir) {
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(__PROSPERO__)
+diff --git a/vita3k/libretro/libretro_vfs.cpp b/vita3k/libretro/libretro_vfs.cpp
+index 9f8284f..9453f97 100644
+--- a/vita3k/libretro/libretro_vfs.cpp
++++ b/vita3k/libretro/libretro_vfs.cpp
+@@ -53 +53 @@ static std::string uri_for_frontend(const std::string &path) {
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__PROSPERO__)
+@@ -145 +145 @@ void lr_vfs_init(retro_environment_t cb) {
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__PROSPERO__)
 diff --git a/vita3k/libretro/libretro_vita3k.cpp b/vita3k/libretro/libretro_vita3k.cpp
 index ceb0d26..2a5777e 100644
 --- a/vita3k/libretro/libretro_vita3k.cpp
@@ -814,3 +915,278 @@ index 0000000..f900339
 +
 +    std::puts("PASS: Vita3K guest allocation, protection, full-copy checks, mapping lifecycle and synchronization");
 +}
+diff --git a/vita3k/modules/SceGxm/SceGxm.cpp b/vita3k/modules/SceGxm/SceGxm.cpp
+index 5f07211..553cba9 100644
+--- a/vita3k/modules/SceGxm/SceGxm.cpp
++++ b/vita3k/modules/SceGxm/SceGxm.cpp
+@@ -24 +24 @@
+-#if defined(__x86_64__) && !defined(__APPLE__)
++#if defined(__x86_64__) && !defined(__APPLE__) && !defined(__PROSPERO__)
+diff --git a/vita3k/modules/SceLibKernel/SceLibKernel.cpp b/vita3k/modules/SceLibKernel/SceLibKernel.cpp
+index 29dcb7d..367a61f 100644
+--- a/vita3k/modules/SceLibKernel/SceLibKernel.cpp
++++ b/vita3k/modules/SceLibKernel/SceLibKernel.cpp
+@@ -731,0 +732,37 @@ EXPORT(int, sceIoWrite2) {
++namespace {
++#ifdef __PROSPERO__
++// The SDK's libc++ lacks std::atomic_ref. Callers supply naturally aligned guest words.
++template <typename T>
++class atomic_ref {
++    static_assert(std::is_integral_v<T> && alignof(T) == sizeof(T));
++    static_assert(__atomic_always_lock_free(sizeof(T), nullptr));
++
++public:
++    explicit atomic_ref(T &value) : address(&value) {}
++
++    T load() const { return __atomic_load_n(address, __ATOMIC_SEQ_CST); }
++    void store(T value) const { __atomic_store_n(address, value, __ATOMIC_SEQ_CST); }
++    T exchange(T value) const { return __atomic_exchange_n(address, value, __ATOMIC_SEQ_CST); }
++
++    bool compare_exchange_strong(T &expected, T desired) const {
++        return __atomic_compare_exchange_n(address, &expected, desired, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
++    }
++
++    bool compare_exchange_weak(T &expected, T desired) const {
++        return __atomic_compare_exchange_n(address, &expected, desired, true, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
++    }
++
++    T fetch_add(T value) const { return __atomic_fetch_add(address, value, __ATOMIC_SEQ_CST); }
++    T fetch_sub(T value) const { return __atomic_fetch_sub(address, value, __ATOMIC_SEQ_CST); }
++    T fetch_and(T value) const { return __atomic_fetch_and(address, value, __ATOMIC_SEQ_CST); }
++    T fetch_or(T value) const { return __atomic_fetch_or(address, value, __ATOMIC_SEQ_CST); }
++    T fetch_xor(T value) const { return __atomic_fetch_xor(address, value, __ATOMIC_SEQ_CST); }
++
++private:
++    T *address;
++};
++#else
++using std::atomic_ref;
++#endif
++} // namespace
++
+@@ -749 +786 @@ static T atomic_compare_and_set(T *store, T value, T new_value) {
+-    std::atomic_ref(*store).compare_exchange_strong(value, new_value);
++    atomic_ref(*store).compare_exchange_strong(value, new_value);
+@@ -759 +796 @@ static SceBool atomic_add_unless(T *store, T value, T limit) {
+-    std::atomic_ref ref(*store);
++    atomic_ref ref(*store);
+@@ -771 +808 @@ static T atomic_dec_if_positive(T *store) {
+-    std::atomic_ref ref(*store);
++    atomic_ref ref(*store);
+@@ -780 +817 @@ EXPORT(SceInt16, sceKernelAtomicAddAndGet16, SceInt16 *store, SceInt16 value) {
+-    return wrap_add(std::atomic_ref(*store).fetch_add(value), value);
++    return wrap_add(atomic_ref(*store).fetch_add(value), value);
+@@ -785 +822 @@ EXPORT(SceInt32, sceKernelAtomicAddAndGet32, SceInt32 *store, SceInt32 value) {
+-    return wrap_add(std::atomic_ref(*store).fetch_add(value), value);
++    return wrap_add(atomic_ref(*store).fetch_add(value), value);
+@@ -790 +827 @@ EXPORT(SceInt64, sceKernelAtomicAddAndGet64, SceInt64 *store, SceInt64 value) {
+-    return wrap_add(std::atomic_ref(*store).fetch_add(value), value);
++    return wrap_add(atomic_ref(*store).fetch_add(value), value);
+@@ -795 +832 @@ EXPORT(SceInt8, sceKernelAtomicAddAndGet8, SceInt8 *store, SceInt8 value) {
+-    return wrap_add(std::atomic_ref(*store).fetch_add(value), value);
++    return wrap_add(atomic_ref(*store).fetch_add(value), value);
+@@ -820 +857 @@ EXPORT(SceInt16, sceKernelAtomicAndAndGet16, SceInt16 *store, SceInt16 value) {
+-    return static_cast<SceInt16>(std::atomic_ref(*store).fetch_and(value) & value);
++    return static_cast<SceInt16>(atomic_ref(*store).fetch_and(value) & value);
+@@ -825 +862 @@ EXPORT(SceInt32, sceKernelAtomicAndAndGet32, SceInt32 *store, SceInt32 value) {
+-    return static_cast<SceInt32>(std::atomic_ref(*store).fetch_and(value) & value);
++    return static_cast<SceInt32>(atomic_ref(*store).fetch_and(value) & value);
+@@ -830 +867 @@ EXPORT(SceInt64, sceKernelAtomicAndAndGet64, SceInt64 *store, SceInt64 value) {
+-    return static_cast<SceInt64>(std::atomic_ref(*store).fetch_and(value) & value);
++    return static_cast<SceInt64>(atomic_ref(*store).fetch_and(value) & value);
+@@ -835 +872 @@ EXPORT(SceInt8, sceKernelAtomicAndAndGet8, SceInt8 *store, SceInt8 value) {
+-    return static_cast<SceInt8>(std::atomic_ref(*store).fetch_and(value) & value);
++    return static_cast<SceInt8>(atomic_ref(*store).fetch_and(value) & value);
+@@ -840 +877 @@ EXPORT(SceInt16, sceKernelAtomicClearAndGet16, SceInt16 *store, SceInt16 value)
+-    return static_cast<SceInt16>(std::atomic_ref(*store).fetch_and(static_cast<SceInt16>(~value)) & ~value);
++    return static_cast<SceInt16>(atomic_ref(*store).fetch_and(static_cast<SceInt16>(~value)) & ~value);
+@@ -845 +882 @@ EXPORT(SceInt32, sceKernelAtomicClearAndGet32, SceInt32 *store, SceInt32 value)
+-    return static_cast<SceInt32>(std::atomic_ref(*store).fetch_and(static_cast<SceInt32>(~value)) & ~value);
++    return static_cast<SceInt32>(atomic_ref(*store).fetch_and(static_cast<SceInt32>(~value)) & ~value);
+@@ -850 +887 @@ EXPORT(SceInt64, sceKernelAtomicClearAndGet64, SceInt64 *store, SceInt64 value)
+-    return static_cast<SceInt64>(std::atomic_ref(*store).fetch_and(static_cast<SceInt64>(~value)) & ~value);
++    return static_cast<SceInt64>(atomic_ref(*store).fetch_and(static_cast<SceInt64>(~value)) & ~value);
+@@ -855 +892 @@ EXPORT(SceInt8, sceKernelAtomicClearAndGet8, SceInt8 *store, SceInt8 value) {
+-    return static_cast<SceInt8>(std::atomic_ref(*store).fetch_and(static_cast<SceInt8>(~value)) & ~value);
++    return static_cast<SceInt8>(atomic_ref(*store).fetch_and(static_cast<SceInt8>(~value)) & ~value);
+@@ -860 +897 @@ EXPORT(void, sceKernelAtomicClearMask16, SceInt16 *store, SceInt16 value) {
+-    std::atomic_ref(*store).fetch_and(static_cast<SceInt16>(~value));
++    atomic_ref(*store).fetch_and(static_cast<SceInt16>(~value));
+@@ -865 +902 @@ EXPORT(void, sceKernelAtomicClearMask32, SceInt32 *store, SceInt32 value) {
+-    std::atomic_ref(*store).fetch_and(static_cast<SceInt32>(~value));
++    atomic_ref(*store).fetch_and(static_cast<SceInt32>(~value));
+@@ -870 +907 @@ EXPORT(void, sceKernelAtomicClearMask64, SceInt64 *store, SceInt64 value) {
+-    std::atomic_ref(*store).fetch_and(static_cast<SceInt64>(~value));
++    atomic_ref(*store).fetch_and(static_cast<SceInt64>(~value));
+@@ -875 +912 @@ EXPORT(void, sceKernelAtomicClearMask8, SceInt8 *store, SceInt8 value) {
+-    std::atomic_ref(*store).fetch_and(static_cast<SceInt8>(~value));
++    atomic_ref(*store).fetch_and(static_cast<SceInt8>(~value));
+@@ -920 +957 @@ EXPORT(SceInt16, sceKernelAtomicGetAndAdd16, SceInt16 *store, SceInt16 value) {
+-    return std::atomic_ref(*store).fetch_add(value);
++    return atomic_ref(*store).fetch_add(value);
+@@ -925 +962 @@ EXPORT(SceInt32, sceKernelAtomicGetAndAdd32, SceInt32 *store, SceInt32 value) {
+-    return std::atomic_ref(*store).fetch_add(value);
++    return atomic_ref(*store).fetch_add(value);
+@@ -930 +967 @@ EXPORT(SceInt64, sceKernelAtomicGetAndAdd64, SceInt64 *store, SceInt64 value) {
+-    return std::atomic_ref(*store).fetch_add(value);
++    return atomic_ref(*store).fetch_add(value);
+@@ -935 +972 @@ EXPORT(SceInt8, sceKernelAtomicGetAndAdd8, SceInt8 *store, SceInt8 value) {
+-    return std::atomic_ref(*store).fetch_add(value);
++    return atomic_ref(*store).fetch_add(value);
+@@ -940 +977 @@ EXPORT(SceInt16, sceKernelAtomicGetAndAnd16, SceInt16 *store, SceInt16 value) {
+-    return std::atomic_ref(*store).fetch_and(value);
++    return atomic_ref(*store).fetch_and(value);
+@@ -945 +982 @@ EXPORT(SceInt32, sceKernelAtomicGetAndAnd32, SceInt32 *store, SceInt32 value) {
+-    return std::atomic_ref(*store).fetch_and(value);
++    return atomic_ref(*store).fetch_and(value);
+@@ -950 +987 @@ EXPORT(SceInt64, sceKernelAtomicGetAndAnd64, SceInt64 *store, SceInt64 value) {
+-    return std::atomic_ref(*store).fetch_and(value);
++    return atomic_ref(*store).fetch_and(value);
+@@ -955 +992 @@ EXPORT(SceInt8, sceKernelAtomicGetAndAnd8, SceInt8 *store, SceInt8 value) {
+-    return std::atomic_ref(*store).fetch_and(value);
++    return atomic_ref(*store).fetch_and(value);
+@@ -960 +997 @@ EXPORT(SceInt16, sceKernelAtomicGetAndClear16, SceInt16 *store, SceInt16 value)
+-    return std::atomic_ref(*store).fetch_and(static_cast<SceInt16>(~value));
++    return atomic_ref(*store).fetch_and(static_cast<SceInt16>(~value));
+@@ -965 +1002 @@ EXPORT(SceInt32, sceKernelAtomicGetAndClear32, SceInt32 *store, SceInt32 value)
+-    return std::atomic_ref(*store).fetch_and(static_cast<SceInt32>(~value));
++    return atomic_ref(*store).fetch_and(static_cast<SceInt32>(~value));
+@@ -970 +1007 @@ EXPORT(SceInt64, sceKernelAtomicGetAndClear64, SceInt64 *store, SceInt64 value)
+-    return std::atomic_ref(*store).fetch_and(static_cast<SceInt64>(~value));
++    return atomic_ref(*store).fetch_and(static_cast<SceInt64>(~value));
+@@ -975 +1012 @@ EXPORT(SceInt8, sceKernelAtomicGetAndClear8, SceInt8 *store, SceInt8 value) {
+-    return std::atomic_ref(*store).fetch_and(static_cast<SceInt8>(~value));
++    return atomic_ref(*store).fetch_and(static_cast<SceInt8>(~value));
+@@ -980 +1017 @@ EXPORT(SceInt16, sceKernelAtomicGetAndOr16, SceInt16 *store, SceInt16 value) {
+-    return std::atomic_ref(*store).fetch_or(value);
++    return atomic_ref(*store).fetch_or(value);
+@@ -985 +1022 @@ EXPORT(SceInt32, sceKernelAtomicGetAndOr32, SceInt32 *store, SceInt32 value) {
+-    return std::atomic_ref(*store).fetch_or(value);
++    return atomic_ref(*store).fetch_or(value);
+@@ -990 +1027 @@ EXPORT(SceInt64, sceKernelAtomicGetAndOr64, SceInt64 *store, SceInt64 value) {
+-    return std::atomic_ref(*store).fetch_or(value);
++    return atomic_ref(*store).fetch_or(value);
+@@ -995 +1032 @@ EXPORT(SceInt8, sceKernelAtomicGetAndOr8, SceInt8 *store, SceInt8 value) {
+-    return std::atomic_ref(*store).fetch_or(value);
++    return atomic_ref(*store).fetch_or(value);
+@@ -1000 +1037 @@ EXPORT(SceInt16, sceKernelAtomicGetAndSet16, SceInt16 *store, SceInt16 value) {
+-    return std::atomic_ref(*store).exchange(value);
++    return atomic_ref(*store).exchange(value);
+@@ -1005 +1042 @@ EXPORT(SceInt32, sceKernelAtomicGetAndSet32, SceInt32 *store, SceInt32 value) {
+-    return std::atomic_ref(*store).exchange(value);
++    return atomic_ref(*store).exchange(value);
+@@ -1010 +1047 @@ EXPORT(SceInt64, sceKernelAtomicGetAndSet64, SceInt64 *store, SceInt64 value) {
+-    return std::atomic_ref(*store).exchange(value);
++    return atomic_ref(*store).exchange(value);
+@@ -1015 +1052 @@ EXPORT(SceInt8, sceKernelAtomicGetAndSet8, SceInt8 *store, SceInt8 value) {
+-    return std::atomic_ref(*store).exchange(value);
++    return atomic_ref(*store).exchange(value);
+@@ -1020 +1057 @@ EXPORT(SceInt16, sceKernelAtomicGetAndSub16, SceInt16 *store, SceInt16 value) {
+-    return std::atomic_ref(*store).fetch_sub(value);
++    return atomic_ref(*store).fetch_sub(value);
+@@ -1025 +1062 @@ EXPORT(SceInt32, sceKernelAtomicGetAndSub32, SceInt32 *store, SceInt32 value) {
+-    return std::atomic_ref(*store).fetch_sub(value);
++    return atomic_ref(*store).fetch_sub(value);
+@@ -1030 +1067 @@ EXPORT(SceInt64, sceKernelAtomicGetAndSub64, SceInt64 *store, SceInt64 value) {
+-    return std::atomic_ref(*store).fetch_sub(value);
++    return atomic_ref(*store).fetch_sub(value);
+@@ -1035 +1072 @@ EXPORT(SceInt8, sceKernelAtomicGetAndSub8, SceInt8 *store, SceInt8 value) {
+-    return std::atomic_ref(*store).fetch_sub(value);
++    return atomic_ref(*store).fetch_sub(value);
+@@ -1040 +1077 @@ EXPORT(SceInt16, sceKernelAtomicGetAndXor16, SceInt16 *store, SceInt16 value) {
+-    return std::atomic_ref(*store).fetch_xor(value);
++    return atomic_ref(*store).fetch_xor(value);
+@@ -1045 +1082 @@ EXPORT(SceInt32, sceKernelAtomicGetAndXor32, SceInt32 *store, SceInt32 value) {
+-    return std::atomic_ref(*store).fetch_xor(value);
++    return atomic_ref(*store).fetch_xor(value);
+@@ -1050 +1087 @@ EXPORT(SceInt64, sceKernelAtomicGetAndXor64, SceInt64 *store, SceInt64 value) {
+-    return std::atomic_ref(*store).fetch_xor(value);
++    return atomic_ref(*store).fetch_xor(value);
+@@ -1055 +1092 @@ EXPORT(SceInt8, sceKernelAtomicGetAndXor8, SceInt8 *store, SceInt8 value) {
+-    return std::atomic_ref(*store).fetch_xor(value);
++    return atomic_ref(*store).fetch_xor(value);
+@@ -1060 +1097 @@ EXPORT(SceInt16, sceKernelAtomicOrAndGet16, SceInt16 *store, SceInt16 value) {
+-    return static_cast<SceInt16>(std::atomic_ref(*store).fetch_or(value) | value);
++    return static_cast<SceInt16>(atomic_ref(*store).fetch_or(value) | value);
+@@ -1065 +1102 @@ EXPORT(SceInt32, sceKernelAtomicOrAndGet32, SceInt32 *store, SceInt32 value) {
+-    return static_cast<SceInt32>(std::atomic_ref(*store).fetch_or(value) | value);
++    return static_cast<SceInt32>(atomic_ref(*store).fetch_or(value) | value);
+@@ -1070 +1107 @@ EXPORT(SceInt64, sceKernelAtomicOrAndGet64, SceInt64 *store, SceInt64 value) {
+-    return static_cast<SceInt64>(std::atomic_ref(*store).fetch_or(value) | value);
++    return static_cast<SceInt64>(atomic_ref(*store).fetch_or(value) | value);
+@@ -1075 +1112 @@ EXPORT(SceInt8, sceKernelAtomicOrAndGet8, SceInt8 *store, SceInt8 value) {
+-    return static_cast<SceInt8>(std::atomic_ref(*store).fetch_or(value) | value);
++    return static_cast<SceInt8>(atomic_ref(*store).fetch_or(value) | value);
+@@ -1080 +1117 @@ EXPORT(void, sceKernelAtomicSet16, SceInt16 *store, SceInt16 value) {
+-    std::atomic_ref(*store).store(value);
++    atomic_ref(*store).store(value);
+@@ -1085 +1122 @@ EXPORT(void, sceKernelAtomicSet32, SceInt32 *store, SceInt32 value) {
+-    std::atomic_ref(*store).store(value);
++    atomic_ref(*store).store(value);
+@@ -1090 +1127 @@ EXPORT(void, sceKernelAtomicSet64, SceInt64 *store, SceInt64 value) {
+-    std::atomic_ref(*store).store(value);
++    atomic_ref(*store).store(value);
+@@ -1095 +1132 @@ EXPORT(void, sceKernelAtomicSet8, SceInt8 *store, SceInt8 value) {
+-    std::atomic_ref(*store).store(value);
++    atomic_ref(*store).store(value);
+@@ -1100 +1137 @@ EXPORT(SceInt16, sceKernelAtomicSubAndGet16, SceInt16 *store, SceInt16 value) {
+-    return wrap_sub(std::atomic_ref(*store).fetch_sub(value), value);
++    return wrap_sub(atomic_ref(*store).fetch_sub(value), value);
+@@ -1105 +1142 @@ EXPORT(SceInt32, sceKernelAtomicSubAndGet32, SceInt32 *store, SceInt32 value) {
+-    return wrap_sub(std::atomic_ref(*store).fetch_sub(value), value);
++    return wrap_sub(atomic_ref(*store).fetch_sub(value), value);
+@@ -1110 +1147 @@ EXPORT(SceInt64, sceKernelAtomicSubAndGet64, SceInt64 *store, SceInt64 value) {
+-    return wrap_sub(std::atomic_ref(*store).fetch_sub(value), value);
++    return wrap_sub(atomic_ref(*store).fetch_sub(value), value);
+@@ -1115 +1152 @@ EXPORT(SceInt8, sceKernelAtomicSubAndGet8, SceInt8 *store, SceInt8 value) {
+-    return wrap_sub(std::atomic_ref(*store).fetch_sub(value), value);
++    return wrap_sub(atomic_ref(*store).fetch_sub(value), value);
+@@ -1120 +1157 @@ EXPORT(SceInt16, sceKernelAtomicXorAndGet16, SceInt16 *store, SceInt16 value) {
+-    return static_cast<SceInt16>(std::atomic_ref(*store).fetch_xor(value) ^ value);
++    return static_cast<SceInt16>(atomic_ref(*store).fetch_xor(value) ^ value);
+@@ -1125 +1162 @@ EXPORT(SceInt32, sceKernelAtomicXorAndGet32, SceInt32 *store, SceInt32 value) {
+-    return static_cast<SceInt32>(std::atomic_ref(*store).fetch_xor(value) ^ value);
++    return static_cast<SceInt32>(atomic_ref(*store).fetch_xor(value) ^ value);
+@@ -1130 +1167 @@ EXPORT(SceInt64, sceKernelAtomicXorAndGet64, SceInt64 *store, SceInt64 value) {
+-    return static_cast<SceInt64>(std::atomic_ref(*store).fetch_xor(value) ^ value);
++    return static_cast<SceInt64>(atomic_ref(*store).fetch_xor(value) ^ value);
+@@ -1135 +1172 @@ EXPORT(SceInt8, sceKernelAtomicXorAndGet8, SceInt8 *store, SceInt8 value) {
+-    return static_cast<SceInt8>(std::atomic_ref(*store).fetch_xor(value) ^ value);
++    return static_cast<SceInt8>(atomic_ref(*store).fetch_xor(value) ^ value);
+diff --git a/vita3k/modules/SceNet/SceNet.cpp b/vita3k/modules/SceNet/SceNet.cpp
+index 40557b1..c38de30 100644
+--- a/vita3k/modules/SceNet/SceNet.cpp
++++ b/vita3k/modules/SceNet/SceNet.cpp
+@@ -300,0 +301,3 @@ EXPORT(int, sceNetGetMacAddress, SceNetEtherAddr *addr, int flags) {
++#if defined(__PROSPERO__) && defined(BUILD_LIBRETRO)
++    RET_NET_ERRNO(SCE_NET_ERROR_EOPNOTSUPP);
++#else
+@@ -359,0 +363 @@ EXPORT(int, sceNetGetMacAddress, SceNetEtherAddr *addr, int flags) {
++#endif
+diff --git a/vita3k/renderer/src/texture/cache.cpp b/vita3k/renderer/src/texture/cache.cpp
+index 955648e..f547a3a 100644
+--- a/vita3k/renderer/src/texture/cache.cpp
++++ b/vita3k/renderer/src/texture/cache.cpp
+@@ -31 +31 @@
+-#if defined(__x86_64__) && !defined(__APPLE__)
++#if defined(__x86_64__) && !defined(__APPLE__) && !defined(__PROSPERO__)
+diff --git a/vita3k/util/src/fs_utils.cpp b/vita3k/util/src/fs_utils.cpp
+index ca72c8c..0c8c5b1 100644
+--- a/vita3k/util/src/fs_utils.cpp
++++ b/vita3k/util/src/fs_utils.cpp
+@@ -17,0 +18 @@
++#include <cerrno>
+@@ -168,0 +170 @@ bool copy_directory_contents(const fs::path &src_path, const fs::path &dst_path,
++#ifndef __PROSPERO__
+@@ -169,0 +172 @@ FILE *(*libretro_fopen_hook)(const char *filename, const char *mode) = nullptr;
++#endif
+@@ -183,0 +187,7 @@ FILE *libretro_fopen(const char *filename, const char *mode) {
++#ifdef __PROSPERO__
++    // The SDK has no FILE adapter for VFS handles.
++    if (libretro_is_uri(filename)) {
++        errno = ENOTSUP;
++        return nullptr;
++    }
++#else
+@@ -185,0 +196 @@ FILE *libretro_fopen(const char *filename, const char *mode) {
++#endif

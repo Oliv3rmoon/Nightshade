@@ -4,13 +4,14 @@
 """Package a built Vita3K core as one symbol-isolated libretro object."""
 import argparse
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from retro_common_symbols import isolate_static_core
+from retro_common_symbols import common_symbols, isolate_static_core
 from retro_source import digest
 
 
@@ -46,6 +47,42 @@ def libretro_entry_points(objects, nm):
     return sorted(exports)
 
 
+def allocate_ps5_openssl_common(reachable, work, linker, nm):
+    name = "OPENSSL_ia32cap_P"
+    common = common_symbols([reachable], nm)
+    if not common:
+        return reachable
+    if common != [(str(reachable), name)]:
+        raise SystemExit("The PS5 Vita core has unexpected common symbols: " + repr(common))
+    table = subprocess.check_output(["llvm-readelf-18", "--symbols", "--wide", reachable], text=True)
+    matches = re.findall(r"^\s*\d+:\s+([0-9a-f]+)\s+(\d+)\s+OBJECT\s+GLOBAL\s+HIDDEN\s+COM\s+"
+                         + name + r"$", table, re.M)
+    if len(matches) != 1:
+        raise SystemExit("Could not read OpenSSL's common storage size and alignment.")
+    alignment = int(matches[0][0], 16)
+    size = int(matches[0][1])
+    if size <= 0 or alignment <= 0 or alignment & (alignment - 1):
+        raise SystemExit("OpenSSL's common storage has an invalid size or alignment.")
+    # LLD's partial link leaves COMMON unallocated. Give the existing OpenSSL
+    # capability array its ELF-declared storage before making it core-local.
+    source = work / "openssl-capabilities.S"
+    storage = work / "openssl-capabilities.o"
+    allocated = work / "vita3k-allocated.o"
+    source.write_text(f'''.section .bss.{name},"aw",@nobits
+.balign {alignment}
+.globl {name}
+.hidden {name}
+.type {name}, @object
+{name}:
+.zero {size}
+.size {name}, .-{name}
+.section .note.GNU-stack,"",@progbits
+''')
+    subprocess.run(["clang-18", "--target=x86_64-sie-ps5", "-c", source, "-o", storage], check=True)
+    subprocess.run([linker, "-r", reachable, storage, "-o", allocated], check=True)
+    return allocated
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path, help="Vita3K CMake/Ninja build directory")
@@ -57,6 +94,8 @@ def main():
     parser.add_argument("--linker", default="ld.lld")
     parser.add_argument("--nm", default="llvm-nm")
     parser.add_argument("--objcopy", default="llvm-objcopy")
+    parser.add_argument("--ps5-openssl-common", action="store_true",
+                        help="allocate the PS5 OpenSSL capability array before symbol isolation")
     args = parser.parse_args()
     build = args.build.resolve()
     if not (build / "build.ninja").is_file() or not (build / args.target).is_file():
@@ -78,6 +117,8 @@ def main():
         subprocess.run([args.linker, "-r", "--gc-sections",
                         *("--undefined=" + name for name in roots), *objects,
                         "--start-group", *libraries, "--end-group", "-o", reachable], check=True)
+        if args.ps5_openssl_common:
+            reachable = allocate_ps5_openssl_common(reachable, work, args.linker, args.nm)
         isolated = isolate_static_core("vita3k", [reachable], work,
                                        lld=args.linker, nm=args.nm, objcopy=args.objcopy)
         args.output.mkdir()
