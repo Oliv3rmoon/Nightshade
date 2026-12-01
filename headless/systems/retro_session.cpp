@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "retro_session.h"
+#include "../settings_store.h"
 #include "ds_prelaunch_options.h"
 #include "native_firmware.h"
 #include "disc_media.h"
@@ -110,6 +111,7 @@ bool Contains(const CoreOption& option, const std::string& value) {
 constexpr char kPictureScaleOption[] = "nightshade_picture_scale";
 constexpr char kFitScaling[] = "fit";
 constexpr char kIntegerScaling[] = "integer";
+constexpr char kRepairMappingBeforeWrite[] = "Repair Button mapping in the pause menu before changing the other game settings.";
 std::string Text(const char* text, std::size_t limit = 4096) {
     if (!text) return {};
     const auto size = strnlen(text, limit + 1);
@@ -168,6 +170,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     joypad_ports_ = JoypadPorts(launch.core_id, system);
     error_.clear(); core_error_.clear(); options_.clear(); shutdown_ = false; variables_changed_ = false;
     option_order_.clear(); saved_options_.clear(); options_file_.clear(); options_warning_.clear();
+    player_one_mapping_.reset();
+    player_one_mapping_warning_.clear();
     integer_scaling_ = false;
     update_option_display_ = nullptr; updating_option_display_ = false;
     save_allowed_ = false;
@@ -692,21 +696,34 @@ void Session::LoadOptions() {
         parsed.emplace(key, value.get<std::string>());
     }
     saved_options_ = std::move(parsed);
+    if (json.contains("player_one_mapping")) {
+        Eden::ButtonMapping invalid;
+        invalid.fill(-1);
+        const auto mapping = Eden::Settings::Mapping(json, nlohmann::json::json_pointer("/player_one_mapping"), invalid);
+        if (Eden::ValidMapping(mapping)) player_one_mapping_ = mapping;
+        else player_one_mapping_warning_ = "The saved button mapping is invalid. Profile controls are in use. Change a button or restore profile defaults to repair it.";
+    }
 }
-bool Session::WriteOptions(const std::map<std::string, std::string>& values) {
+bool Session::WriteOptions(const std::map<std::string, std::string>& values, std::optional<Eden::ButtonMapping> mapping) {
     if (options_file_.empty()) return Fail("This game has no settings folder configured.");
     if (!options_warning_.empty()) return Fail(options_warning_);
-    const nlohmann::json json{{"schema", "nightshade-core-options/1"}, {"core", launch_.core_id},
+    nlohmann::json json{{"schema", "nightshade-core-options/1"}, {"core", launch_.core_id},
         {"game", launch_.game_key}, {"values", values}};
+    if (mapping) json["player_one_mapping"] = Eden::Settings::MappingJson(*mapping);
     const auto encoded = json.dump(2) + "\n";
     if (encoded.size() > 65536 || values.size() > 256) return Fail("The game settings exceed the supported size.");
     std::error_code ec;
     std::filesystem::create_directories(launch_.settings_directory, ec);
     if (ec || !Write(options_file_, {reinterpret_cast<const std::uint8_t*>(encoded.data()), encoded.size()}))
         return Fail("Game settings could not be saved. The previous choices were kept. Check storage and retry.");
-    saved_options_ = values; error_.clear(); return true;
+    saved_options_ = values;
+    player_one_mapping_ = mapping;
+    player_one_mapping_warning_.clear();
+    error_.clear();
+    return true;
 }
 bool Session::SaveOption(const std::string& key, const std::string& value) {
+    if (!player_one_mapping_warning_.empty()) return Fail(kRepairMappingBeforeWrite);
     const auto option = options_.find(key);
     const bool picture_scale = key == kPictureScaleOption;
     const bool valid = picture_scale ? value == kFitScaling || value == kIntegerScaling :
@@ -714,9 +731,16 @@ bool Session::SaveOption(const std::string& key, const std::string& value) {
     if (!valid) return Fail("That game setting is unavailable in this core.");
     auto next = saved_options_;
     if (value == (picture_scale ? kFitScaling : DefaultOption(option->second))) next.erase(key); else next[key] = value;
-    return WriteOptions(next);
+    return WriteOptions(next, player_one_mapping_);
 }
-bool Session::ResetOptions() { return WriteOptions({}); }
+bool Session::ResetOptions() {
+    if (!player_one_mapping_warning_.empty()) return Fail(kRepairMappingBeforeWrite);
+    return WriteOptions({}, player_one_mapping_);
+}
+bool Session::SavePlayerOneMapping(std::optional<Eden::ButtonMapping> mapping) {
+    if (mapping && !Eden::ValidMapping(*mapping)) return Fail("Choose a different DualSense button for each game button.");
+    return WriteOptions(saved_options_, mapping);
+}
 bool Session::Environment(unsigned command, void* data) {
     auto* self = active_.load();
     if (!self) return false;
