@@ -13,7 +13,7 @@ Nothing on this page counts as working until a tester has run it on a console. N
 
 ### System catalog
 
-The system picker shows all 33 roadmap entries with their current status. Each
+The system picker shows all 34 roadmap entries with their current status. Each
 system has its own game folder. Planned systems can list files and cover art
 while their engines are being integrated.
 
@@ -21,7 +21,7 @@ while their engines are being integrated.
 | --- | --- |
 | Runs on PS5 | Nintendo Switch |
 | In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES |
-| Planned | Wii U, Nintendo 3DS, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PSP |
+| Planned | Wii U, Nintendo 3DS, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PSP, PlayStation Vita |
 
 ### Library and launcher
 

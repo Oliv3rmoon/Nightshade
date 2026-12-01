@@ -22,6 +22,7 @@
 #include "config.h"
 #include "native_firmware.h"
 #include "native_session.h"
+#include "vita_catalog_fixture.h"
 #include "optical_disc.h"
 #include "probe_cache.h"
 #include <algorithm>
@@ -44,9 +45,9 @@ constexpr System kSystemOrder[]{System::switch1, System::switch2, System::wiiu, 
     System::n64, System::gb, System::gbc, System::gba, System::sgb, System::virtualboy, System::pokemini,
     System::gamewatch, System::ique, System::ps2, System::ps3, System::ps1, System::psp, System::genesis,
     System::mastersystem, System::gamegear, System::segacd, System::saturn, System::dreamcast,
-    System::pcengine, System::neogeo};
+    System::pcengine, System::neogeo, System::psvita};
 constexpr Engine kEngineOrder[]{Engine::eden, Engine::cemu, Engine::azahar, Engine::melonds, Engine::dolphin,
-    Engine::libretro, Engine::pcsx2, Engine::rpcs3};
+    Engine::libretro, Engine::pcsx2, Engine::rpcs3, Engine::vita3k};
 template <typename T, std::size_t N> constexpr bool Sequential(const T (&values)[N]) {
     for (std::size_t i = 0; i < N; ++i) if (static_cast<std::size_t>(values[i]) != i) return false;
     return true;
@@ -86,6 +87,7 @@ static void PlannedSystems(const fs::path& base) {
     for (const auto& d : kSystems) {
         assert((d.engine == Engine::pcsx2) == (d.system == System::ps2));
         assert((d.engine == Engine::rpcs3) == (d.system == System::ps3));
+        assert((d.engine == Engine::vita3k) == (d.system == System::psvita));
     }
     // Existing systems keep their IDs and picker positions (the launcher walkthrough selects
     // Game Boy by position); the planned systems are appended.
@@ -248,7 +250,7 @@ static void PlannedSystems(const fs::path& base) {
     }
 
     const auto configured = ParseConfiguration(R"({"version":1,"roots":[{"system":"ps3","id":"usb","path":"/mnt/usb0/PS3"}]})", base.string());
-    assert(configured.error.empty() && configured.roots.size() == 32);
+    assert(configured.error.empty() && configured.roots.size() == 33);
     assert(std::count_if(configured.roots.begin(), configured.roots.end(), [](const auto& r) { return r.system == System::ps3 && r.id == "usb"; }) == 1);
     assert(std::count_if(configured.roots.begin(), configured.roots.end(), [](const auto& r) { return r.system == System::ps2 && r.id == "default"; }) == 1);
 }
@@ -1152,6 +1154,95 @@ static void ArchiveCatalogFormats(const fs::path& base) {
     assert(NativeSetupProblem(System::gamewatch, base.string()).empty());
 }
 
+static void VitaCatalog(const fs::path& base) {
+    using namespace Nightshade::Systems::Test;
+    const auto& d = Describe(System::psvita);
+    assert(kSystems.back().system == System::psvita && d.id == "psvita" &&
+           d.name == "PlayStation Vita" && d.short_name == "PS Vita" && d.engine == Engine::vita3k &&
+           d.core == "vita3k" && d.status == Status::planned && !NativeCoreIncluded(System::psvita));
+    assert(Accepts(System::psvita, "Original.VPK") && !Accepts(System::psvita, "Original.zip") &&
+           !Accepts(System::psvita, "Original.pkg") && !Accepts(System::psvita, "PSVUPDAT.PUP"));
+    const auto root = base / "systems/psvita/games";
+    const std::vector<Root> roots{{System::psvita, "default", root.string()}};
+    const auto defaults = DefaultRoots(base.string());
+    assert(defaults.back().system == System::psvita && defaults.back().path == root.string());
+
+    const auto sfo = SampleVitaSfo("Paper Comet \xE2\x85\xA1");
+    const auto vpk = VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", sfo},
+                              {"assets/notes.txt", "Original resource"}});
+    const auto folder = root / "Nested/Unpacked";
+    Put(root / "Nested/Package.VPK", vpk);
+    Put(folder / "eboot.bin", std::string(kVitaBoot));
+    Put(folder / "sce_sys/param.sfo", sfo);
+    Put(folder / "cover.png");
+    const auto legacy = VitaSfo({{"CATEGORY", "gd"}, {"PSP2_DISP_VER", "00.000"}, {"TITLE", "   "},
+                                 {"TITLE_ID", "NSHC00002"}});
+    Put(root / "Fallback.vpk", VitaZip({{"sce_sys/param.sfo", legacy}, {"eboot.bin", kVitaBoot}}, 0));
+
+    Put(root / "Wrong Firmware.PUP", vpk);
+    Put(root / "Wrong Package.pkg", vpk);
+    Put(root / "Wrong Archive.zip", vpk);
+    Put(root / "Wrong Magic.vpk", "Plain text");
+    Put(root / "Truncated.vpk", vpk.substr(0, vpk.size() - 1));
+    Put(root / "Nested Archive.vpk", VitaZip({{"Nested/eboot.bin", kVitaBoot}, {"Nested/sce_sys/param.sfo", sfo}}));
+    Put(root / "Incomplete.vpk", VitaZip({{"eboot.bin", kVitaBoot}, {"readme.txt", "original"}}));
+    Put(root / "Duplicate.vpk", VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", sfo},
+                                        {"sce_sys/param.sfo", sfo}}));
+    Put(root / "Outside Entry.vpk", VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", sfo},
+                                            {"../outside", "ignored text"}}));
+    Put(root / "Package Data.vpk", VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", sfo},
+                                           {"sce_sys/package/metadata", "not read"}}));
+    Put(root / "Large Metadata.vpk", VitaZip({{"eboot.bin", kVitaBoot},
+                                             {"sce_sys/param.sfo", std::string(65537, 'a')}}));
+    auto out_of_bounds = sfo;
+    VitaWord(out_of_bounds, 12, 0xffffffff);
+    Put(root / "Invalid Offset.vpk", VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", out_of_bounds}}));
+    auto wrong_id = sfo;
+    const auto id_at = wrong_id.find("HB0001-NSHC00001");
+    assert(id_at != std::string::npos);
+    wrong_id[id_at + 7] = 'X';
+    Put(root / "Invalid Identity.vpk", VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", wrong_id}}));
+    const auto non_game = VitaSfo({{"CATEGORY", "ac"}, {"PSP2_DISP_VER", "00.000"}, {"TITLE_ID", "NSHC00002"}});
+    Put(root / "Wrong Category.vpk", VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", non_game}}));
+    Put(root / "Incomplete folder/eboot.bin", std::string(kVitaBoot));
+    Put(root / "Package folder/eboot.bin", std::string(kVitaBoot));
+    Put(root / "Package folder/sce_sys/param.sfo", sfo);
+    Put(root / "Package folder/sce_sys/package/metadata", "not read");
+
+    const auto outside = base / "vita-outside";
+    Put(outside / "Other.vpk", vpk);
+    Put(outside / "sce_sys/param.sfo", sfo);
+    Put(outside / "eboot.bin", std::string(kVitaBoot));
+    fs::create_symlink(outside / "Other.vpk", root / "Linked.vpk");
+    fs::create_directory_symlink(outside, root / "Linked title");
+    Put(root / "Linked metadata dir/eboot.bin", std::string(kVitaBoot));
+    fs::create_directory_symlink(outside / "sce_sys", root / "Linked metadata dir/sce_sys");
+    Put(root / "Linked metadata/eboot.bin", std::string(kVitaBoot));
+    fs::create_directories(root / "Linked metadata/sce_sys");
+    fs::create_symlink(outside / "sce_sys/param.sfo", root / "Linked metadata/sce_sys/param.sfo");
+    Put(root / "Linked executable/sce_sys/param.sfo", sfo);
+    fs::create_symlink(outside / "eboot.bin", root / "Linked executable/eboot.bin");
+
+    const auto before = Tree(root);
+    const auto scan = Scan(roots);
+    assert(scan.issues.empty() && scan.games.size() == 3);
+    const auto archive = Resolve(Key({System::psvita, "default", "Nested/Package.VPK"}), roots);
+    assert(archive && !archive->folder && archive->format == "VPK" && archive->name == "Paper Comet II" &&
+           archive->bytes == vpk.size());
+    const auto unpacked = Resolve(Key({System::psvita, "default", "Nested/Unpacked"}), roots);
+    assert(unpacked && unpacked->folder && unpacked->format == "Folder" && unpacked->name == archive->name &&
+           unpacked->cover == fs::canonical(folder / "cover.png").string());
+    const auto fallback = Resolve(Key({System::psvita, "default", "Fallback.vpk"}), roots);
+    assert(fallback && fallback->name == "Fallback");
+    assert(!Resolve(Key({System::psvita, "default", "Linked.vpk"}), roots));
+    assert(!Resolve(Key({System::psvita, "default", "Linked metadata"}), roots));
+    assert(!Resolve(Key({System::psvita, "default", "Invalid Identity.vpk"}), roots));
+    assert(Tree(root) == before);
+    Put(root / "Nested/Package.VPK", "Changed since scan");
+    assert(!Resolve(archive->key, roots));
+    std::cout << "PASS: planned PS Vita catalog, bounded VPK and folder recognition, SFO title and filename fallback, read-only and no launch\n";
+}
+
 int main(int argc, char** argv) {
     assert(argc == 2);
     const fs::path base = argv[1];
@@ -1161,7 +1252,7 @@ int main(int argc, char** argv) {
         assert(Find(system.id) == &system);
         assert(Describe(system.system).id == system.id);
     }
-    assert(ids.size() == 33 && DefaultRoots(base.string()).size() == 32);
+    assert(ids.size() == 34 && DefaultRoots(base.string()).size() == 33);
     assert(!Accepts(System::nes, "Game.nes.backup"));
     assert(Accepts(System::nes, "GAME.NES"));
     assert(Describe(System::sgb).core == "mgba" && Describe(System::sgb).status == Status::development);
@@ -1252,7 +1343,7 @@ int main(int argc, char** argv) {
     assert(shallow.games.size() == 1 && shallow.issues.size() == 1);
 
     const auto configuration = ParseConfiguration(R"({"version":1,"roots":[{"system":"nes","id":"usb","path":"/mnt/usb0/Nintendo/NES"}]})", base.string());
-    assert(configuration.error.empty() && configuration.roots.size() == 32);
+    assert(configuration.error.empty() && configuration.roots.size() == 33);
     assert(std::count_if(configuration.roots.begin(), configuration.roots.end(), [](const auto& r) { return r.system == System::nes; }) == 1);
     for (const char* malformed : {"{}", "[]", "null", "{", R"({"version":2,"roots":[]})", R"({"version":1,"roots":[{"system":"nes","id":7,"path":"/tmp"}]})", R"({"version":1,"roots":[{"system":"nes","id":"usb","path":"/tmp/../roms"}]})", R"({"version":1,"roots":[{"system":"switch","id":"usb","path":"/tmp/roms"}]})"}) {
         const auto invalid = ParseConfiguration(malformed, base.string());
@@ -1262,6 +1353,7 @@ int main(int argc, char** argv) {
     const std::string twice = R"({"version":1,"roots":[{"system":"nes","id":"usb","path":"/one"},{"system":"nes","id":"usb","path":"/two"}]})";
     assert(!ParseConfiguration(twice, base.string()).error.empty());
     PlannedSystems(base);
+    VitaCatalog(base);
     DeferredCatalogSystems(base / "deferred");
     PlayStationCatalog(base / "playstation");
     PcEngineCatalog(base / "pcengine");
@@ -1274,5 +1366,5 @@ int main(int argc, char** argv) {
     CheckHomebrew3dsExecutable(base / "3ds-executable/Lantern Grove.3DSX");
     ArchiveCatalogFormats(base);
     IncrementalProbes(base);
-    std::cout << "PASS: 33-system catalog, stable identities, planned roots and launch gating, mixed library, folder dumps, media removal, symlink replacement, limits, cancellation, strict configuration, disc classification, 3DSX titles, Wii U casing, Switch 2 NUP listing, classic ZIP and 7z routing, media pruning and incremental header probes\n";
+    std::cout << "PASS: 34-system catalog, stable identities, planned roots and launch gating, mixed library, folder dumps, media removal, symlink replacement, limits, cancellation, strict configuration, disc classification, 3DSX titles, Wii U casing, Switch 2 NUP listing, classic ZIP and 7z routing, media pruning and incremental header probes\n";
 }

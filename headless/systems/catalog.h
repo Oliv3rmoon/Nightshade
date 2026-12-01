@@ -16,9 +16,9 @@ namespace Nightshade::Systems {
 enum class System : std::uint8_t {
     switch1, switch2, wiiu, n3ds, nds, gamecube, wii, nes, fds, vs,
     snes, satellaview, n64, gb, gbc, gba, sgb, virtualboy, pokemini, gamewatch, ique,
-    ps2, ps3, ps1, psp, genesis, mastersystem, gamegear, segacd, saturn, dreamcast, pcengine, neogeo,
+    ps2, ps3, ps1, psp, genesis, mastersystem, gamegear, segacd, saturn, dreamcast, pcengine, neogeo, psvita,
 };
-enum class Engine : std::uint8_t { eden, cemu, azahar, melonds, dolphin, libretro, pcsx2, rpcs3 };
+enum class Engine : std::uint8_t { eden, cemu, azahar, melonds, dolphin, libretro, pcsx2, rpcs3, vita3k };
 enum class Status : std::uint8_t { planned, development, console_verified };
 struct Descriptor {
     System system;
@@ -31,7 +31,7 @@ struct Descriptor {
     std::string_view core;
     Status status = Status::planned;
 };
-inline constexpr std::array<Descriptor, 33> kSystems{{
+inline constexpr std::array<Descriptor, 34> kSystems{{
     {System::switch1, "switch", "Nintendo Switch", "Switch", Engine::eden, "|nsp|xci|nsz|xcz|nro|nso|nca|nax|kip|", "eden", Status::console_verified},
     {System::switch2, "switch2", "Nintendo Switch 2", "Switch 2", Engine::eden, "|nup|", "eden-nx2", Status::development},
     {System::wiiu, "wiiu", "Wii U", "Wii U", Engine::cemu, "|wua|wud|wux|rpx|wuhb|", "cemu"},
@@ -72,6 +72,7 @@ inline constexpr std::array<Descriptor, 33> kSystems{{
     {System::dreamcast, "dreamcast", "Sega Dreamcast", "Dreamcast", Engine::libretro, "|gdi|cdi|chd|elf|", "flycast", Status::development},
     {System::pcengine, "pcengine", "PC Engine / TurboGrafx-16", "PC Engine / TG-16", Engine::libretro, "|pce|tg16|sgx|cue|chd|zip|7z|", "mednafen_pce", Status::development},
     {System::neogeo, "neogeo", "Neo Geo", "Neo Geo", Engine::libretro, "|neo|zip|7z|", "geolith", Status::development},
+    {System::psvita, "psvita", "PlayStation Vita", "PS Vita", Engine::vita3k, "|vpk|", "vita3k"},
 }};
 inline constexpr const Descriptor* Find(std::string_view id) {
     for (const auto& descriptor : kSystems) if (descriptor.id == id) return &descriptor;

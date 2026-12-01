@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "discovery.h"
+#include "vita_catalog_fixture.h"
 
 #include <cassert>
 #include <filesystem>
@@ -68,6 +69,19 @@ int main(int argc, char** argv) {
     const auto folder_game = SuggestGameFolders(System::wiiu, (base / "wiiu").string(), {});
     assert(folder_game.error.empty() && !folder_game.limited && folder_game.folders.size() == 1);
     assert(folder_game.folders[0].path == (base / "wiiu").string() && folder_game.folders[0].games == 1);
+
+    {
+        using namespace Nightshade::Systems::Test;
+        const auto vita = base / "vita";
+        const auto package = VitaZip({{"eboot.bin", kVitaBoot}, {"sce_sys/param.sfo", SampleVitaSfo()}});
+        Put(vita / "Vita homebrew/Example.VPK");
+        std::ofstream(vita / "Vita homebrew/Example.VPK", std::ios::binary | std::ios::trunc) << package;
+        Put(vita / "Other/Invalid.VPK");
+        const auto suggestions = SuggestGameFolders(System::psvita, vita.string(), {});
+        assert(suggestions.error.empty() && !suggestions.limited && suggestions.folders.size() == 1);
+        assert(suggestions.folders[0].path == (vita / "Vita homebrew").string() && suggestions.folders[0].games == 1);
+        assert(SuggestGameFolders(System::psp, vita.string(), {}).folders.empty());
+    }
 
     ScanOptions bounded;
     bounded.max_games = 1;
