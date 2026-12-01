@@ -300,6 +300,10 @@ msgstr "Папка читов"
 msgid "Confirm"
 msgstr "Подтвердить"
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr "Эмулятор"
+
 #: pe/ui/game_folders.cpp
 msgid "Find games"
 msgstr "Найти игры"
@@ -316,6 +320,10 @@ msgstr "Найденные папки"
 msgid "Game folders"
 msgstr "Папки игр"
 
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
+msgstr "Прошивка не требуется"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Достигнут предел поиска. Результаты могут быть неполными."
@@ -327,6 +335,10 @@ msgstr "Искать в этой папке"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Перестать использовать эту папку?"
+
+#: pe/ui/systems.cpp
+msgid "System setup"
+msgstr "Настройка системы"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp

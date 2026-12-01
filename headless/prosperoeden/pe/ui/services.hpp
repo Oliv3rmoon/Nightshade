@@ -592,6 +592,20 @@ struct FolderInfo
     int games = -1;
 };
 
+struct SystemSetupFolder
+{
+    std::string path;
+    bool readable = false;
+};
+struct SystemSetup
+{
+    bool engine_available = false;
+    bool firmware_problem = false;
+    std::string firmware;
+    std::string storage_problem;
+    std::vector<SystemSetupFolder> folders;
+};
+
 class Services
 {
   public:
@@ -737,6 +751,7 @@ class Services
     // games apart ("games_folder").
     virtual std::string games_folder() { return files_folder(); }
     virtual int filesystem_access() = 0; // 0: the whole filesystem
+    virtual SystemSetup system_setup(Nightshade::Systems::System) { return {}; }
     virtual std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System) { return {}; }
     virtual Nightshade::Systems::DiscoveryResult discover_game_folders(
         Nightshade::Systems::System, const std::string&, const std::atomic<bool>&) {

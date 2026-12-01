@@ -727,6 +727,10 @@ msgstr ""
 msgid "Edit"
 msgstr ""
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr ""
+
 #: pe/ui/settings.cpp
 msgid "Enable colors"
 msgstr ""
@@ -1512,6 +1516,10 @@ msgstr ""
 #. Settings > Apps: neither the app's own GitHub repository nor the project it is based on has published a release.
 #: pe/ui/apps.cpp
 msgid "No release yet."
+msgstr ""
+
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
 msgstr ""
 
 #: pe/ui/game_folders.cpp, pe/ui/library.cpp, pe/ui/showcase.cpp
@@ -2347,6 +2355,10 @@ msgstr ""
 #. A category of a game's settings: how the emulated console itself behaves.
 #: pe/ui/library.cpp
 msgid "System"
+msgstr ""
+
+#: pe/ui/systems.cpp
+msgid "System setup"
 msgstr ""
 
 #: eden_services.cpp

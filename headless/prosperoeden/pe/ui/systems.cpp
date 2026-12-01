@@ -13,6 +13,7 @@ constexpr int kColumns = 3;
 constexpr int kChoices = static_cast<int>(Nightshade::Systems::kSystems.size()) + 1;
 constexpr int kVisibleRows = 8;
 constexpr int kRows = (kChoices + kColumns - 1) / kColumns;
+constexpr float kSetupRowPitch = 61.0f;
 
 const char* SystemStatusText(Nightshade::Systems::Status status) {
     using Nightshade::Systems::Status;
@@ -35,6 +36,9 @@ void Launcher::press_systems(Key key) {
     int next = system_choice_;
     switch (key) {
     case Key::circle: close_modal(); return;
+    case Key::square:
+        if (system_choice_ > 0) open_system_setup();
+        return;
     case Key::triangle:
         if (system_choice_ > 0) {
             const auto system = Nightshade::Systems::kSystems[static_cast<std::size_t>(system_choice_ - 1)].system;
@@ -94,9 +98,74 @@ void Launcher::draw_systems(Canvas& c, float opened) {
     }
     const bool can_find = system_choice_ > 0 &&
         Nightshade::Systems::kSystems[static_cast<std::size_t>(system_choice_ - 1)].system != Nightshade::Systems::System::switch1;
-    static constexpr Hint hints[] = {{Pad::cross, TR("Select")}, {Pad::circle, TR("Back")},
-                                     {Pad::triangle, TR("Game folders")}};
-    draw_menu_hints(c, hints, can_find && screen_ != Screen::files ? 3 : 2, kPanel.x + 40.0f, 922.0f, t.copy, kPanel.w - 80.0f);
+    Hint hints[4]{{Pad::cross, TR("Select")}, {Pad::circle, TR("Back")}};
+    int hint_count = 2;
+    if (system_choice_ > 0) hints[hint_count++] = {Pad::square, TR("System setup")};
+    if (can_find && screen_ != Screen::files) hints[hint_count++] = {Pad::triangle, TR("Game folders")};
+    draw_menu_hints(c, hints, hint_count, kPanel.x + 40.0f, 922.0f, t.copy, kPanel.w - 80.0f);
+    c.list.pop_opacity();
+}
+void Launcher::open_system_setup() {
+    const auto system = Nightshade::Systems::kSystems[static_cast<std::size_t>(system_choice_ - 1)].system;
+    system_setup_ = services_.system_setup(system);
+    system_setup_rows_.visible = system_setup_.storage_problem.empty() ? 5 : 4;
+    system_setup_rows_.pitch = kSetupRowPitch;
+    system_setup_rows_.wrap = false;
+    system_setup_rows_.reset(static_cast<int>(system_setup_.folders.size()), 0);
+    open_modal(Modal::system_setup);
+}
+void Launcher::press_system_setup(Key key) {
+    if (key == Key::circle) {
+        modal_ = modal_shown_ = Modal::systems;
+        cue(Cue::back);
+    } else if (key == Key::up || key == Key::down) {
+        if (system_setup_rows_.move(key == Key::down ? 1 : -1)) cue(Cue::focus);
+    } else if (key == Key::l1 || key == Key::r1) {
+        if (system_setup_rows_.page(key == Key::r1 ? 1 : -1)) cue(Cue::focus);
+    }
+}
+void Launcher::draw_system_setup(Canvas& c, float opened) {
+    const Theme& t = th();
+    const auto& system = Nightshade::Systems::kSystems[static_cast<std::size_t>(system_choice_ - 1)];
+    const float left = kPanel.x + 40.0f, width = kPanel.w - 80.0f;
+    const Rect folders{left, system_setup_.storage_problem.empty() ? 383.0f : 444.0f, width,
+                       system_setup_rows_.visible * kSetupRowPitch};
+    c.list.push_opacity(opened);
+    glass(c, kPanel, t.radius_card, t.panel.with_alpha(0.98f), t.accent.with_alpha(0.5f), 1.0f);
+    text_fit(c, tr("System setup"), left, 182.0f, 40.0f, t.title, width);
+    text_fit(c, std::string(system.name) + "  /  " + tr(SystemStatusText(system.status)), left, 232.0f,
+             29.0f, t.accent_pale, width);
+    text_fit(c, tr("Emulator"), left, 305.0f, 28.0f, t.title, 420.0f);
+    text_fit(c, system_setup_.engine_available ? tr("Ready") : tr("Unavailable"), left + 444.0f, 305.0f,
+             28.0f, system_setup_.engine_available ? t.copy : t.warning, width - 444.0f);
+    text_fit(c, tr("Game folders"), left, 366.0f, 28.0f, t.title, width);
+    if (!system_setup_.storage_problem.empty())
+        notice_block(c, system_setup_.storage_problem, left, 400.0f, 22.0f, 25.0f, t.warning, width, 2, true);
+    if (system_setup_.folders.empty() && system_setup_.storage_problem.empty())
+        text_fit(c, tr("None"), left, 432.0f, 26.0f, t.copy, width);
+    c.list.push_clip(folders);
+    for (int i = system_setup_rows_.first_row(); i <= system_setup_rows_.last_row(); ++i) {
+        const auto& folder = system_setup_.folders[static_cast<std::size_t>(i)];
+        const Rect row{folders.x, folders.y + i * kSetupRowPitch - system_setup_rows_.scroll(), folders.w - 24.0f, 53.0f};
+        const bool focused = i == system_setup_rows_.selected;
+        c.list.rounded_rect(row, 12.0f, focused ? t.row_focus : t.row);
+        focus_ring(c, row, 12.0f, focused ? 1.0f : 0.0f);
+        const float y = baseline(row.y, row.h, 24.0f);
+        text_fit(c, folder.path, row.x + 16.0f, y, 24.0f, t.title, row.w - 420.0f);
+        text_fit(c, folder.readable ? tr("Ready") : tr("This folder cannot be opened."),
+                 row.x + row.w - 384.0f, y, 22.0f, folder.readable ? t.copy : t.warning, 368.0f);
+    }
+    c.list.pop_clip();
+    const bool scrolls = system_setup_rows_.count > system_setup_rows_.visible;
+    if (scrolls) scrollbar(c, system_setup_rows_, folders.x + folders.w - 10.0f, folders.y, folders.h);
+    if (!system_setup_.firmware.empty()) {
+        const float after_folders = folders.y + kSetupRowPitch *
+            std::clamp(system_setup_rows_.count, 1, system_setup_rows_.visible) + 44.0f;
+        notice_block(c, system_setup_.firmware, left, after_folders, 27.0f, 36.0f,
+                     system_setup_.firmware_problem ? t.warning : t.copy, width, 3, true);
+    }
+    static constexpr Hint hints[]{{Pad::circle, TR("Back")}, {Pad::updown, TR("Browse")}};
+    draw_menu_hints(c, hints, scrolls ? 2 : 1, left, 922.0f, t.copy, width);
     c.list.pop_opacity();
 }
 void Launcher::open_system_game(int index) {

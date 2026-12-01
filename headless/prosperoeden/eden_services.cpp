@@ -1671,6 +1671,45 @@ Nightshade::Systems::LibraryRoots EdenServices::LibraryRootsSnapshot() {
     return library_roots_;
 }
 
+pe::ui::SystemSetup EdenServices::system_setup(Nightshade::Systems::System system) {
+    using namespace Nightshade::Systems;
+    pe::ui::SystemSetup result;
+    result.engine_available = Describe(system).status != Status::planned &&
+        (system == System::switch1 || NativeCoreIncluded(system));
+    if (!Eden::FilesystemAccess()) {
+        result.storage_problem = fill(tr("Nightshade could not get access to the console's storage, so it cannot read "
+                                         "your settings, saves and games. Nothing was changed. Close Nightshade and "
+                                         "open it again. (Code {0})"),
+                                      {std::to_string(Eden::FilesystemAccessStatus())});
+        return result;
+    }
+    const auto add_folder = [&](const std::string& path) {
+        bool readable = false;
+        (void)ListEntries(path, false, readable, nullptr, 0);
+        result.folders.push_back({path, readable});
+    };
+    if (system == System::switch1) {
+        add_folder(Eden::GamesPath("roms"));
+        result.firmware = setup_details();
+        result.firmware_problem = !setup_.empty();
+        if (result.firmware_problem && setup_.find(Eden::AssetsDir()) == std::string::npos)
+            result.firmware += "\n" + Eden::AssetsPath("keys/prod.keys") + "  /  " + Eden::AssetsPath("firmware");
+        return result;
+    }
+    const auto roots = LibraryRootsSnapshot();
+    result.storage_problem = roots.error;
+    for (const auto& root : roots.roots)
+        if (root.system == system) add_folder(root.path);
+    if (result.engine_available) {
+        result.firmware = NativeSetupProblem(system, Eden::kDataDir);
+        result.firmware_problem = !result.firmware.empty();
+        if (!result.firmware_problem)
+            result.firmware = system == System::fds || system == System::satellaview ?
+                tr("Firmware ready") : tr("No required firmware");
+    }
+    return result;
+}
+
 std::vector<Nightshade::Systems::Root> EdenServices::managed_game_folders(Nightshade::Systems::System system) {
     auto managed = LibraryRootsSnapshot().managed;
     std::erase_if(managed, [system](const auto& root) { return root.system != system; });

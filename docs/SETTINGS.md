@@ -250,6 +250,17 @@ The FPS overlay (Touchpad + R1 while playing, **FPS overlay** in **Settings > Vi
 
 Average frame time, memory pressure and shader cache progress are on for a new install. Settings saved by an earlier version keep the pieces they had: turn them on in Overlay options.
 
+## System setup
+
+Open the Library's system picker, highlight a system, and press **Square**
+to open **System setup**. The screen shows the engine's availability and the
+configured game folders, with a status for each folder. It also shows the
+firmware or keys that the selected engine needs. Switch uses its startup
+validation, so reopen Nightshade after replacing its keys or firmware.
+
+The check is read-only and works before adding a game. Use **Circle** to
+return to the same place in the picker.
+
 ## Profiles
 
 **Settings > Profiles** lists the people who play on this console, up to eight. Each profile keeps its own save data, its own settings (everything under Settings, and each game's own settings) and its own Continue Playing and Recently Played. The game files folder is the console's and is the same for everyone.

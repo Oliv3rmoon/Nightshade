@@ -393,6 +393,8 @@ void Launcher::press(Key key)
         return press_community(key);
     if (modal_ == Modal::systems)
         return press_systems(key);
+    if (modal_ == Modal::system_setup)
+        return press_system_setup(key);
     if (modal_ == Modal::game_folders)
         return press_game_folders(key);
     if (modal_ == Modal::system_game)
@@ -566,6 +568,7 @@ void Launcher::update(float dt)
     settings_.update(dt);
     files_.update(dt);
     folder_rows_.update(dt);
+    system_setup_rows_.update(dt);
     language_.update(dt);
     video_rows_.update(dt);
     performance_rows_.update(dt);
@@ -1064,6 +1067,8 @@ void Launcher::draw(gfx::DrawList &list)
             draw_community(c, opened);
         else if (modal_shown_ == Modal::systems)
             draw_systems(c, opened);
+        else if (modal_shown_ == Modal::system_setup)
+            draw_system_setup(c, opened);
         else if (modal_shown_ == Modal::game_folders)
             draw_game_folders(c, opened);
         else if (modal_shown_ == Modal::system_game)

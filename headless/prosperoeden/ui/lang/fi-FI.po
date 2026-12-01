@@ -300,6 +300,10 @@ msgstr "Huijauskansio"
 msgid "Confirm"
 msgstr "Vahvista"
 
+#: pe/ui/systems.cpp
+msgid "Emulator"
+msgstr "Emulaattori"
+
 #: pe/ui/game_folders.cpp
 msgid "Find games"
 msgstr "Etsi pelejä"
@@ -316,6 +320,10 @@ msgstr "Löydetyt kansiot"
 msgid "Game folders"
 msgstr "Pelikansiot"
 
+#: eden_services.cpp, host/fake_services.cpp
+msgid "No required firmware"
+msgstr "Laiteohjelmistoa ei tarvita"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Haun raja tuli vastaan. Tulokset voivat olla puutteellisia."
@@ -327,6 +335,10 @@ msgstr "Etsi tästä kansiosta"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Lopetetaanko tämän kansion käyttö?"
+
+#: pe/ui/systems.cpp
+msgid "System setup"
+msgstr "Järjestelmän asetukset"
 
 #. Names the mod made of the files put straight into a game's mods folder, without a folder of their own.
 #: pe/ui/library.cpp
