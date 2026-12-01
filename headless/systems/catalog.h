@@ -48,7 +48,7 @@ inline constexpr std::array<Descriptor, 23> kSystems{{
     {System::gbc, "gbc", "Game Boy Color", "Game Boy Color", Engine::libretro, "|gbc|gb|zip|7z|", "mgba"},
     {System::gba, "gba", "Game Boy Advance", "Game Boy Advance", Engine::libretro, "|gba|zip|7z|", "mgba"},
     {System::sgb, "sgb", "Super Game Boy", "Super Game Boy", Engine::libretro, "|gb|gbc|", "mesen-s"},
-    {System::virtualboy, "virtualboy", "Virtual Boy", "Virtual Boy", Engine::libretro, "|vb|vboy|", "mednafen_vb"},
+    {System::virtualboy, "virtualboy", "Virtual Boy", "Virtual Boy", Engine::libretro, "|vb|vboy|", "mednafen_vb", true},
     {System::pokemini, "pokemini", "Pokemon mini", "Pokemon mini", Engine::libretro, "|min|", "pokemini"},
     {System::gamewatch, "gamewatch", "Game & Watch", "Game & Watch", Engine::libretro, "|mgw|", "gw"},
     {System::ique, "ique", "iQue Player", "iQue Player", Engine::libretro, "|z64|n64|v64|", "mupen64plus_next", true},

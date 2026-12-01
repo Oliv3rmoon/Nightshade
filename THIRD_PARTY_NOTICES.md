@@ -32,6 +32,12 @@ builds on the following projects, each under its own license.
 
 ## Emulator
 
+- **[Beetle VB](https://github.com/libretro/beetle-vb-libretro)**, based on
+  Mednafen, GPL-2.0-or-later. The optional Virtual Boy adapter builds the
+  revision pinned in `tools/retro-cores.json`. Preserve `COPYING`, the Mednafen
+  and libretro source notices, and the bundled library notices. Corresponding
+  Source for a build containing this core includes the exact source archive
+  and build scripts.
 - **[Mupen64Plus-Next](https://github.com/libretro/mupen64plus-libretro-nx)**,
   GPL-2.0-or-later. The optional Nintendo 64 adapter builds the revision pinned
   in `tools/retro-cores.json` with Nightshade's patches. Preserve `LICENSE`,

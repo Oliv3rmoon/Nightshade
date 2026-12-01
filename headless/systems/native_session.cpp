@@ -93,6 +93,18 @@ CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_D
 #undef CORE_DECL
 }
 #endif
+#ifdef NIGHTSHADE_CORE_MEDNAFEN_VB
+extern "C" {
+#define CORE_DECL(name) decltype(retro_##name) mednafen_vb_retro_##name
+CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
+CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
+CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
+CORE_DECL(get_system_av_info); CORE_DECL(set_controller_port_device); CORE_DECL(load_game);
+CORE_DECL(unload_game); CORE_DECL(run); CORE_DECL(reset); CORE_DECL(serialize_size);
+CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_DECL(get_memory_size);
+#undef CORE_DECL
+}
+#endif
 Retro::Api CoreApi(std::string_view id) {
     Retro::Api api;
     (void)id;
@@ -155,6 +167,18 @@ Retro::Api CoreApi(std::string_view id) {
     BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
 #undef BIND
     api.save_files = &bsnes_retro_nightshade_save_files;
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_MEDNAFEN_VB
+    if (id == "mednafen_vb") {
+#define BIND(name) api.name = &mednafen_vb_retro_##name
+    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
+    BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
+    BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
+    BIND(get_system_av_info); BIND(set_controller_port_device); BIND(load_game);
+    BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size); BIND(serialize);
+    BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#undef BIND
     }
 #endif
     return api;
@@ -421,10 +445,11 @@ public:
             list.rounded_rect({515, 980, 890, 65}, 12, Color::rgb(0x101018, menu_access.PanelAlpha(.85f)));
             text("Your Nightshade button mapping applies. Touchpad + L1: pause", 550, 1022, 22, 0xffffff, 820);
         }
-        if (core_texture && system != System::n64 && (paused || Clock::now() < hint_until)) {
+        const auto core = Describe(system).core;
+        if (core_texture && (core == "mgba" || core == "fceumm" || core == "bsnes" || core == "melondsds") &&
+            (paused || Clock::now() < hint_until)) {
             const bool running = !paused && !launch_failed && !settings_only;
-            const unsigned cell = system == System::nds ? 3 : system == System::snes ? 2 :
-                                  (system == System::nes || system == System::fds) ? 1 : 0;
+            const unsigned cell = core == "melondsds" ? 3 : core == "bsnes" ? 2 : core == "fceumm" ? 1 : 0;
             constexpr unsigned colors[]{0xc4f343, 0xff815c, 0xbd94ff, 0x4bdbe3};
             constexpr const char* names[]{"mGBA", "FCEUmm", "bsnes", "melonDS DS"};
             const unsigned tint = launch_failed ? 0xffb46c : colors[cell];
@@ -480,12 +505,14 @@ public:
     Clock::time_point notification_until{};
     Clock::time_point hint_until = Clock::now() + std::chrono::seconds(6);
 };
-std::string RunPresentedSession(const Game& game, const Retro::Launch& launch,
+std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                                 const std::string& font_path, const Eden::Preferences& preferences,
                                 const std::function<bool()>& remember, bool settings_only = false) {
     NativeHost host;
     host.system = game.system;
     if (!host.Open(font_path, preferences)) return host.error;
+    // Beetle VB can translate libretro's right analog stick to the cartridge's second D-pad.
+    if (game.system == System::virtualboy) launch.options.try_emplace("vb_right_analog_to_digital", "enabled");
     Retro::Session session(host);
     const auto api = CoreApi(launch.core_id);
     bool inspect = settings_only;
@@ -663,6 +690,9 @@ std::string RunNativeSession(const std::string& key, bool settings_only) {
 #endif
 #ifdef NIGHTSHADE_CORE_BSNES_REVISION
     if (launch.core_id == "bsnes") launch.core_revision = NIGHTSHADE_CORE_BSNES_REVISION;
+#endif
+#ifdef NIGHTSHADE_CORE_MEDNAFEN_VB_REVISION
+    if (launch.core_id == "mednafen_vb") launch.core_revision = NIGHTSHADE_CORE_MEDNAFEN_VB_REVISION;
 #endif
     const std::string system_dir = std::string(Eden::kDataDir) + "/systems/" + std::string(Describe(game->system).id);
     launch.system_directory = system_dir + "/bios";

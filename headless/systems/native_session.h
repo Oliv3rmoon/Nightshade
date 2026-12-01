@@ -14,6 +14,9 @@ namespace Nightshade::Systems {
 #endif
 
 inline bool NativeCoreIncluded(System system) {
+#ifdef NIGHTSHADE_CORE_MEDNAFEN_VB
+    if (system == System::virtualboy) return true;
+#endif
 #ifdef NIGHTSHADE_CORE_MUPEN64PLUS_NEXT
     if (system == System::n64) return true;
 #endif
