@@ -583,6 +583,23 @@ python3 -B tools/check-retro-session.py /path/to/play_libretro.dylib --core-id p
   --ps2-elf build/ps2-diagnostic/harbor-lights.elf
 ```
 
+### iQue Player development prerequisite
+
+iQue Player playback remains planned. The pinned Mupen64Plus-Next build opens
+Nintendo 64 cartridge images through the Nintendo 64 machine. A `.z64` with an
+iQue destination code still uses that cartridge path. [Pinned ROM loader](https://github.com/libretro/mupen64plus-libretro-nx/blob/15bada85906593376e8fd697f1b0b3af3a20f512/mupen64plus-core/src/main/rom.c).
+
+Libdragon can build original iQue-aware ROMs. Its ROM builder prepares the load
+address for software that the iQue operating system has already agreed to run.
+Testing on a stock device therefore requires an authorized iQue development
+environment or an authorized test title. A firmware-independent host assessment
+requires an emulator with an explicit iQue machine and a supported way to start
+original software in that model. [Libdragon ROM builder](https://github.com/DragonMinded/libdragon/blob/e356bf3f56f7afbf7e5246329562f145965cfdfc/tools/n64tool.c).
+
+An original diagnostic can check the iQue console type and verify the menu's
+built-in controller port swap with two distinct inputs. Run the same diagnostic
+in Nintendo 64 mode as a control. [Libdragon controller interface](https://libdragon.dev/ref/group__joypad.html).
+
 ## Host tools
 
 `make toolchain` checks them: `clang-18`, `lld-18` and the LLVM 18 tools, `cmake`, `ninja`,

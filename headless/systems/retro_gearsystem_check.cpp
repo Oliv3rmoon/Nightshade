@@ -15,6 +15,7 @@ namespace {
 struct GearHost final : Host {
     unsigned frames = 0, width = 0, height = 0;
     bool red = false, green = false;
+    std::uint16_t center = 0;
     std::uint64_t audio_energy = 0;
     std::array<std::uint16_t, 2> buttons{};
 
@@ -25,6 +26,7 @@ struct GearHost final : Host {
         height = frame.height;
         ++frames;
         const auto* pixels = static_cast<const std::uint8_t*>(frame.pixels);
+        std::memcpy(&center, pixels + height / 2 * frame.pitch + width / 2 * 2, sizeof(center));
         for (unsigned y = height * 2 / 5; y < height * 3 / 5; y += 4) {
             for (unsigned x = width * 2 / 5; x < width * 3 / 5; x += 4) {
                 std::uint16_t value;
@@ -138,6 +140,51 @@ void CheckSystem(Api api, const fs::path& base, std::string_view revision, bool 
     std::ifstream saved(save, std::ios::binary);
     saved.seekg(kGearBattery);
     assert(saved.get() == GearSaveValue(handheld));
+
+    auto playback = launch;
+    playback.save_directory = (base / "playback" / system / "saves").string();
+    playback.settings_directory = (base / "playback" / system / "settings").string();
+    playback.save_profile_key = "playback-proof";
+    assert(session.InspectOptions(api, playback) && !session.TimeControlsEnabled());
+    assert(session.SaveOption("nightshade_time_controls", "on"));
+    open(playback);
+    assert(session.TimeControlsEnabled() && !session.RewindFrame());
+    Run(session, 32);
+    work()[kGearState] = 0x39;
+    Run(session, 4);
+    const auto original_pixel = host.center;
+    const auto original_audio = host.audio_energy;
+    assert(original_pixel && work()[kGearPad] == 0x30 && cart()[kGearBattery] == 0xff);
+    const fs::path timed_save = session.SaveBase() + ".srm";
+    const auto read_save = [&] {
+        std::ifstream input(timed_save, std::ios::binary);
+        assert(input.good());
+        return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(input), {});
+    };
+    assert(session.SaveRam());
+    const auto initial_bytes = read_save();
+
+    work()[kGearState] = 0x72;
+    host.buttons[0] = 1u << RETRO_DEVICE_ID_JOYPAD_B;
+    for (unsigned frame = 0; frame < 2; ++frame) assert(session.Run(Playback::fast_forward));
+    for (unsigned frame = 0; frame < 2; ++frame) assert(session.Run(Playback::slow_motion));
+    assert(host.center != original_pixel && host.audio_energy == original_audio && work()[kGearState] == 0x72 &&
+           work()[kGearPad] == 0x20 && cart()[kGearBattery] == GearSaveValue(handheld));
+    assert(session.SaveRam());
+    const auto newer_bytes = read_save();
+    assert(newer_bytes != initial_bytes);
+    const auto displayed = host.frames;
+    assert(session.RewindFrame() && host.frames == displayed + 1 && host.center == original_pixel);
+    assert(host.audio_energy == original_audio && work()[kGearState] == 0x39 && work()[kGearPad] == 0x30 &&
+           cart()[kGearBattery] == 0xff && read_save() == newer_bytes);
+    host.buttons[0] = 0;
+    assert(session.Run() && host.audio_energy > original_audio);
+    assert(session.Close() && read_save() == initial_bytes);
+    open(playback);
+    assert(std::memcmp(cart(), initial_bytes.data(), initial_bytes.size()) == 0 && session.Close());
+    std::ifstream source(rom_path, std::ios::binary);
+    assert(std::vector<std::uint8_t>(std::istreambuf_iterator<char>(source), {}) == rom);
+    std::cout << "PASS: " << system << " held playback, picture and Z80 work RAM rewind, atomic cartridge save and audio resume\n";
 
     GearHost archive_host;
     CheckZip(api, archive_host, launch, filename, rom);

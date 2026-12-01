@@ -430,7 +430,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     time_controls_supported_ =
         (launch.core_id == "fceumm" && (system == System::nes || system == System::fds)) ||
         (launch.core_id == "mgba" && (system == System::gb || system == System::gbc || system == System::gba)) ||
-        (launch.core_id == "bsnes" && system == System::snes);
+        (launch.core_id == "bsnes" && system == System::snes) ||
+        (launch.core_id == "gearsystem" && (system == System::mastersystem || system == System::gamegear));
     time_controls_ = rewind_failed_ = false;
     playback_ = Playback::normal;
     ClearRewindHistory();
