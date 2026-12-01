@@ -57,19 +57,19 @@ bool Read(const std::string& path, std::size_t limit, std::vector<std::uint8_t>&
     std::fclose(file);
     return ok;
 }
-bool ReadArchive(const std::string& path, std::vector<std::uint8_t>& bytes) {
+bool ReadGameFile(const std::string& path, std::size_t limit, std::vector<std::uint8_t>& bytes) {
     // Recheck the file opened at launch, even if the drive changed after the scan.
     const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return false;
     struct stat st{};
     const auto valid = ::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0 &&
-                       static_cast<std::uintmax_t>(st.st_size) <= kMaxArchive;
+                       static_cast<std::uintmax_t>(st.st_size) <= limit;
     FILE* stream = valid ? ::fdopen(fd, "rb") : nullptr;
     if (!stream) { ::close(fd); return false; }
     const auto close_stream = [](FILE* value) { std::fclose(value); };
     const std::unique_ptr<FILE, decltype(close_stream)> file(stream, close_stream);
     bytes.reserve(static_cast<std::size_t>(st.st_size));
-    return ReadContents(file.get(), kMaxArchive, bytes) && !bytes.empty();
+    return ReadContents(file.get(), limit, bytes) && !bytes.empty();
 }
 std::string LowerExtension(const std::filesystem::path& path) {
     auto extension = path.extension().string();
@@ -160,7 +160,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     if (!active_.compare_exchange_strong(empty, this)) return Fail("Another emulator session is still running.");
     api_ = api;
     launch_ = launch;
-    joypad_ports_ = JoypadPorts(launch.core_id);
+    const auto identity = Systems::ParseKey(launch.game_key);
+    const auto system = identity ? identity->system : Systems::System::switch1;
+    joypad_ports_ = JoypadPorts(launch.core_id, system);
     error_.clear(); core_error_.clear(); options_.clear(); shutdown_ = false; variables_changed_ = false;
     option_order_.clear(); saved_options_.clear(); options_file_.clear(); options_warning_.clear();
     update_option_display_ = nullptr; updating_option_display_ = false;
@@ -174,6 +176,12 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         const std::filesystem::path game_path(launch.game_path);
         const std::size_t rom_limit = launch.core_id == "melondsds" ? 512u << 20 : kMaxRom;
         const auto extension = LowerExtension(game_path);
+        const bool gearsystem = launch.core_id == "gearsystem";
+        if (gearsystem && (Systems::Describe(system).core != launch.core_id ||
+                           !Systems::Accepts(system, game_path.filename().string()))) {
+            Fail("Choose a Master System or Game Gear cartridge from its matching library.");
+            return failed();
+        }
         if (launch.core_id == "swanstation") {
             std::error_code error;
             // Keep the selected file itself an ordinary file. Canonicalize its parent so
@@ -195,7 +203,6 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
             const auto bios = std::filesystem::canonical(launch.system_directory, error);
             if (!error) launch_.system_directory = bios.string();
         } else if (extension == ".zip" || extension == ".7z") {
-            const auto identity = Systems::ParseKey(launch.game_key);
             if (!identity || Systems::Describe(identity->system).core != launch.core_id ||
                 !Systems::Accepts(identity->system, game_path.filename().string())) {
                 Fail("This system cannot open this type of game archive.");
@@ -203,7 +210,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
             }
             try {
                 std::vector<std::uint8_t> bytes;
-                if (!ReadArchive(launch.game_path, bytes)) {
+                if (!ReadGameFile(launch.game_path, kMaxArchive, bytes)) {
                     Fail("The game archive is unreadable, empty or larger than 128 MiB.");
                     return failed();
                 }
@@ -233,8 +240,13 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
                 Fail("There is not enough memory to open this game archive.");
                 return failed();
             }
-        } else if (!Read(launch.game_path, rom_limit, rom_) || rom_.empty()) {
+        } else if (!(gearsystem ? ReadGameFile(launch.game_path, rom_limit, rom_) :
+                                 Read(launch.game_path, rom_limit, rom_)) || rom_.empty()) {
             Fail("The game is unreadable, empty or larger than this core host supports (" + std::to_string(rom_limit >> 20) + " MiB).");
+            return failed();
+        }
+        if (gearsystem && rom_.size() <= 512) {
+            Fail("The Sega cartridge image is incomplete.");
             return failed();
         }
         if (launch.core_id == "mesens" && (archived_ ? archived_->extension == "bs" : extension == ".bs")) {
@@ -285,6 +297,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     api_.get_system_info(&info);
     if (launch.core_id == "swanstation" && !info.need_fullpath) {
         Fail("The PlayStation core does not support streamed disc images.");
+        return failed();
+    }
+    if (launch.core_id == "gearsystem" && info.need_fullpath) {
+        Fail("The Sega core does not support in-memory cartridges.");
         return failed();
     }
     const std::string core_identity = launch.core_id + ":" + launch.core_revision + ":" +

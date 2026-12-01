@@ -19,7 +19,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", type=Path, help="path to the built libretro shared library")
 checks = {"fceumm": "retro_nes_check.cpp", "bsnes": "retro_snes_check.cpp", "mgba": "retro_session_check.cpp",
           "melondsds": "retro_ds_check.cpp", "mesen": "retro_vs_check.cpp", "mesens": "retro_satellaview_check.cpp",
-          "swanstation": "retro_ps1_check.cpp"}
+          "swanstation": "retro_ps1_check.cpp", "gearsystem": "retro_gearsystem_check.cpp"}
 parser.add_argument("--core-id", choices=checks, default="mgba")
 parser.add_argument("--host-architecture", choices=["arm64", "x86_64"],
                     help="Compile the macOS session check for this core architecture")
@@ -35,12 +35,12 @@ if args.host_architecture and sys.platform != "darwin":
 if args.ds_jit and args.core_id != "melondsds":
     parser.error("--ds-jit requires --core-id melondsds")
 if args.seven_zip and (args.core_id in {"melondsds", "swanstation"} or not args.seven_zip.is_file()):
-    parser.error("--seven-zip needs an existing archiver executable and a GB, NES, VS. System, SNES or Satellaview core")
+    parser.error("--seven-zip needs an existing archiver executable and a supported cartridge core")
 if args.chdman and (args.core_id != "swanstation" or not args.chdman.is_file()):
     parser.error("--chdman needs an existing executable and --core-id swanstation")
 if not args.core.is_file():
     parser.error("build the host core with tools/build-retro-core.py first")
-receipt_bound = args.core_id in {"mesen", "mesens", "swanstation"}
+receipt_bound = args.core_id in {"mesen", "mesens", "swanstation", "gearsystem"}
 if receipt_bound:
     receipt_path = args.core.resolve().parent.parent / "build-receipt.json"
     if not receipt_path.is_file():
@@ -48,8 +48,10 @@ if receipt_bound:
     receipt = json.loads(receipt_path.read_text())
     pin = json.loads((root / "tools/retro-cores.json").read_text())["cores"][args.core_id]
     identity = pin["revision"]
-    if patches := pin.get("patches", []):
+    patches, dependencies = pin.get("patches", []), pin.get("dependencies", {})
+    if patches or dependencies:
         chain = identity + "\n" + "".join(patch_identity(patch) for patch in patches)
+        chain += "".join(name + ":" + dependency["revision"] + "\n" for name, dependency in sorted(dependencies.items()))
         identity += "+" + hashlib.sha256(chain.encode()).hexdigest()[:16]
     if (receipt.get("core") != args.core_id or receipt.get("platform") != "host" or
             receipt.get("revision") != pin["revision"] or receipt.get("build_identity") != identity or

@@ -8,6 +8,7 @@
 #include "diagnostic_satellaview.h"
 #include "diagnostic_snes.h"
 #include "diagnostic_ds.h"
+#include "diagnostic_gearsystem.h"
 #include "diagnostic_n64.h"
 #include "diagnostic_pokemini.h"
 #include "diagnostic_ps1.h"
@@ -42,6 +43,7 @@ bool pokemini_mode = false;
 std::uint8_t pokemini_saved_frame = 0;
 unsigned initial_disk_status = 0;
 std::vector<std::uint32_t> scripted_buttons;
+bool scripted_primary_pad = false;
 std::map<unsigned, std::function<void()>> scripted_actions;
 std::map<unsigned, std::string> scripted_captures;
 struct MockGuestPad {
@@ -120,8 +122,9 @@ void Capture(const std::string& name) {
         const auto* center = pixels.data() + (360 * 1280 + 640) * 4;
         assert(center[2] > center[0] + 30 && center[2] > center[1] + 30);
     }
-    if (name == "PS101-gameplay" || name == "PS102-controller") {
-        const bool pressed = name == "PS102-controller";
+    const bool color_fixture = name.starts_with("PS1") || name.starts_with("SMS") || name.starts_with("GG");
+    if (color_fixture && (name.ends_with("01-gameplay") || name.ends_with("02-controller"))) {
+        const bool pressed = name.ends_with("02-controller");
         unsigned matching = 0;
         for (unsigned y = 150; y < 355; y += 4) {
             for (unsigned x = 475; x < 800; x += 4) {
@@ -169,7 +172,7 @@ std::int32_t scePadSetVibration(std::int32_t handle, const ps5::pad::Vibration* 
 }
 std::int32_t scePadReadState(std::int32_t handle, ps5::pad::Data* pad) {
     using namespace ps5::pad;
-    if (!guest_devices.empty()) {
+    if (!guest_devices.empty() && (!scripted_primary_pad || handle != 1)) {
         const auto found = std::find_if(guest_devices.begin(), guest_devices.end(),
             [&](const auto& entry) { return entry.second.handle == handle; });
         if (found == guest_devices.end() || found->second.read_failed) return -1;
@@ -538,6 +541,13 @@ int main(int argc, char** argv) {
 #elif defined(NIGHTSHADE_CORE_SWANSTATION)
     const std::string system = "ps1", core = "swanstation";
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::ps1));
+#elif defined(NIGHTSHADE_CORE_GEARSYSTEM)
+    const std::string system = argv[3], core = "gearsystem";
+    assert(system == "mastersystem" || system == "gamegear");
+    const bool handheld = system == "gamegear";
+    const auto rom = Nightshade::Retro::Test::DiagnosticGearsystem(handheld);
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::mastersystem));
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::gamegear));
 #else
     const std::string system = argv[3], core = "mgba";
     sgb_mode = system == "sgb";
@@ -549,18 +559,27 @@ int main(int argc, char** argv) {
     const std::string filename = "diagnostic.cue";
     const auto rom_path = Nightshade::Retro::Test::WritePs1DiagnosticDisc(output_path).string();
 #else
+#ifdef NIGHTSHADE_CORE_GEARSYSTEM
+    const std::string filename = handheld ? "diagnostic.gg" : "diagnostic.sms";
+#else
     const auto filename = "diagnostic." + (sgb_mode ? "gb" : vs_mode ? "nes" : satellaview_mode ? "bs" : pokemini_mode ? "min" : vb_mode ? "vb" : ds_mode ? "nds" : snes_mode ? "sfc" : system);
+#endif
     const auto rom_path = output_path + "/" + filename;
     { std::ofstream file(rom_path, std::ios::binary); file.write(reinterpret_cast<const char*>(rom.data()), rom.size()); }
 #endif
     Nightshade::Systems::Game game;
     game.system = Nightshade::Systems::Find(system)->system;
     game.name = "Nightshade diagnostic cartridge";
-    const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode || system == "ps1" ? filename : "diagnostic." + system;
+    const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode || system == "ps1" ||
+        core == "gearsystem" ? filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
     if (core == "mgba") Nightshade::Systems::ApplyMgbaDefaults(game.system, launch);
     if (system == "n64") launch.options = {{"mupen64plus-cpucore", "cached_interpreter"}};
+    if (core == "gearsystem") {
+        launch.options.clear();
+        assert(Nightshade::Systems::NativeSetupProblem(game.system, output_path).empty());
+    }
     if (vb_mode) launch.options.clear(); // exercise the production right-stick default
     if (vs_mode) {
         launch.options.clear();
@@ -706,6 +725,81 @@ int main(int argc, char** argv) {
         }
         assert(found_card && found_state);
         std::cout << "PASS: PlayStation production presenter disc execution, Cross, audio, pause, save/restore and memory card\n";
+        return 0;
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_GEARSYSTEM
+    {
+        using namespace ps5::pad;
+        using namespace Nightshade::Retro::Test;
+        namespace fs = std::filesystem;
+        const auto api = Nightshade::Systems::CoreApi(core);
+        auto second_pad = neutral_data();
+        second_pad.connected = 1;
+        guest_devices.emplace(2, MockGuestPad{2, true, second_pad});
+        signed_in = {{1, 2, -1, -1}};
+        scripted_primary_pad = true;
+        const auto memory = [&] {
+            auto* ram = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+            assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 0x2000);
+            assert(ram[0] == 'N' && ram[1] == 'S' && ram[2] == (handheld ? 'G' : 'M') && ram[3] == '1');
+            return ram;
+        };
+        scripted_buttons.resize(46);
+        const auto hold = [&](unsigned first, unsigned last, std::uint32_t value) {
+            std::fill(scripted_buttons.begin() + first - 1, scripted_buttons.begin() + last, value);
+        };
+        const std::string prefix = handheld ? "GG" : "SMS";
+        scripted_captures = {{8, prefix + "01-gameplay"}, {12, prefix + "02-controller"},
+                             {31, prefix + "03-pause"}, {39, prefix + "04-restored-state"}};
+        scripted_actions[8] = [&] {
+            assert(memory()[kGearPad] == 0x30);
+            memory()[kGearState] = 0x35;
+        };
+        hold(9, 12, kButtonCross);
+        scripted_actions[12] = [&] { assert(memory()[kGearPad] == 0x20); };
+        scripted_actions[13] = [&] { guest_devices.at(2).sample.buttons = kButtonCross; };
+        hold(16, 19, kButtonCircle);
+        scripted_actions[18] = [&] {
+            assert(memory()[kGearPad] == 0x10);
+            assert(memory()[kGearPad2] == (handheld ? 0x0c : 0x08));
+            guest_devices.at(2).sample.buttons = 0;
+        };
+        hold(21, 23, kButtonOptions);
+        scripted_actions[23] = [&] { assert(memory()[kGearStart] == (handheld ? 0 : 1)); };
+        hold(24, 24, kButtonTouchPad);
+        hold(26, 26, kButtonCreate);
+        scripted_actions[29] = [&] {
+            assert(memory()[kGearState] == 0x35 && memory()[kGearStart] == (handheld ? 0x80 : 1));
+            assert(memory()[kGearPad2] == 0x0c);
+        };
+        hold(30, 30, kButtonTouchPad | kButtonL1);
+        hold(32, 32, kButtonDown);
+        hold(34, 34, kButtonCross);
+        hold(36, 36, kButtonDown);
+        scripted_actions[36] = [&] { memory()[kGearState] = 0x87; };
+        hold(38, 38, kButtonCross);
+        scripted_actions[39] = [&] { assert(memory()[kGearState] == 0x35); };
+        hold(40, 40, kButtonDown);
+        hold(42, 42, kButtonCross);
+        run();
+        assert(poll_count == 42 && swaps >= 40 && remembered == 1 && audio_energy > 10000);
+        bool found_save = false, found_state = false;
+        for (const auto& entry : fs::directory_iterator(launch.save_directory)) {
+            const auto extension = entry.path().extension();
+            if (extension == ".state0") found_state = true;
+            if (extension != ".srm") continue;
+            assert(!found_save && fs::file_size(entry.path()) == kGearBatterySize);
+            std::ifstream save(entry.path(), std::ios::binary);
+            save.seekg(kGearBattery);
+            assert(save.get() == GearSaveValue(handheld));
+            found_save = true;
+        }
+        assert(found_save && found_state);
+        std::cout << "PASS: " << (handheld ? "Game Gear" : "Master System")
+                  << " production presenter video, Buttons 1/2, " << (handheld ? "Start" : "Pause NMI")
+                  << (handheld ? ", neutral P2" : ", isolated P2")
+                  << ", audio, pause menu, state restore, and cartridge battery write\n";
         return 0;
     }
 #endif

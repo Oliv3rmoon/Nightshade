@@ -61,6 +61,15 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   `tools/build-swanstation.sh`.
   Distribute the matching core source archive, patches and build inputs with
   builds that include the core.
+- **[Gearsystem](https://github.com/drhelius/Gearsystem)** by Ignacio Sánchez
+  and contributors, GPL-3.0-or-later. The optional Master System and Game Gear
+  adapter uses the pin and patches in `tools/retro-cores.json`. Keep `LICENSE`
+  and the source notices, including Shay Green's LGPL-2.1-or-later Blip_Buffer
+  and Sms_Apu, his GPL-2.0-or-later Stereo_Buffer, and the MIT notices in miniz.
+  Its YM2413 audio uses the separately pinned
+  [emu2413](https://github.com/digital-sound-antiques/emu2413) by Mitsutaka
+  Okazaki, MIT. Include both pins' matching source, patches, and build recipes
+  with builds that include the core.
 - **[Mesen-S](https://github.com/libretro/Mesen-S)** by M. Bibaud (Sour) and
   contributors, GPL-3.0-or-later. The optional Satellaview adapter uses the
   pinned revision and Nightshade patches in `tools/retro-cores.json`. Keep its

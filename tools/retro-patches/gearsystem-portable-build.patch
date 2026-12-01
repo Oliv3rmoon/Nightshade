@@ -1,0 +1,92 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..7fc0288d015b3274bb93bc81741b926ce4852135
+--- /dev/null
++++ b/CMakeLists.txt
+@@ -0,0 +1,86 @@
++# SPDX-License-Identifier: GPL-3.0-or-later
++cmake_minimum_required(VERSION 3.19)
++project(GearsystemLibretro LANGUAGES C CXX)
++
++option(LIBRETRO_STATIC "Build a static libretro core" OFF)
++set(NIGHTSHADE_GEARSYSTEM_REVISION "unknown" CACHE STRING "Pinned Gearsystem revision")
++if(NOT EXISTS "${FETCHCONTENT_SOURCE_DIR_EMU2413}/emu2413.c")
++    message(FATAL_ERROR "Pass the verified emu2413 source with FETCHCONTENT_SOURCE_DIR_EMU2413")
++endif()
++
++set(core_dir platforms/libretro)
++set(miniz_dir platforms/shared/dependencies/miniz)
++set(core_sources
++    ${core_dir}/libretro.cpp
++    ${core_dir}/libretro_link.cpp
++    ${core_dir}/nightshade_ym2413.cpp
++    ${miniz_dir}/miniz.c
++    "${FETCHCONTENT_SOURCE_DIR_EMU2413}/emu2413.c"
++    src/Audio.cpp
++    src/BootromMemoryRule.cpp
++    src/Cartridge.cpp
++    src/CodemastersMemoryRule.cpp
++    src/Eeprom93C46MemoryRule.cpp
++    src/GameGearIOPorts.cpp
++    src/GearsystemCore.cpp
++    src/Input.cpp
++    src/IratahackMemoryRule.cpp
++    src/JanggunMemoryRule.cpp
++    src/JumboDahjeeMemoryRule.cpp
++    src/Korean0000XORFFMemoryRule.cpp
++    src/Korean2000XOR1FMemoryRule.cpp
++    src/KoreanBFFCMemoryRule.cpp
++    src/KoreanFFF3FFFCMemoryRule.cpp
++    src/KoreanFFFEMemoryRule.cpp
++    src/KoreanFFFFHiComMemoryRule.cpp
++    src/KoreanMDFFF0MemoryRule.cpp
++    src/KoreanMDFFF5MemoryRule.cpp
++    src/KoreanMSX32KB2000MemoryRule.cpp
++    src/KoreanMSX8KB0300MemoryRule.cpp
++    src/KoreanMSXSMS8000MemoryRule.cpp
++    src/KoreanMemoryRule.cpp
++    src/KoreanSMS32KB2000MemoryRule.cpp
++    src/MSXMemoryRule.cpp
++    src/MarkIIILink.cpp
++    src/Memory.cpp
++    src/MemoryRule.cpp
++    src/Multi4PAKAllActionMemoryRule.cpp
++    src/Processor.cpp
++    src/Profiler.cpp
++    src/RomOnlyMemoryRule.cpp
++    src/SG1000MemoryRule.cpp
++    src/SegaMemoryRule.cpp
++    src/SmsIOPorts.cpp
++    src/TraceLogger.cpp
++    src/VgmRecorder.cpp
++    src/Video.cpp
++    src/audio/Blip_Buffer.cpp
++    src/audio/Sms_Apu.cpp
++    src/audio/Stereo_Buffer.cpp
++    src/opcodes.cpp
++    src/opcodes_cb.cpp
++    src/opcodes_ed.cpp)
++
++if(LIBRETRO_STATIC)
++    add_library(gearsystem_libretro STATIC ${core_sources})
++else()
++    add_library(gearsystem_libretro SHARED ${core_sources})
++endif()
++set_target_properties(gearsystem_libretro PROPERTIES
++    PREFIX ""
++    C_STANDARD 99
++    CXX_STANDARD 11
++    POSITION_INDEPENDENT_CODE ON
++    C_VISIBILITY_PRESET hidden
++    CXX_VISIBILITY_PRESET hidden
++    VISIBILITY_INLINES_HIDDEN ON)
++target_include_directories(gearsystem_libretro PRIVATE
++    ${core_dir} ${miniz_dir} src
++    "${FETCHCONTENT_SOURCE_DIR_EMU2413}")
++target_compile_definitions(gearsystem_libretro PRIVATE
++    __LIBRETRO__ NIGHTSHADE_GEARSYSTEM
++    GS_DISABLE_DISASSEMBLER GS_DISABLE_VGMRECORDER
++    EMULATOR_BUILD="${NIGHTSHADE_GEARSYSTEM_REVISION}")
++if(UNIX)
++    target_link_libraries(gearsystem_libretro PRIVATE m)
++endif()

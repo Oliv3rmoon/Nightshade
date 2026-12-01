@@ -258,6 +258,23 @@ ROM and has booted the original PlayStation diagnostic on PC. Optional
 user-provided regional `scph5500.bin`, `scph5501.bin` or `scph5502.bin` files
 belong in `systems/ps1/bios`.
 
+### Master System and Game Gear development builds
+
+Build the pinned Gearsystem core with `tools/build-retro-core.py gearsystem`.
+For a native build, pass `--platform ps5 --toolchain tools/retro-ps5.cmake`
+and set `NIGHTSHADE_ENABLE_GEARSYSTEM=ON` for the OpenGL build. Set
+`NIGHTSHADE_GEARSYSTEM_BUILD` to select another verified native build directory.
+
+Put `.sms` cartridges in `systems/mastersystem/games` and `.gg` cartridges in
+`systems/gamegear/games`, or use registered folders for each system. A ZIP or
+7z archive can contain one matching cartridge. Nightshade opens it in memory
+and keeps the archive intact. Gearsystem supports two standard pads for Master
+System and one for Game Gear. Options sends Master System Pause or Game Gear
+Start. Saves and states stay with the selected game and player profile.
+Cartridges start directly without separate firmware. Game Gear cable linking
+is unavailable in this adapter. On Master System, loading a state restores FM
+registers and restarts the synthesizer's oscillator and envelope phase.
+
 ### Experimental Virtual Boy core
 
 Build the pinned Beetle VB core with `tools/build-retro-core.py mednafen_vb`

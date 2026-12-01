@@ -85,21 +85,32 @@ snapshot = out / "source"
 marker = snapshot / ".nightshade-revision"
 if snapshot.exists() and (not marker.exists() or marker.read_text().strip() != revision):
     raise SystemExit("Build snapshot differs from its pin; choose a fresh build directory: " + str(snapshot))
-if not snapshot.exists():
-    snapshot.mkdir()
-    # git archive of the pinned commit; no working-tree files, .git data or credentials.
-    with tarfile.open(archive) as package:
-        for entry in package.getmembers():
-            path = Path(entry.name)
-            if path.is_absolute() or ".." in path.parts or entry.issym() or entry.islnk():
-                raise SystemExit("Unsupported path/link in core archive: " + entry.name)
-        package.extractall(snapshot)
-    marker.write_text(revision + "\n")
-# Verify the actual build inputs, not just the revision marker. A locally edited
-# snapshot is preserved and refused rather than mislabeled as the pinned source.
+# Keep the complete Git archive and omit only explicitly pinned, unused symlinks
+# from the extracted build tree. Never extract a link or special file.
 with tarfile.open(archive) as package:
-    expected_files = {".nightshade-revision"}
+    ignored_links = set(core.get("ignored_source_symlinks", []))
+    omitted_links = set()
+    members = []
     for entry in package.getmembers():
+        path = Path(entry.name)
+        if path.is_absolute() or ".." in path.parts:
+            raise SystemExit("Unsupported path in core archive: " + entry.name)
+        if entry.issym() and entry.name in ignored_links:
+            omitted_links.add(entry.name)
+            continue
+        if not (entry.isfile() or entry.isdir()):
+            raise SystemExit("Unsupported link or file type in core archive: " + entry.name)
+        members.append(entry)
+    if omitted_links != ignored_links:
+        raise SystemExit("Expected source archive symlink is missing: " + ", ".join(sorted(ignored_links - omitted_links)))
+    if not snapshot.exists():
+        snapshot.mkdir()
+        package.extractall(snapshot, members=members)
+        marker.write_text(revision + "\n")
+
+    # Refuse locally edited build inputs even when the revision marker matches.
+    expected_files = {".nightshade-revision"}
+    for entry in members:
         if not entry.isfile():
             continue
         expected_files.add(entry.name)
