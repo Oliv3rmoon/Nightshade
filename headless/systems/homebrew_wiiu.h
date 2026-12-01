@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
+#include <vector>
 
 namespace Nightshade::Systems {
 namespace HomebrewWiiU {
@@ -152,7 +153,7 @@ inline std::string DisplayTitle(std::string_view ini) {
 
 // A name is optional. An absent return means the container's header, tables or
 // required executable could not be verified for catalog browsing.
-inline std::optional<std::string> ReadTitle(const std::filesystem::path& path) {
+inline std::optional<std::string> ReadTitle(const std::filesystem::path& path, bool validate_rpx = false) {
     const Reader input(path);
     std::array<std::uint8_t, 80> header{};
     if (!input.Read(0, header) || std::memcmp(header.data(), "WUHB", 4) ||
@@ -177,6 +178,11 @@ inline std::optional<std::string> ReadTitle(const std::filesystem::path& path) {
     std::array<std::uint8_t, rpx.size()> actual{};
     if (executable->payload.size < 32 || !input.Read(data.start + executable->payload.start, actual) || actual != rpx) return {};
 
+    if (validate_rpx) {
+        if (executable->payload.size > (8u << 20)) return {};
+        std::vector<std::uint8_t> image(static_cast<std::size_t>(executable->payload.size));
+        if (!input.Read(data.start + executable->payload.start, image) || !IsDiagnosticRpx(image)) return {};
+    }
     const auto meta = Find<false>(input, directories, *root, "meta");
     if (!meta) return std::string{};
     const auto ini = Find<true>(input, files, *meta, "meta.ini");

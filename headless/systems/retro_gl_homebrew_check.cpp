@@ -102,7 +102,8 @@ int main(int argc, char** argv) {
     fs::create_directories(saves);
     std::ofstream(bios / "untouched") << "firmware sentinel";
     std::ofstream(saves / "untouched") << "save sentinel";
-    const auto malformed = base / ("broken" + std::string(fixture.extension));
+    const bool wiiu_bundle = fixture.core == "cemu" && original.extension() == ".wuhb";
+    const auto malformed = base / ("broken" + std::string(wiiu_bundle ? ".wuhb" : fixture.extension));
     std::ofstream(malformed, std::ios::binary) << original_bytes.substr(0, 20);
 
     const auto display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -140,7 +141,8 @@ int main(int argc, char** argv) {
     BIND(serialize); BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
 #undef BIND
 
-    Launch launch{original.string(), std::string(fixture.key), std::string(fixture.core),
+    const std::string key = wiiu_bundle ? "nightshade-system:wiiu:test:prism-crossing.wuhb" : std::string(fixture.key);
+    Launch launch{original.string(), key, std::string(fixture.core),
                   std::string(fixture.revision), bios.string(), saves.string(), {}};
     TestHost host(fixture);
     Session session(host);

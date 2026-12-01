@@ -493,8 +493,8 @@ EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-se
 
 The Linux x86_64 test runs the original Prism Crossing application through the
 Nightshade libretro session. It checks the 1280×720 OpenGL frame, button input,
-and cleanup. The core uses a temporary copy of the RPX and temporary Wii U
-storage. Native PS5 playback remains planned.
+and cleanup for both RPX and WUHB. The core uses a temporary copy of the selected
+file and temporary Wii U storage. Native PS5 playback remains planned.
 
 Build the diagnostic with [devkitPro and WUT](https://github.com/devkitPro/wut).
 
@@ -509,7 +509,8 @@ The test checks the binary digest and selects the PowerPC interpreter.
 
 ```sh
 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-session.py \
-  /path/to/parallel_gx2_libretro.so --core-id cemu --wiiu-rpx build/wiiu-diagnostic/prism-crossing.rpx
+  /path/to/parallel_gx2_libretro.so --core-id cemu --wiiu-rpx build/wiiu-diagnostic/prism-crossing.rpx \
+  --wiiu-wuhb build/wiiu-diagnostic/prism-crossing.wuhb
 ```
 
 ## Host tools

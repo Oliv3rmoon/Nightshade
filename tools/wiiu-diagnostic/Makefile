@@ -6,7 +6,10 @@ WUT := $(DEVKITPRO)/wut
 PPC := $(DEVKITPRO)/devkitPPC/bin/powerpc-eabi-gcc
 
 .PHONY: all
-all: $(BUILD_DIR)/prism-crossing.rpx
+all: $(BUILD_DIR)/prism-crossing.rpx $(BUILD_DIR)/prism-crossing.wuhb
+
+$(BUILD_DIR)/prism-crossing.wuhb: $(BUILD_DIR)/prism-crossing.rpx
+	"$(DEVKITPRO)/tools/bin/wuhbtool" "$<" "$@" --name "Prism Crossing" --short-name "Prism"
 
 $(BUILD_DIR)/prism-crossing.rpx: $(BUILD_DIR)/prism-crossing.elf
 	"$(DEVKITPRO)/tools/bin/elf2rpl" "$<" "$@"
