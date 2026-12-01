@@ -223,8 +223,14 @@ void CheckPlaybackSettings(const fs::path& base, const Api& api, TestHost& host,
     auto fds = launch;
     fds.game_key = Key({System::fds, "fixture", "disk.fds"});
     assert(session.InspectOptions(api, fds) && !session.TimeControlsEnabled());
-    const auto fds_options = session.Options();
-    assert(std::none_of(fds_options.begin(), fds_options.end(), [&](const auto& option) { return option.key == playback; }));
+    assert(Option(session, playback).next_launch == "off" && Option(session, playback).inherits_system_default);
+
+    auto sgb = launch;
+    sgb.core_id = "mgba";
+    sgb.game_key = Key({System::sgb, "fixture", "sgb.gb"});
+    assert(session.InspectOptions(api, sgb) && !session.TimeControlsEnabled());
+    const auto sgb_options = session.Options();
+    assert(std::none_of(sgb_options.begin(), sgb_options.end(), [&](const auto& option) { return option.key == playback; }));
     assert(!session.SaveOption(playback, "on"));
 }
 }
@@ -444,7 +450,7 @@ int main(int argc, char** argv) {
     CheckSystemDefaults(base, api, host, launch);
     std::cout << "PASS: per-system core and picture defaults, factory/game reset, read-only inspection, profile and system isolation, stale writes and symlink refusal\n";
     CheckPlaybackSettings(base, api, host, launch);
-    std::cout << "PASS: opt-in NES playback settings, system inheritance, next-launch override and reset, profile isolation and unsupported FDS\n";
+    std::cout << "PASS: opt-in NES playback settings, FDS default isolation, next-launch override and reset, profile isolation and unsupported SGB\n";
 
     {
         auto ds_api = api;
