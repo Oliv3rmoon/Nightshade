@@ -296,6 +296,10 @@ msgstr "Emulator"
 msgid "No required firmware"
 msgstr "Firmware tidak diperlukan"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Lanjut dari frame tersimpan"
+
 #: pe/ui/systems.cpp
 msgid "System setup"
 msgstr "Penyiapan sistem"

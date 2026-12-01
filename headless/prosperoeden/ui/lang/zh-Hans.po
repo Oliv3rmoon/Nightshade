@@ -296,6 +296,10 @@ msgstr "模拟器"
 msgid "No required firmware"
 msgstr "无需固件"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "从保存的画面继续"
+
 #: pe/ui/systems.cpp
 msgid "System setup"
 msgstr "系统设置"

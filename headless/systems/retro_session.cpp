@@ -173,12 +173,19 @@ bool Contains(const CoreOption& option, const std::string& value) {
     return std::any_of(option.values.begin(), option.values.end(), [&](const auto& item) { return item.value == value; });
 }
 constexpr char kPictureScaleOption[] = "nightshade_picture_scale";
+constexpr char kScreenFilterOption[] = "nightshade_screen_filter";
 constexpr char kFitScaling[] = "fit";
 constexpr char kIntegerScaling[] = "integer";
 const CoreOption& PictureOption() {
     static const CoreOption option{kPictureScaleOption, "Picture scaling",
         "Fit preserves the game's display aspect. Integer uses whole source pixels and falls back to Fit when the frame is too large.",
         "Nightshade picture", kFitScaling, kFitScaling, kFitScaling, {{kFitScaling, "Fit"}, {kIntegerScaling, "Integer"}}};
+    return option;
+}
+const CoreOption& ScreenFilterOption() {
+    static const CoreOption option{kScreenFilterOption, "Screen filter",
+        "Add CRT scanlines or a handheld LCD pixel grid. Both fade when the screen is too small to show the pattern.",
+        "Nightshade picture", "off", "off", "off", {{"off", "Off"}, {"crt", "CRT scanlines"}, {"lcd", "LCD grid"}}};
     return option;
 }
 using OptionValues = std::map<std::string, std::string>;
@@ -219,6 +226,10 @@ CoreOption DescribeOption(const Definition& definition) {
 }
 } // namespace
 
+std::string SaveBaseFor(const std::string& directory, std::string_view game_key) {
+    return directory + "/" + Hex(Hash(game_key.data(), game_key.size()));
+}
+
 std::atomic<Session*> Session::active_{nullptr};
 bool Api::Complete() const {
     return api_version && init && deinit && set_environment && set_video_refresh && set_audio_sample &&
@@ -237,8 +248,19 @@ bool Session::ValidAV(const retro_system_av_info& av) const {
         std::isfinite(av.timing.sample_rate) && av.timing.sample_rate >= 8000 && av.timing.sample_rate <= 384000;
 }
 bool Session::Open(const Api& api, const Launch& launch, const AchievementLaunch* achievements) {
+    return OpenGame(api, launch, achievements, PrepareMode::play);
+}
+bool Session::OpenForContinue(const Api& api, const Launch& launch, const AchievementLaunch* achievements) {
+    return OpenGame(api, launch, achievements, PrepareMode::continue_game);
+}
+bool Session::OpenGame(const Api& api, const Launch& launch, const AchievementLaunch* achievements, PrepareMode mode) {
+    const bool resume = mode == PrepareMode::continue_game;
+    if (resume && (launch.save_profile_key.empty() || api.exit_save_ram))
+        return Fail("Frame resume is unavailable for this game or player profile.");
     if (achievements) {
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+        if (resume && achievements->mode == Achievements::Mode::hardcore)
+            return Fail("Hardcore mode disables frame resume.");
         if (!Achievements::SupportsConsole(achievements->console) || launch.save_profile_key.empty() ||
             achievements->set_revision == Digest{})
             return Fail("Achievements require a supported console, a saved player profile, and a known achievement set.");
@@ -246,7 +268,7 @@ bool Session::Open(const Api& api, const Launch& launch, const AchievementLaunch
         return Fail("Achievements are unavailable in this build.");
 #endif
     }
-    return Prepare(api, launch, PrepareMode::play, achievements);
+    return Prepare(api, launch, mode, achievements);
 }
 bool Session::InspectOptions(const Api& api, const Launch& launch) {
     return Prepare(api, launch, PrepareMode::options);
@@ -288,7 +310,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
                       [[maybe_unused]] const AchievementLaunch* achievements,
                       [[maybe_unused]] AchievementCartridge* cartridge) {
     if (initialized_ || loaded_) return Fail("A game is already running in this session.");
-    const bool load_game = mode == PrepareMode::play;
+    const bool resume = mode == PrepareMode::continue_game;
+    const bool load_game = mode == PrepareMode::play || resume;
     const bool inspect_options = mode == PrepareMode::options;
     const bool inspect_identity = mode == PrepareMode::snapshot_identity;
     const auto identity = Systems::ParseKey(launch.game_key);
@@ -300,6 +323,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool dreamcast = launch.core_id == "flycast";
     const bool psp = launch.core_id == "ppsspp";
     const bool homebrew3ds = launch.core_id == "azahar";
+    if ((psp || homebrew3ds) && resume) return Fail("Frame resume is unavailable in this homebrew adapter.");
     if (homebrew3ds && (system != Systems::System::n3ds ||
                        LowerExtension(std::filesystem::path(launch.game_path)) != ".3dsx"))
         return Fail(std::string(Systems::kHomebrew3dsMediaProblem));
@@ -330,6 +354,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     api_ = api;
     launch_ = launch;
     report_content_.reset();
+    exit_battery_.reset();
     inspecting_identity_ = inspect_identity;
     joypad_ports_ = JoypadPorts(launch.core_id, system);
     error_.clear(); core_error_.clear(); options_.clear(); shutdown_ = false; variables_changed_ = false;
@@ -338,6 +363,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     player_one_mapping_.reset();
     player_one_mapping_warning_.clear();
     integer_scaling_ = false;
+    screen_filter_ = ScreenFilter::off;
     update_option_display_ = nullptr; updating_option_display_ = false;
     save_allowed_ = false;
     save_readiness_ = SaveReadiness::current;
@@ -357,7 +383,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         }
     }
 #endif
-    save_base_ = launch.save_directory + "/" + Hex(Hash(launch.game_key.data(), launch.game_key.size()));
+    save_base_ = SaveBaseFor(launch.save_directory, launch.game_key);
     if (load_game && !psp && !homebrew3ds) {
         const auto scope = BatterySnapshot::ScopeDigest(launch.game_key, launch.save_profile_key);
         const auto restored = BatterySnapshot::RecoverRestore(save_base_, scope);
@@ -586,6 +612,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         }
         LoadOptions();
         integer_scaling_ = ConfiguredOption(PictureOption(), OptionScope::game).next_launch == kIntegerScaling;
+        const auto filter = ConfiguredOption(ScreenFilterOption(), OptionScope::game).next_launch;
+        screen_filter_ = filter == "crt" ? ScreenFilter::crt : filter == "lcd" ? ScreenFilter::lcd : ScreenFilter::off;
     }
     if (inspect_options && launch.core_id == "melondsds") {
         const bool registered = RegisterOptions(DSPrelaunchOptions());
@@ -744,7 +772,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     }
     for (unsigned player = 0; player < joypad_ports_; ++player)
         api_.set_controller_port_device(player, RETRO_DEVICE_JOYPAD);
-    if (psp) return true;
+    if (psp || homebrew3ds) return true;
     if (!LoadRam(before)) return failed();
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
     if (achievements_) {
@@ -755,6 +783,12 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         }
     }
 #endif
+    if (resume) {
+        if (!OpenFrameResume(before)) return failed();
+    } else if (!launch_.save_profile_key.empty() && !FrameResume::Forget(save_base_)) {
+        Fail("Could not clear the previous frame checkpoint before starting this game. Check storage and retry.");
+        return failed();
+    }
     save_allowed_ = true;
     if (!launch_.save_profile_key.empty() && SaveStatus() != SaveReadiness::unavailable)
         CaptureBatterySnapshot(BatterySnapshot::Phase::before, before);
@@ -805,6 +839,7 @@ bool Session::Close() {
     archived_.reset();
     rom_.clear();
     report_content_.reset();
+    exit_battery_.reset();
     undo_load_state_.reset();
     if (!homebrew3ds_work_directory_.empty()) {
         std::error_code error;
@@ -866,7 +901,7 @@ SaveReadiness Session::SaveStatus() const {
     return save_readiness_;
 }
 bool Session::WriteRam(bool exiting) {
-    if (loaded_ && launch_.core_id == "ppsspp") {
+    if (loaded_ && (launch_.core_id == "ppsspp" || launch_.core_id == "azahar")) {
         error_.clear();
         return true;
     }
@@ -899,8 +934,10 @@ bool Session::WriteRam(bool exiting) {
         if (snapshot) after[slot] = {size, Hash(data, size)};
     }
     save_readiness_ = SaveReadiness::current;
-    if (snapshot && SaveStatus() != SaveReadiness::unavailable)
-        CaptureBatterySnapshot(BatterySnapshot::Phase::after, after);
+    if (snapshot) {
+        exit_battery_ = after;
+        if (SaveStatus() != SaveReadiness::unavailable) CaptureBatterySnapshot(BatterySnapshot::Phase::after, after);
+    }
     error_.clear();
     return true;
 }
@@ -970,6 +1007,66 @@ bool Session::AllowsSaveStates() const {
     if (achievements_) return achievements_->Allows(Achievements::Action::save_state);
 #endif
     return true;
+}
+FrameResume::Identity Session::FrameIdentity() const {
+    // Cold launch must use the same emulation settings as the running frame.
+    // Core options are sorted by key. Neither keys nor values contain a NUL.
+    self_update_sha256 sha{};
+    self_update_sha256_start(&sha);
+    self_update_sha256_add(&sha, core_digest_.data(), core_digest_.size());
+    for (const auto& [key, option] : options_) {
+        self_update_sha256_add(&sha, key.c_str(), key.size() + 1);
+        self_update_sha256_add(&sha, option.selected.c_str(), option.selected.size() + 1);
+    }
+    Digest digest;
+    self_update_sha256_finish(&sha, digest.data());
+    return {SnapshotIdentity(), digest};
+}
+FrameResume::SaveResult Session::SaveFrameResume() {
+    using FrameResume::SaveResult;
+    if (!loaded_ || !has_run_ || shutdown_ || !battery_saved_for_exit_ || !exit_battery_ || api_.exit_save_ram ||
+        !AllowsSaveStates()) return SaveResult::unavailable;
+    const auto size = api_.serialize_size();
+    if (!size || size > FrameResume::kMaxFrame) return SaveResult::unavailable;
+    std::vector<std::uint8_t> progress;
+#if NIGHTSHADE_ENABLE_ACHIEVEMENTS
+    if (achievements_) {
+        auto checkpoint = achievements_->SaveProgress();
+        if (!checkpoint) return SaveResult::unavailable;
+        progress = std::move(*checkpoint);
+    }
+#endif
+    try {
+        std::vector<std::uint8_t> state(size);
+        if (Serialize(state.data(), state.size()) &&
+            FrameResume::Publish(save_base_, FrameIdentity(), *exit_battery_, state, progress)) {
+            error_.clear();
+            return SaveResult::saved;
+        }
+    } catch (const std::bad_alloc&) {
+        // Battery storage succeeded independently of the optional checkpoint.
+    }
+    Fail("Could not save the frame checkpoint. The game save is available.");
+    return SaveResult::failed;
+}
+bool Session::OpenFrameResume(const BatterySnapshot::Members& loaded) {
+    using FrameResume::LoadResult;
+    const auto size = api_.serialize_size();
+    if (!AllowsSaveStates() || !size || size > FrameResume::kMaxFrame)
+        return Fail("This emulator does not provide a supported frame checkpoint.");
+    const auto result = FrameResume::Load(save_base_, FrameIdentity(), loaded,
+        [&](auto state, auto progress) {
+            SavedState previous;
+            return RestoreState(state, progress, previous);
+        });
+    switch (result) {
+    case LoadResult::restored: return true;
+    case LoadResult::missing: return Fail("There is no saved frame to continue. Choose Play to start the game.");
+    case LoadResult::mismatch: return Fail("The game, emulator, settings or save changed. Choose Play to use the current game save.");
+    case LoadResult::unreadable: return Fail("The saved frame could not be verified. Choose Play to use the current game save.");
+    case LoadResult::rejected: return false; // RestoreState kept the core's exact error.
+    }
+    return false;
 }
 bool Session::SaveState(unsigned slot) {
     if (!loaded_ || shutdown_ || slot > 9) return Fail("No game or invalid save-state slot.");
@@ -1114,7 +1211,7 @@ bool Session::SetOption(const std::string& key, const std::string& value) {
     return true;
 }
 std::string Session::FactoryOption(const CoreOption& option) const {
-    if (option.key == kPictureScaleOption) return option.default_value;
+    if (option.key == kPictureScaleOption || option.key == kScreenFilterOption) return option.default_value;
     const auto initial = launch_.options.find(option.key);
     return initial != launch_.options.end() && Contains(option, initial->second) ? initial->second : option.default_value;
 }
@@ -1138,7 +1235,7 @@ bool Session::RegisterOptions(std::vector<CoreOption> options) {
     if (options.size() > 256) return false;
     for (auto& option : options) {
         if (option.key.empty() || option.values.empty() || parsed.contains(option.key)) return false;
-        if (option.key == kPictureScaleOption) continue; // owned by the Nightshade presenter
+        if (option.key == kPictureScaleOption || option.key == kScreenFilterOption) continue;
         // SwanStation defaults to two digital ports when this option is absent.
         if (launch_.core_id == "swanstation" && option.key == "swanstation_ControllerPorts_MultitapMode") continue;
         if (option.label.empty()) option.label = option.key;
@@ -1159,6 +1256,9 @@ std::vector<CoreOption> Session::Options(OptionScope scope) const {
     for (const auto& key : option_order_)
         result.push_back(ConfiguredOption(options_.at(key), scope));
     if (!options_file_.empty()) {
+        auto filter = ScreenFilterOption();
+        filter.selected = screen_filter_ == ScreenFilter::crt ? "crt" : screen_filter_ == ScreenFilter::lcd ? "lcd" : "off";
+        result.push_back(ConfiguredOption(std::move(filter), scope));
         auto picture = PictureOption();
         picture.selected = integer_scaling_ ? kIntegerScaling : kFitScaling;
         result.push_back(ConfiguredOption(std::move(picture), scope));
@@ -1260,6 +1360,7 @@ bool Session::SaveOption(const std::string& key, const std::string& value, Optio
     if (!system && !player_one_mapping_warning_.empty()) return Fail(kRepairMappingBeforeWrite);
     const auto found = options_.find(key);
     const auto* option = key == kPictureScaleOption ? &PictureOption() :
+        key == kScreenFilterOption ? &ScreenFilterOption() :
         found != options_.end() ? &found->second : nullptr;
     if (!option || !Contains(*option, value)) return Fail("That setting is unavailable in this core.");
     auto next = system ? system_options_ : saved_options_;

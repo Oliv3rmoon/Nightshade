@@ -324,6 +324,10 @@ msgstr "Složky s hrami"
 msgid "No required firmware"
 msgstr "Není vyžadován žádný firmware"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Pokračovat z uloženého snímku"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Dosažen limit vyhledávání. Výsledky mohou být neúplné."

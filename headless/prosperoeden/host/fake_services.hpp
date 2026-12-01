@@ -477,6 +477,7 @@ class FakeServices : public ui::Services
     std::string collection_settings;
     std::string recent_activity_settings;
     std::string recent_classic_frame;
+    bool recent_frame_resumable = false;
     std::optional<std::string> typed_collection_name;
     std::optional<std::vector<Nightshade::Collections::Group>> collections() override;
     Nightshade::Collections::Result create_collection(const std::string&, const std::string&) override;

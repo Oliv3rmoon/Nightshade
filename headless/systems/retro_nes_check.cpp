@@ -46,6 +46,134 @@ static std::vector<std::uint8_t> Read(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 }
+static void CheckFrameResume(const Api& api, Launch launch, const fs::path& base) {
+    namespace Resume = Nightshade::Retro::FrameResume;
+    launch.save_profile_key = "frame-resume-player";
+    launch.save_directory = (base / "resume-player").string();
+    TestHost host;
+    Session game(host);
+    const auto input = [&] {
+        return static_cast<const std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM))[2];
+    };
+    const auto frame = [&](unsigned buttons, unsigned count) {
+        host.buttons = buttons;
+        for (unsigned i = 0; i < count; ++i) assert(game.Run());
+    };
+    assert(game.Open(api, launch));
+    const auto checkpoint = game.SaveBase() + ".snapshots/frame-resume";
+    const auto battery = game.SaveBase() + ".srm";
+    const auto manual = game.SaveBase() + ".state9";
+    frame(0, 30);
+    assert(input() == 0 && game.SaveState(9));
+    const auto manual_bytes = Read(manual);
+    frame(1u << RETRO_DEVICE_ID_JOYPAD_A, 4);
+    assert(input() == 1 && game.SaveRam() && game.SaveFrameResume() == Resume::SaveResult::unavailable);
+    Write(battery + ".pending", {1});
+    assert(!game.SaveRamForExit() && game.SaveFrameResume() == Resume::SaveResult::unavailable);
+    assert(!fs::exists(checkpoint) && fs::remove(battery + ".pending"));
+    assert(game.SaveRamForExit());
+    const auto actual_battery = Read(battery);
+    auto other_battery = actual_battery;
+    other_battery.back() ^= 1; // independently updated battery from another device
+    Write(battery, other_battery);
+    assert(game.SaveFrameResume() == Resume::SaveResult::failed && !fs::exists(checkpoint));
+    Write(battery, actual_battery);
+    assert(game.SaveFrameResume() == Resume::SaveResult::saved && game.Close());
+    const auto exact_frame = Read(checkpoint);
+
+    const auto frames_before = host.frames;
+    assert(game.OpenForContinue(api, launch) && input() == 1 && host.frames == frames_before);
+    assert(!game.CanUndoLoadState() && Read(manual) == manual_bytes);
+    assert(game.Close());
+    auto wrong = launch;
+    wrong.save_profile_key = "other-frame-resume-player";
+    assert(!game.OpenForContinue(api, wrong));
+    wrong = launch;
+    wrong.core_revision += "-different";
+    assert(!game.OpenForContinue(api, wrong));
+    wrong = launch;
+    wrong.game_path = (base / "different-content.nes").string();
+    auto other_rom = Test::DiagnosticNES();
+    other_rom.back() ^= 1;
+    Write(wrong.game_path, other_rom);
+    assert(!game.OpenForContinue(api, wrong));
+    assert(Read(manual) == manual_bytes && Read(checkpoint) == exact_frame && host.frames == frames_before);
+
+    auto damaged = exact_frame;
+    damaged.back() ^= 1;
+    Write(checkpoint, damaged);
+    assert(!game.OpenForContinue(api, launch));
+    Write(checkpoint, exact_frame);
+    Write(battery, other_battery);
+    assert(!game.OpenForContinue(api, launch) && Read(battery) == other_battery);
+    Write(battery, actual_battery);
+    for (const auto* other : {".rtc", ".savefs"}) {
+        const auto path = game.SaveBase() + other;
+        Write(path, {2, 3, 5});
+        assert(!game.OpenForContinue(api, launch) && Read(path) == std::vector<std::uint8_t>({2, 3, 5}));
+        assert(fs::remove(path));
+    }
+    assert(host.frames == frames_before && Read(manual) == manual_bytes);
+
+    assert(game.InspectOptions(api, launch) && Read(checkpoint) == exact_frame);
+    const auto restore_identity = game.InspectSnapshotIdentity(api, launch);
+    assert(restore_identity && Read(checkpoint) == exact_frame);
+    assert(BatterySnapshot::Restore(game.SaveBase(), BatterySnapshot::Phase::after, *restore_identity) ==
+           BatterySnapshot::RestoreResult::restored);
+    assert(Read(battery) == actual_battery && !fs::exists(checkpoint) && !game.OpenForContinue(api, launch));
+
+    assert(game.Open(api, launch));
+    frame(1u << RETRO_DEVICE_ID_JOYPAD_A, 34);
+    assert(input() == 1 && game.SaveRamForExit() && game.SaveFrameResume() == Resume::SaveResult::saved && game.Close());
+    assert(fs::exists(checkpoint));
+    assert(game.Open(api, launch) && !fs::exists(checkpoint) && !game.CanUndoLoadState());
+    frame(0, 30); // FCEUmm may seed RAM before the diagnostic initializes it.
+    assert(input() == 0);
+    assert(game.LoadState(9) && input() == 0 && game.Close() && Read(manual) == manual_bytes);
+    assert(!game.OpenForContinue(api, launch));
+    std::cout << "PASS: FCEUmm exact frame Continue, failed-save gating, game/core/profile and live-save binding, manual slots, same-byte restore and fresh Play\n";
+}
+
+static void CheckResumeFileCollection(const fs::path& root) {
+    namespace Resume = Nightshade::Retro::FrameResume;
+    const auto save = (root / "fixture-persisted-saves").string();
+    const auto checkpoint = save + ".snapshots/frame-resume";
+    const std::array<std::uint8_t, 3> state{5, 9, 2};
+    const std::array<std::uint8_t, 1> progress{4};
+    const auto bytes = std::vector<std::uint8_t>{4, 9, 12};
+    Resume::Identity identity{ {{}, BatterySnapshot::ScopeDigest("collective", "sample-profile")}, {} };
+    identity.game.content[0] = 7;
+    identity.core[0] = 9;
+    BatterySnapshot::Members members{};
+    for (std::size_t i = 0; i < members.size(); ++i) {
+        Write(save + BatterySnapshot::extensions[i], bytes);
+        members[i] = {bytes.size(), BatterySnapshot::RestoreDetail::HashBytes(bytes)};
+    }
+    assert(Resume::Publish(save, identity, members, state, progress));
+    const auto previous = Read(checkpoint);
+    fs::create_directory(checkpoint + ".pending");
+    assert(!Resume::Publish(save, identity, members, state, progress) && Read(checkpoint) == previous);
+    fs::remove(checkpoint + ".pending");
+    unsigned applied = 0;
+    const auto apply = [&](auto core, auto payload) {
+        ++applied;
+        assert(std::equal(core.begin(), core.end(), state.begin(), state.end()));
+        assert(std::equal(payload.begin(), payload.end(), progress.begin(), progress.end()));
+        assert(!Resume::Forget(save)); // The reader holds the same per-save lock through application.
+        return true;
+    };
+    assert(Resume::Load(save, identity, members, apply) == Resume::LoadResult::restored && applied == 1);
+    for (const auto* extension : BatterySnapshot::extensions) {
+        const auto member = save + extension;
+        Write(member, {4, 9, 13});
+        assert(Resume::Load(save, identity, members, apply) == Resume::LoadResult::mismatch && applied == 1);
+        Write(member, bytes);
+    }
+    assert(Resume::Forget(save) && !fs::exists(checkpoint));
+    for (const auto* extension : BatterySnapshot::extensions) assert(Read(save + extension) == bytes);
+    std::cout << "PASS: checkpoint staging and retained previous state, independent SRAM/RTC/collection digests, locked apply\n";
+}
+
 int main(int argc, char** argv) {
     if (argc == 3 && std::string_view(argv[1]) == "--write-archive-fixtures") {
         const fs::path directory = argv[2];
@@ -177,6 +305,8 @@ int main(int argc, char** argv) {
         Test::CheckZip(api, zip_host, launch, "diagnostic.nes", Test::DiagnosticNES());
         if (argc == 4) Test::Check7z(api, zip_host, launch, fs::path(argv[3]) / "diagnostic.nes.7z");
     }
+    CheckFrameResume(api, launch, base);
+    CheckResumeFileCollection(base);
     dlclose(library);
     std::cout << "PASS: FCEUmm NES CPU/video/audio/input, state restore, battery reload, failed-save preservation, profile isolation and repeat launch\n";
 }

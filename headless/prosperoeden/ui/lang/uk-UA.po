@@ -324,6 +324,10 @@ msgstr "Папки ігор"
 msgid "No required firmware"
 msgstr "Прошивка не потрібна"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Продовжити зі збереж. кадру"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Досягнуто ліміту пошуку. Результати можуть бути неповними."

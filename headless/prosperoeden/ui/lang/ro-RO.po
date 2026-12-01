@@ -324,6 +324,10 @@ msgstr "Foldere cu jocuri"
 msgid "No required firmware"
 msgstr "Nu este necesar niciun firmware"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Continuă de la cadrul salvat"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "S-a atins limita de căutare. Rezultatele pot fi incomplete."

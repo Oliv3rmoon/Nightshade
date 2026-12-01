@@ -296,6 +296,10 @@ msgstr "โปรแกรมจำลอง"
 msgid "No required firmware"
 msgstr "ไม่ต้องใช้เฟิร์มแวร์"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "เล่นต่อจากเฟรมที่บันทึกไว้"
+
 #: pe/ui/systems.cpp
 msgid "System setup"
 msgstr "การตั้งค่าระบบ"

@@ -324,6 +324,10 @@ msgstr "Spillmapper"
 msgid "No required firmware"
 msgstr "Ingen fastvare kreves"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Fortsett fra lagret bilde"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Søkegrensen er nådd. Resultatene kan være ufullstendige."

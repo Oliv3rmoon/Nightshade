@@ -362,6 +362,7 @@ struct Recent
     unsigned played_seconds = 0;
     bool last_exit_saved = false;
     std::string last_frame{};
+    bool resumable_frame = false;
 };
 
 // The home screen's content.

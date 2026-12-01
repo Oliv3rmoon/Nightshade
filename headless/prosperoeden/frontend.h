@@ -6,4 +6,4 @@
 
 std::string SelectProsperoEdenGame(Eden::Multiplayer::RoomClient& rooms, const std::string& launch_error = {},
                                  bool* system_settings = nullptr,
-                                 std::optional<Nightshade::Compatibility::Draft> report = {});
+                                 std::optional<Nightshade::Compatibility::Draft> report = {}, bool* resume_frame = nullptr);

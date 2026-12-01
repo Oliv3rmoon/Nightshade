@@ -1765,6 +1765,7 @@ void check_continue(Stage& stage) {
     if (!expect(Nightshade::RecentFrames::Publish(frame_cache, player, classic.file, {classic.file}, image),
                 "could not write the original gameplay thumbnail fixture")) return;
     services.recent_classic_frame = Nightshade::RecentFrames::Current(frame_cache, player, classic.file);
+    services.recent_frame_resumable = true;
     const auto open = [&] {
         stage.restart();
         stage.wait(1.0f);
@@ -1786,10 +1787,26 @@ void check_continue(Stage& stage) {
     }
     if (!expect(frame_visible(), "the classic card did not show its saved gameplay frame")) return;
     stage.shoot("continue-wall");
-    stage.press({Key::right, Key::cross});
+    const auto resume_hint_ink = [&] {
+        unsigned ink = 0;
+        for (int y = 996; y < 1026; ++y) for (int x = 1020; x < 1330; ++x) {
+            const int sx = static_cast<int>(x * viewport.scale + viewport.offset_x);
+            const int sy = stage.height - 1 - static_cast<int>(y * viewport.scale + viewport.offset_y);
+            const auto pixel = (static_cast<std::size_t>(sy) * stage.width + sx) * 4;
+            if (stage.pixels[pixel] > 140 && stage.pixels[pixel + 1] > 150 && stage.pixels[pixel + 2] > 140) ++ink;
+        }
+        return ink;
+    };
+    const unsigned classic_ink = resume_hint_ink();
+    stage.press({Key::right, Key::square});
+    stage.wait(0.8f);
+    stage.shoot("continue-switch-play");
+    if (!expect(classic_ink > resume_hint_ink() + 200, "the extra Resume saved frame hint did not render") ||
+        !expect(stage.launcher->selected_game().empty(), "Square launched a Switch game")) return;
+    stage.press({Key::cross});
     stage.wait(1.0f);
-    if (!expect(stage.launcher->selected_game() == services.game_path(switch_game.file),
-                "selected Switch card did not use the ordinary launch path")) return;
+    if (!expect(stage.launcher->selected_game() == services.game_path(switch_game.file) &&
+                !stage.launcher->frame_resume_requested(), "selected Switch card did not use the ordinary launch path")) return;
     if (!open()) return;
     services.removed.push_back(classic.file);
     stage.wait(1.1f);
@@ -1802,8 +1819,31 @@ void check_continue(Stage& stage) {
     if (!open()) return;
     stage.press({Key::cross});
     stage.wait(1.0f);
-    if (expect(stage.launcher->selected_game() == classic.file, "selected classic card did not launch its original key"))
-        std::puts("PASS: Continue cards render a gameplay thumbnail, launch both systems, and preserve unavailable history");
+    if (!expect(stage.launcher->selected_game() == classic.file && !stage.launcher->frame_resume_requested(),
+                "Play on a classic card requested a frame resume")) return;
+    if (!open()) return;
+    stage.press({Key::square});
+    stage.wait(1.0f);
+    if (!expect(stage.launcher->selected_game() == classic.file && stage.launcher->frame_resume_requested(),
+                "the explicit Resume saved frame action lost the original game key or intent")) return;
+    services.launch_error = "The game, emulator, settings or save changed. Choose Play to use the current game save.";
+    stage.restart();
+    stage.wait(1.0f);
+    stage.shoot("continue-frame-unavailable");
+    if (!expect(services.home().launch_failed && stage.launcher->selected_game().empty(),
+                "a refused frame should show launch failure without automatically starting a game")) return;
+    if (!open()) return;
+    stage.press({Key::cross});
+    stage.wait(1.0f);
+    if (!expect(stage.launcher->selected_game() == classic.file && !stage.launcher->frame_resume_requested(),
+                "Play was unavailable after the frame was refused")) return;
+    services.launch_error.clear();
+    services.recent_frame_resumable = false;
+    if (!open()) return;
+    stage.press({Key::square});
+    stage.wait(0.8f);
+    if (expect(stage.launcher->selected_game().empty(), "there was no saved frame to resume"))
+        std::puts("PASS: Continue renders both choices, resumes only on request, offers Play after failure, and preserves Switch and disconnected history");
 }
 
 void check_collections(Stage& stage) {

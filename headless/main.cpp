@@ -616,6 +616,7 @@ int main(int argc, char** argv) {
         Eden::StopLimit::End();  // whatever game ran before is gone
         std::string selected_game;
         bool system_settings = false;
+        bool resume_frame = false;
         bool report_this_session = false;
         Eden::Crash::SetSession("launcher", false);
 #ifdef PS5_NATIVE
@@ -671,12 +672,12 @@ int main(int argc, char** argv) {
             throw std::runtime_error("Development ROM not found");
         } else {
             Eden::BootTrace::Line("opening the launcher");
-            selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings, std::exchange(pending_report, {}));
+            selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings, std::exchange(pending_report, {}), &resume_frame);
             report_this_session = !selected_game.empty();
         }
 #else
         Eden::BootTrace::Line("opening the launcher");
-        selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings, std::exchange(pending_report, {}));
+        selected_game = SelectProsperoEdenGame(rooms, launch_error, &system_settings, std::exchange(pending_report, {}), &resume_frame);
         report_this_session = !selected_game.empty();
 #endif
         Eden::BootTrace::Line("launcher closed: %s", selected_game.empty() ? "no game (quit)" : "a game was chosen");
@@ -698,7 +699,7 @@ int main(int argc, char** argv) {
 #if defined(PS5_NATIVE) && defined(EDEN_PS5_OPENGL)
         if (Nightshade::Systems::IsSystemKey(selected_game)) {
             launch_error = Nightshade::Systems::RunNativeSession(selected_game, system_settings,
-                report_this_session ? &pending_report : nullptr);
+                report_this_session ? &pending_report : nullptr, resume_frame);
             continue;
         }
 #endif

@@ -324,6 +324,10 @@ msgstr "Spieleordner"
 msgid "No required firmware"
 msgstr "Keine Firmware erforderlich"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Ab gespeichertem Bild weiter"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Suchlimit erreicht. Die Ergebnisse können unvollständig sein."

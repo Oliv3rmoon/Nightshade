@@ -324,6 +324,10 @@ msgstr "Dossiers de jeux"
 msgid "No required firmware"
 msgstr "Aucun micrologiciel requis"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Reprendre à l’image sauvée"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Limite de recherche atteinte. Les résultats peuvent être incomplets."

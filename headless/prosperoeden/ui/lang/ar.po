@@ -296,6 +296,10 @@ msgstr "المحاكي"
 msgid "No required firmware"
 msgstr "لا توجد برامج ثابتة مطلوبة"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "استئناف الإطار المحفوظ"
+
 #: pe/ui/systems.cpp
 msgid "System setup"
 msgstr "إعداد النظام"

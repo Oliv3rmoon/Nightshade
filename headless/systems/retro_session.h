@@ -5,6 +5,7 @@
 #include "../compatibility_report.h"
 #include "achievement_session.h"
 #include "battery_snapshot.h"
+#include "frame_resume.h"
 #include "catalog.h"
 #include "libretro/libretro.h"
 #include "retro_files.h"
@@ -116,6 +117,7 @@ struct AchievementCartridge {
     Achievements::Digest content{};
 };
 unsigned AchievementConsole(Systems::System system);
+std::string SaveBaseFor(const std::string& directory, std::string_view game_key);
 struct CoreOptionValue { std::string value, label; };
 struct CoreOption {
     std::string key, label, description, category, default_value, selected, next_launch;
@@ -125,6 +127,7 @@ struct CoreOption {
 };
 enum class OptionScope { game, system };
 enum class SaveReadiness { unavailable, current, pending, failed };
+enum class ScreenFilter { off, crt, lcd };
 class Session {
 public:
     explicit Session(Host& host) : host_(host) {}
@@ -132,6 +135,9 @@ public:
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
     bool Open(const Api& api, const Launch& launch, const AchievementLaunch* achievements = nullptr);
+    // Only a deliberate Continue action may open from an automatic checkpoint.
+    // Failure closes without saving or running new frames; the caller can offer Play.
+    bool OpenForContinue(const Api& api, const Launch& launch, const AchievementLaunch* achievements = nullptr);
     // Read core option metadata without loading media, running frames or opening saves.
     // The core is deinitialized before returning; SaveOption/ResetOptions remain usable.
     bool InspectOptions(const Api& api, const Launch& launch);
@@ -145,6 +151,8 @@ public:
     bool Close(); // reports a save failure, even though the core is always unloaded
     bool SaveRam();
     bool SaveRamForExit(); // A failed save leaves the live session available for retry.
+    // Optional save point after a successful intentional SaveRamForExit, before Close.
+    FrameResume::SaveResult SaveFrameResume();
     SaveReadiness SaveStatus() const;
     bool SaveState(unsigned slot);
     bool LoadState(unsigned slot);
@@ -161,6 +169,7 @@ public:
     const std::string& PlayerOneMappingWarning() const { return player_one_mapping_warning_; }
     bool SavePlayerOneMapping(std::optional<Eden::ButtonMapping> mapping);
     bool IntegerScaling() const { return integer_scaling_; }
+    ScreenFilter PictureFilter() const { return screen_filter_; }
     const std::string& OptionsFile() const { return options_file_; }
     const std::string& OptionsWarning() const { return options_warning_; }
     const std::string& Error() const { return error_; }
@@ -169,10 +178,13 @@ public:
     const std::string& SaveBase() const { return save_base_; }
     std::optional<Compatibility::Content> ReportContent() const { return report_content_; }
 private:
-    enum class PrepareMode { play, options, snapshot_identity };
+    enum class PrepareMode { play, continue_game, options, snapshot_identity };
+    bool OpenGame(const Api& api, const Launch& launch, const AchievementLaunch* achievements, PrepareMode mode);
     bool Prepare(const Api& api, const Launch& launch, PrepareMode mode, const AchievementLaunch* achievements = nullptr,
                  AchievementCartridge* cartridge = nullptr);
     BatterySnapshot::Identity SnapshotIdentity() const;
+    FrameResume::Identity FrameIdentity() const;
+    bool OpenFrameResume(const BatterySnapshot::Members& loaded);
     bool RegisterOptions(std::vector<CoreOption> options);
     std::string FactoryOption(const CoreOption& option) const;
     std::string SystemOption(const CoreOption& option) const;
@@ -225,6 +237,7 @@ private:
 #endif
     std::array<std::uint8_t, 32> game_digest_{}, core_digest_{};
     std::optional<Compatibility::Content> report_content_;
+    std::optional<BatterySnapshot::Members> exit_battery_;
     std::map<std::string, CoreOption> options_;
     std::vector<std::string> option_order_;
     std::map<std::string, std::string> saved_options_, system_options_;
@@ -233,6 +246,7 @@ private:
     std::string options_file_, options_warning_;
     std::string system_options_name_, system_options_id_, system_options_warning_;
     bool integer_scaling_ = false;
+    ScreenFilter screen_filter_ = ScreenFilter::off;
     bool (*update_option_display_)() = nullptr;
     bool updating_option_display_ = false;
     std::string save_base_, error_, core_error_;

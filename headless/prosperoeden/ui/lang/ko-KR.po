@@ -296,6 +296,10 @@ msgstr "에뮬레이터"
 msgid "No required firmware"
 msgstr "필요한 펌웨어 없음"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "저장된 프레임에서 계속"
+
 #: pe/ui/systems.cpp
 msgid "System setup"
 msgstr "시스템 설정"

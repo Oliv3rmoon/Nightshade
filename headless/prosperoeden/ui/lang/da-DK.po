@@ -324,6 +324,10 @@ msgstr "Spilmapper"
 msgid "No required firmware"
 msgstr "Ingen firmware påkrævet"
 
+#: pe/ui/showcase.cpp
+msgid "Resume saved frame"
+msgstr "Fortsæt fra gemt billede"
+
 #: pe/ui/game_folders.cpp
 msgid "Scan limit reached. Results may be incomplete."
 msgstr "Søgegrænsen er nået. Resultaterne kan være ufuldstændige."
