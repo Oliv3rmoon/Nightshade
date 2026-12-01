@@ -28,7 +28,9 @@ using namespace Nightshade::Systems;
 constexpr System kSystemOrder[]{System::switch1, System::switch2, System::wiiu, System::n3ds, System::nds,
     System::gamecube, System::wii, System::nes, System::fds, System::vs, System::snes, System::satellaview,
     System::n64, System::gb, System::gbc, System::gba, System::sgb, System::virtualboy, System::pokemini,
-    System::gamewatch, System::ique, System::ps2, System::ps3};
+    System::gamewatch, System::ique, System::ps2, System::ps3, System::ps1, System::psp, System::genesis,
+    System::mastersystem, System::gamegear, System::segacd, System::saturn, System::dreamcast,
+    System::pcengine, System::neogeo};
 constexpr Engine kEngineOrder[]{Engine::eden, Engine::cemu, Engine::azahar, Engine::melonds, Engine::dolphin,
     Engine::libretro, Engine::pcsx2, Engine::rpcs3};
 template <typename T, std::size_t N> constexpr bool Sequential(const T (&values)[N]) {
@@ -63,11 +65,10 @@ static std::map<std::string, std::string> Tree(const fs::path& root) {
 static void PlannedSystems(const fs::path& base) {
     const auto& ps2 = Describe(System::ps2);
     assert(ps2.system == System::ps2 && ps2.id == "ps2" && ps2.name == "PlayStation 2" && ps2.short_name == "PS2");
-    // Not flagged experimental: like Wii U or GameCube, NativeCoreIncluded decides readiness.
-    assert(ps2.engine == Engine::pcsx2 && ps2.core == "pcsx2" && !ps2.experimental);
+    assert(ps2.engine == Engine::pcsx2 && ps2.core == "pcsx2" && ps2.status == Status::planned);
     const auto& ps3 = Describe(System::ps3);
     assert(ps3.system == System::ps3 && ps3.id == "ps3" && ps3.name == "PlayStation 3" && ps3.short_name == "PS3");
-    assert(ps3.engine == Engine::rpcs3 && ps3.core == "rpcs3" && !ps3.experimental);
+    assert(ps3.engine == Engine::rpcs3 && ps3.core == "rpcs3" && ps3.status == Status::planned);
     for (const auto& d : kSystems) {
         assert((d.engine == Engine::pcsx2) == (d.system == System::ps2));
         assert((d.engine == Engine::rpcs3) == (d.system == System::ps3));
@@ -84,11 +85,12 @@ static void PlannedSystems(const fs::path& base) {
     for (const auto& d : kSystems) assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
     assert(NativeSetupProblem(System::ps2, base.string()).empty() && NativeSetupProblem(System::ps3, base.string()).empty());
 
-    // Each PCSX2 disc format is a PS2 game, and is never a PS2 game under another system's root.
-    // .iso was already GameCube/Wii and is also a PS3 disc image; nothing else accepts these.
+    // Each PCSX2 disc format is recognized in its typed root. These expectations cover the
+    // original 23 systems. More systems have their own disc and cartridge formats below.
     const std::vector<std::string> formats{"iso", "chd", "cso", "zso", "gz", "bin", "img", "mdf", "nrg"};
     for (const auto& extension : formats) {
-        for (const auto& d : kSystems) {
+        for (std::size_t index = 0; index <= static_cast<std::size_t>(System::ps3); ++index) {
+            const auto& d = kSystems[index];
             const bool expected = d.system == System::ps2 ||
                 (extension == "iso" && (d.system == System::gamecube || d.system == System::wii || d.system == System::ps3));
             assert(Accepts(d.system, "Game." + extension) == expected);
@@ -226,7 +228,7 @@ static void PlannedSystems(const fs::path& base) {
     }
 
     const auto configured = ParseConfiguration(R"({"version":1,"roots":[{"system":"ps3","id":"usb","path":"/mnt/usb0/PS3"}]})", base.string());
-    assert(configured.error.empty() && configured.roots.size() == 22);
+    assert(configured.error.empty() && configured.roots.size() == 32);
     assert(std::count_if(configured.roots.begin(), configured.roots.end(), [](const auto& r) { return r.system == System::ps3 && r.id == "usb"; }) == 1);
     assert(std::count_if(configured.roots.begin(), configured.roots.end(), [](const auto& r) { return r.system == System::ps2 && r.id == "default"; }) == 1);
 }
@@ -499,8 +501,43 @@ static void IncrementalProbes(const fs::path& base) {
     assert(reloaded.stats().hits == 2 && reloaded.stats().reads == 0);
 }
 
+static void DeferredCatalogSystems(const fs::path& base) {
+    struct Fixture { System system; const char* id; const char* filename; };
+    constexpr Fixture fixtures[]{
+        {System::ps1, "ps1", "Example.CUE"}, {System::psp, "psp", "Example.ISO"},
+        {System::genesis, "genesis", "Example.MD"}, {System::mastersystem, "mastersystem", "Example.SMS"},
+        {System::gamegear, "gamegear", "Example.GG"}, {System::segacd, "segacd", "Example.CHD"},
+        {System::saturn, "saturn", "Example.CCD"}, {System::dreamcast, "dreamcast", "Example.GDI"},
+        {System::pcengine, "pcengine", "Example.PCE"}, {System::neogeo, "neogeo", "Example.ZIP"},
+    };
+    std::vector<Root> roots;
+    std::set<std::string> expected;
+    for (const auto& fixture : fixtures) {
+        const auto& descriptor = Describe(fixture.system);
+        assert(descriptor.id == fixture.id && descriptor.status == Status::planned);
+        assert(!NativeCoreIncluded(fixture.system));
+        const auto path = base / fixture.id / "games";
+        Put(path / fixture.filename);
+        Put(path / "Non-game.txt");
+        roots.push_back({fixture.system, "usb", path.string()});
+        expected.insert(Key({fixture.system, "usb", fixture.filename}));
+    }
+    Put(base / "ps1/games/Example.BIN"); // track beside the cue is not a second entry
+    Put(base / "dreamcast/games/Example.RAW"); // track beside the gdi
+    const auto before = Tree(base);
+    const auto scanned = Scan(roots);
+    assert(scanned.issues.empty() && scanned.games.size() == expected.size());
+    for (const auto& game : scanned.games) {
+        assert(expected.erase(game.key) == 1);
+        const auto resolved = Resolve(game.key, roots);
+        assert(resolved && resolved->path == game.path && resolved->system == game.system);
+    }
+    assert(expected.empty() && Tree(base) == before);
+    assert(!AcceptsArchiveMember(System::neogeo, "Example.bin")); // a set stays an archive
+}
+
 static void ArchiveCatalogFormats(const fs::path& base) {
-    const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::snes};
+    const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::snes, System::neogeo};
     for (const auto& descriptor : kSystems) {
         assert(Accepts(descriptor.system, "Collection.ZiP") == supported.contains(descriptor.system));
         assert(Accepts(descriptor.system, "Collection.7Z") == supported.contains(descriptor.system));
@@ -591,10 +628,14 @@ int main(int argc, char** argv) {
         assert(Find(system.id) == &system);
         assert(Describe(system.system).id == system.id);
     }
-    assert(ids.size() == 23 && DefaultRoots(base.string()).size() == 22);
+    assert(ids.size() == 33 && DefaultRoots(base.string()).size() == 32);
     assert(!Accepts(System::nes, "Game.nes.backup"));
     assert(Accepts(System::nes, "GAME.NES"));
-    assert(Describe(System::sgb).core == "mgba" && Describe(System::sgb).experimental);
+    assert(Describe(System::sgb).core == "mgba" && Describe(System::sgb).status == Status::development);
+    assert(Describe(System::switch1).status == Status::console_verified);
+    assert(std::count_if(kSystems.begin(), kSystems.end(), [](const auto& descriptor) {
+        return descriptor.status == Status::console_verified;
+    }) == 1);
     assert(Accepts(System::sgb, "Game.gbc") && !Accepts(System::sgb, "Game.gba"));
     assert(!Accepts(System::switch2, "Game.nsp"));
     assert(!Accepts(System::nds, "game.cia"));
@@ -678,7 +719,7 @@ int main(int argc, char** argv) {
     assert(shallow.games.size() == 1 && shallow.issues.size() == 1);
 
     const auto configuration = ParseConfiguration(R"({"version":1,"roots":[{"system":"nes","id":"usb","path":"/mnt/usb0/Nintendo/NES"}]})", base.string());
-    assert(configuration.error.empty() && configuration.roots.size() == 22);
+    assert(configuration.error.empty() && configuration.roots.size() == 32);
     assert(std::count_if(configuration.roots.begin(), configuration.roots.end(), [](const auto& r) { return r.system == System::nes; }) == 1);
     for (const char* malformed : {"{}", "[]", "null", "{", R"({"version":2,"roots":[]})", R"({"version":1,"roots":[{"system":"nes","id":7,"path":"/tmp"}]})", R"({"version":1,"roots":[{"system":"nes","id":"usb","path":"/tmp/../roms"}]})", R"({"version":1,"roots":[{"system":"switch","id":"usb","path":"/tmp/roms"}]})"}) {
         const auto invalid = ParseConfiguration(malformed, base.string());
@@ -688,8 +729,9 @@ int main(int argc, char** argv) {
     const std::string twice = R"({"version":1,"roots":[{"system":"nes","id":"usb","path":"/one"},{"system":"nes","id":"usb","path":"/two"}]})";
     assert(!ParseConfiguration(twice, base.string()).error.empty());
     PlannedSystems(base);
+    DeferredCatalogSystems(base / "deferred");
     AdditionalCatalogFormats(base);
     ArchiveCatalogFormats(base);
     IncrementalProbes(base);
-    std::cout << "PASS: 23-system catalog, mixed library, folder dumps, stable identities, media removal, symlink replacement, limits, cancellation, strict configuration, planned PS2/PS3 listing, disc classification, Wii U casing, Switch 2 NUP listing, classic ZIP and 7z routing, media pruning, incremental header probes and launch refusal\n";
+    std::cout << "PASS: 33-system catalog, stable identities, planned roots and launch gating, mixed library, folder dumps, media removal, symlink replacement, limits, cancellation, strict configuration, disc classification, Wii U casing, Switch 2 NUP listing, classic ZIP and 7z routing, media pruning and incremental header probes\n";
 }

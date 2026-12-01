@@ -2856,8 +2856,17 @@ msgstr "Όλα τα συστήματα"
 msgid "Choose a system"
 msgstr "Επιλέξτε σύστημα"
 
-msgid "Experimental"
-msgstr "Πειραματικό"
+#: pe/ui/systems.cpp
+msgid "Runs on PS5"
+msgstr "Λειτουργεί στο PS5"
+
+#: pe/ui/systems.cpp
+msgid "In development"
+msgstr "Υπό ανάπτυξη"
+
+#: pe/ui/systems.cpp
+msgid "Planned"
+msgstr "Στα σχέδια"
 
 msgid "Remove from favorites"
 msgstr "Αφαίρεση από τα αγαπημένα"

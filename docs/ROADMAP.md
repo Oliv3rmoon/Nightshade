@@ -11,6 +11,18 @@ Nothing on this page counts as working until a tester has run it on a console. N
 
 ## Nightshade 2: one library for every system
 
+### System catalog
+
+The system picker shows all 33 roadmap entries with their current status. Each
+system has its own game folder. Planned systems can list files and cover art
+while their engines are being integrated.
+
+| Status | Systems |
+| --- | --- |
+| Runs on PS5 | Nintendo Switch |
+| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, SNES, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini |
+| Planned | Wii U, Nintendo 3DS, GameCube, Wii, VS. System, Satellaview, Game & Watch, iQue Player, PlayStation, PlayStation 2, PlayStation 3, PSP, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo |
+
 ### Library and launcher
 
 - **Navigation that does what the thumb did** - one push of the stick is one step, even when the stick rests right at the edge of a press, and a held direction repeats on a fixed beat that a slow frame cannot rush or drag. The D-pad and L1/R1 keep the same beat. *Built.*
@@ -53,7 +65,7 @@ Nothing on this page counts as working until a tester has run it on a console. N
 
 - **A compatibility list that fills itself** - an optional report when a game ends. You see each report before it is sent and the answer under the cursor is "Not now". A report carries nothing that ties your sessions together, games are identified by their contents and never by file or folder names, and the list shows how many reports stand behind each result, so a single report is never presented as proof. *Planned.*
 - **Builds that check themselves** - a package is refused when its program image is more than twice the size of the largest Nightshade build known to have run on a console (a cautious limit, not a measured PS5 one) or when its files are incomplete, and an engine is refused at build time when it was linked in a way that would break it silently. *Built.*
-- **A status on every system** - every system in the library says whether it runs on PS5, is in development or is planned, in the app itself. *Planned.*
+- **A status on every system** - the system picker and game details show whether the system runs on PS5, is in development or is planned. *Built.*
 
 ## Switch
 

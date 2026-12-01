@@ -2856,8 +2856,17 @@ msgstr "جميع الأنظمة"
 msgid "Choose a system"
 msgstr "اختر نظامًا"
 
-msgid "Experimental"
-msgstr "تجريبي"
+#: pe/ui/systems.cpp
+msgid "Runs on PS5"
+msgstr "يعمل على PS5"
+
+#: pe/ui/systems.cpp
+msgid "In development"
+msgstr "قيد التطوير"
+
+#: pe/ui/systems.cpp
+msgid "Planned"
+msgstr "مخطط له"
 
 msgid "Remove from favorites"
 msgstr "إزالة من المفضلة"

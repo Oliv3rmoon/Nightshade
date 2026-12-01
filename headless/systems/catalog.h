@@ -16,9 +16,10 @@ namespace Nightshade::Systems {
 enum class System : std::uint8_t {
     switch1, switch2, wiiu, n3ds, nds, gamecube, wii, nes, fds, vs,
     snes, satellaview, n64, gb, gbc, gba, sgb, virtualboy, pokemini, gamewatch, ique,
-    ps2, ps3,
+    ps2, ps3, ps1, psp, genesis, mastersystem, gamegear, segacd, saturn, dreamcast, pcengine, neogeo,
 };
 enum class Engine : std::uint8_t { eden, cemu, azahar, melonds, dolphin, libretro, pcsx2, rpcs3 };
+enum class Status : std::uint8_t { planned, development, console_verified };
 struct Descriptor {
     System system;
     std::string_view id;
@@ -28,30 +29,30 @@ struct Descriptor {
     // Delimited extensions avoid substring matches (.nes.backup is not a game).
     std::string_view extensions;
     std::string_view core;
-    bool experimental = false;
+    Status status = Status::planned;
 };
-inline constexpr std::array<Descriptor, 23> kSystems{{
-    {System::switch1, "switch", "Nintendo Switch", "Switch", Engine::eden, "|nsp|xci|nsz|xcz|nro|nso|nca|nax|kip|", "eden"},
-    {System::switch2, "switch2", "Nintendo Switch 2", "Switch 2", Engine::eden, "|nup|", "eden-nx2", true},
+inline constexpr std::array<Descriptor, 33> kSystems{{
+    {System::switch1, "switch", "Nintendo Switch", "Switch", Engine::eden, "|nsp|xci|nsz|xcz|nro|nso|nca|nax|kip|", "eden", Status::console_verified},
+    {System::switch2, "switch2", "Nintendo Switch 2", "Switch 2", Engine::eden, "|nup|", "eden-nx2", Status::development},
     {System::wiiu, "wiiu", "Wii U", "Wii U", Engine::cemu, "|wua|wud|wux|rpx|", "cemu"},
     {System::n3ds, "3ds", "Nintendo 3DS", "3DS", Engine::azahar, "|3ds|cci|cxi|app|3dsx|elf|zcci|zcxi|z3dsx|", "azahar"},
-    {System::nds, "ds", "Nintendo DS", "DS", Engine::libretro, "|nds|srl|", "melondsds"},
+    {System::nds, "ds", "Nintendo DS", "DS", Engine::libretro, "|nds|srl|", "melondsds", Status::development},
     {System::gamecube, "gamecube", "Nintendo GameCube", "GameCube", Engine::dolphin, "|iso|gcm|rvz|ciso|gcz|wia|", "dolphin"},
     {System::wii, "wii", "Nintendo Wii", "Wii", Engine::dolphin, "|iso|rvz|ciso|gcz|wia|wbfs|wad|", "dolphin"},
-    {System::nes, "nes", "Nintendo Entertainment System", "NES", Engine::libretro, "|nes|unf|unif|zip|7z|", "fceumm"},
-    {System::fds, "fds", "Famicom Disk System", "Famicom Disk", Engine::libretro, "|fds|", "fceumm"},
+    {System::nes, "nes", "Nintendo Entertainment System", "NES", Engine::libretro, "|nes|unf|unif|zip|7z|", "fceumm", Status::development},
+    {System::fds, "fds", "Famicom Disk System", "Famicom Disk", Engine::libretro, "|fds|", "fceumm", Status::development},
     {System::vs, "vs", "Nintendo VS. System", "VS. System", Engine::libretro, "|nes|", "fceumm"},
-    {System::snes, "snes", "Super Nintendo", "SNES", Engine::libretro, "|sfc|smc|zip|7z|", "bsnes"},
+    {System::snes, "snes", "Super Nintendo", "SNES", Engine::libretro, "|sfc|smc|zip|7z|", "bsnes", Status::development},
     {System::satellaview, "satellaview", "Satellaview", "Satellaview", Engine::libretro, "|bs|sfc|smc|", "snes9x"},
-    {System::n64, "n64", "Nintendo 64", "Nintendo 64", Engine::libretro, "|n64|z64|v64|", "mupen64plus_next", true},
-    {System::gb, "gb", "Game Boy", "Game Boy", Engine::libretro, "|gb|zip|7z|", "mgba"},
-    {System::gbc, "gbc", "Game Boy Color", "Game Boy Color", Engine::libretro, "|gbc|gb|zip|7z|", "mgba"},
-    {System::gba, "gba", "Game Boy Advance", "Game Boy Advance", Engine::libretro, "|gba|zip|7z|", "mgba"},
-    {System::sgb, "sgb", "Super Game Boy", "Super Game Boy", Engine::libretro, "|gb|gbc|", "mgba", true},
-    {System::virtualboy, "virtualboy", "Virtual Boy", "Virtual Boy", Engine::libretro, "|vb|vboy|", "mednafen_vb", true},
-    {System::pokemini, "pokemini", "Pokemon mini", "Pokemon mini", Engine::libretro, "|min|", "pokemini", true},
+    {System::n64, "n64", "Nintendo 64", "Nintendo 64", Engine::libretro, "|n64|z64|v64|", "mupen64plus_next", Status::development},
+    {System::gb, "gb", "Game Boy", "Game Boy", Engine::libretro, "|gb|zip|7z|", "mgba", Status::development},
+    {System::gbc, "gbc", "Game Boy Color", "Game Boy Color", Engine::libretro, "|gbc|gb|zip|7z|", "mgba", Status::development},
+    {System::gba, "gba", "Game Boy Advance", "Game Boy Advance", Engine::libretro, "|gba|zip|7z|", "mgba", Status::development},
+    {System::sgb, "sgb", "Super Game Boy", "Super Game Boy", Engine::libretro, "|gb|gbc|", "mgba", Status::development},
+    {System::virtualboy, "virtualboy", "Virtual Boy", "Virtual Boy", Engine::libretro, "|vb|vboy|", "mednafen_vb", Status::development},
+    {System::pokemini, "pokemini", "Pokemon mini", "Pokemon mini", Engine::libretro, "|min|", "pokemini", Status::development},
     {System::gamewatch, "gamewatch", "Game & Watch", "Game & Watch", Engine::libretro, "|mgw|", "gw"},
-    {System::ique, "ique", "iQue Player", "iQue Player", Engine::libretro, "|z64|n64|v64|", "mupen64plus_next", true},
+    {System::ique, "ique", "iQue Player", "iQue Player", Engine::libretro, "|z64|n64|v64|", "mupen64plus_next"},
     // Planned: listed and refused at launch until their engines exist (NativeCoreIncluded).
     // Single-file images only; a .cue/.mds companion is not listed, so a single-track .bin/.cue
     // is one game. These extensions are generic: BIOS dumps and memory-card images share them.
@@ -60,6 +61,17 @@ inline constexpr std::array<Descriptor, 23> kSystems{{
     {System::ps2, "ps2", "PlayStation 2", "PS2", Engine::pcsx2, "|iso|chd|cso|zso|gz|bin|img|mdf|nrg|", "pcsx2"},
     // Also PS3_GAME/PARAM.SFO (disc) and PARAM.SFO + USRDIR/EBOOT.BIN (installed) folders.
     {System::ps3, "ps3", "PlayStation 3", "PS3", Engine::rpcs3, "|iso|", "rpcs3"},
+    // Disc systems list the cue or other descriptor when tracks are separate files.
+    {System::ps1, "ps1", "PlayStation", "PlayStation", Engine::libretro, "|cue|chd|pbp|", "swanstation"},
+    {System::psp, "psp", "PlayStation Portable", "PSP", Engine::libretro, "|iso|cso|chd|pbp|", {}},
+    {System::genesis, "genesis", "Sega Genesis / Mega Drive", "Genesis / Mega Drive", Engine::libretro, "|md|gen|smd|bin|", {}},
+    {System::mastersystem, "mastersystem", "Sega Master System", "Master System", Engine::libretro, "|sms|", {}},
+    {System::gamegear, "gamegear", "Sega Game Gear", "Game Gear", Engine::libretro, "|gg|", {}},
+    {System::segacd, "segacd", "Sega CD / Mega-CD", "Sega CD / Mega-CD", Engine::libretro, "|cue|chd|", {}},
+    {System::saturn, "saturn", "Sega Saturn", "Saturn", Engine::libretro, "|cue|chd|ccd|mds|", {}},
+    {System::dreamcast, "dreamcast", "Sega Dreamcast", "Dreamcast", Engine::libretro, "|gdi|cdi|chd|", {}},
+    {System::pcengine, "pcengine", "PC Engine / TurboGrafx-16", "PC Engine / TG-16", Engine::libretro, "|pce|tg16|sgx|cue|chd|", {}},
+    {System::neogeo, "neogeo", "Neo Geo", "Neo Geo", Engine::libretro, "|zip|7z|", {}},
 }};
 inline constexpr const Descriptor* Find(std::string_view id) {
     for (const auto& descriptor : kSystems) if (descriptor.id == id) return &descriptor;
