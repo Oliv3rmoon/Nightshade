@@ -94,6 +94,12 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   `tools/retro-cores.json`. Preserve `LICENSE` and the bundled Musashi, Z80,
   YMFM, Speex, miniz and libretro-common notices. Include the matching source
   archive, patches and build inputs with builds that include the core.
+- **[Beetle Saturn](https://github.com/libretro/beetle-saturn-libretro)**,
+  GPL-2.0-or-later. The Sega Saturn adapter uses the revision and patches in
+  `tools/retro-cores.json`. Preserve `COPYING`, `mednafen/tremor/COPYING`
+  and the bundled libretro-common and disc-codec notices. Distribute the
+  matching source archive, patches and build inputs with builds that include
+  the core.
 - **[Mesen-S](https://github.com/libretro/Mesen-S)** by M. Bibaud (Sour) and
   contributors, GPL-3.0-or-later. The optional Satellaview adapter uses the
   pinned revision and Nightshade patches in `tools/retro-cores.json`. Keep its

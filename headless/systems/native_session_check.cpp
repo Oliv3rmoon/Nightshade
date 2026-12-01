@@ -15,6 +15,9 @@
 #ifdef NIGHTSHADE_CORE_GEOLITH
 #include "diagnostic_neogeo.h"
 #endif
+#ifdef NIGHTSHADE_CORE_MEDNAFEN_SATURN
+#include "diagnostic_saturn.h"
+#endif
 #include "diagnostic_gw.h"
 #include "diagnostic_n64.h"
 #include "diagnostic_pce.h"
@@ -177,6 +180,23 @@ void Capture(const std::string& name) {
             }
         }
         assert(matching > 100);
+    }
+    if (name == "SS01-gameplay" || name == "SS02-first-controller" || name == "SS03-second-controller") {
+        const auto count_color = [&](unsigned first, unsigned last, bool red, bool green, bool blue) {
+            unsigned count = 0;
+            for (unsigned y = first; y < last; y += 4) {
+                for (unsigned x = 600; x < 680; x += 4) {
+                    const auto* pixel = pixels.data() + (y * 1280 + x) * 4;
+                    count += (red ? pixel[0] > 155 : pixel[0] < 105) &&
+                             (green ? pixel[1] > 155 : pixel[1] < 105) &&
+                             (blue ? pixel[2] > 155 : pixel[2] < 105);
+                }
+            }
+            return count;
+        };
+        const bool p1 = name == "SS02-first-controller", p2 = name == "SS03-second-controller";
+        assert(count_color(500, 580, !p1, p1, false) > 100);
+        assert(count_color(140, 220, p2, p2, !p2) > 100);
     }
     stbi_flip_vertically_on_write(1);
     assert(stbi_write_png((output_path + "/" + name + ".png").c_str(), 1280, 720, 4, pixels.data(), 1280*4));
@@ -636,6 +656,9 @@ int main(int argc, char** argv) {
 #elif defined(NIGHTSHADE_CORE_GEOLITH)
     const std::string system = "neogeo", core = "geolith";
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::neogeo));
+#elif defined(NIGHTSHADE_CORE_MEDNAFEN_SATURN)
+    const std::string system = "saturn", core = "mednafen_saturn";
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::saturn));
 #else
     const std::string system = argv[3], core = "mgba";
     sgb_mode = system == "sgb";
@@ -663,6 +686,9 @@ int main(int argc, char** argv) {
 #elif defined(NIGHTSHADE_CORE_GEOLITH)
     const auto cartridge = Nightshade::Retro::Test::WriteNeoGeoCartridge(std::filesystem::path(output_path) / "games");
     const auto filename = cartridge.filename().string(), rom_path = cartridge.string();
+#elif defined(NIGHTSHADE_CORE_MEDNAFEN_SATURN)
+    const auto disc = Nightshade::Retro::Test::WriteSaturnDisc(std::filesystem::path(output_path) / "disc");
+    const auto filename = disc.filename().string(), rom_path = disc.string();
 #else
 #ifdef NIGHTSHADE_CORE_GEARSYSTEM
     const std::string filename = handheld ? "diagnostic.gg" : "diagnostic.sms";
@@ -676,8 +702,9 @@ int main(int argc, char** argv) {
     game.system = Nightshade::Systems::Find(system)->system;
     game.name = core == "gw" ? "Orbital Survey" : "Nightshade diagnostic cartridge";
     if (core == "geolith") game.name = "Tile Beacon";
+    if (core == "mednafen_saturn") game.name = "Tidal Signal";
     const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode || system == "ps1" ||
-        core == "gearsystem" || core == "mednafen_pce" || core == "gw" || core == "blastem" || core == "geolith" ?
+        core == "gearsystem" || core == "mednafen_pce" || core == "gw" || core == "blastem" || core == "geolith" || core == "mednafen_saturn" ?
         filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
@@ -689,6 +716,7 @@ int main(int argc, char** argv) {
         assert(Nightshade::Systems::NativeSetupProblem(game.system, output_path).empty());
     }
     if (core == "mednafen_pce" || core == "blastem" || core == "geolith") launch.options.clear();
+    if (core == "mednafen_saturn") launch.options = {{"beetle_saturn_region", "North America"}};
     if (core == "gw") {
         launch.options.clear();
         launch.settings_directory = output_path + "/gw-settings";
@@ -1186,6 +1214,73 @@ int main(int argc, char** argv) {
         }
         assert(found_save && found_state);
         std::cout << "PASS: Neo Geo AES production presenter, independent pads, pause, state restore and memory card\n";
+        return 0;
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_MEDNAFEN_SATURN
+    {
+        using namespace ps5::pad;
+        using namespace Nightshade::Retro::Test;
+        namespace fs = std::filesystem;
+        WriteSaturnBios(launch.system_directory);
+        auto guest_pad = neutral_data();
+        guest_pad.connected = 1;
+        guest_devices.emplace(2, MockGuestPad{2, true, guest_pad});
+        signed_in = {{1, 2, -1, -1}};
+        scripted_primary_pad = true;
+        const auto api = Nightshade::Systems::CoreApi(core);
+        const auto memory = [&] {
+            auto* ram = api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+            assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == kSaturnWorkRamSize);
+            assert(SaturnWorkWord(ram, kSaturnMarker) == 0x4e53);
+            assert(SaturnWorkWord(ram, kSaturnMarker + 2) == 0x5353);
+            return ram;
+        };
+        const auto pads = [&](std::uint16_t p1, std::uint16_t p2) {
+            const auto* ram = memory();
+            assert(SaturnWorkWord(ram, kSaturnPad1) == p1);
+            assert(SaturnWorkWord(ram, kSaturnPad2) == p2);
+        };
+        constexpr unsigned ready = 120;
+        scripted_buttons.resize(ready + 33);
+        const auto button = [&](unsigned frame, std::uint32_t value) { scripted_buttons.at(frame - 1) = value; };
+        scripted_actions[ready] = [&] {
+            pads(4, 4);
+            const auto* ram = memory();
+            assert(SaturnWorkWord(ram, kSaturnDiscProgress) == 0x1003);
+            assert(SaturnWorkWord(ram, kSaturnToc) == 0x4100 && SaturnWorkWord(ram, kSaturnToc + 2) == kSaturnDataFad);
+            assert(SaturnWorkWord(ram, kSaturnToc + 4) == 0x0100 && SaturnWorkWord(ram, kSaturnToc + 6) == kSaturnAudioFad);
+            SetSaturnWorkWord(memory(), kSaturnState, 0x3542);
+        };
+        for (unsigned frame = ready + 2; frame <= ready + 6; ++frame) button(frame, kButtonCross);
+        scripted_actions[ready + 6] = [&] { pads(0, 4); };
+        scripted_actions[ready + 8] = [&] { guest_devices.at(2).sample.buttons = kButtonCross; };
+        scripted_actions[ready + 13] = [&] { pads(4, 0); guest_devices.at(2).sample.buttons = 0; };
+        button(ready + 18, kButtonTouchPad | kButtonL1);
+        button(ready + 20, kButtonDown);
+        button(ready + 22, kButtonCross);
+        button(ready + 24, kButtonDown);
+        scripted_actions[ready + 24] = [&] { SetSaturnWorkWord(memory(), kSaturnState, 0x9584); };
+        button(ready + 26, kButtonCross);
+        scripted_actions[ready + 27] = [&] { assert(SaturnWorkWord(memory(), kSaturnState) == 0x3542); };
+        button(ready + 28, kButtonDown);
+        button(ready + 30, kButtonCross);
+        scripted_captures = {{ready, "SS01-gameplay"}, {ready + 6, "SS02-first-controller"},
+                             {ready + 12, "SS03-second-controller"}, {ready + 19, "SS04-pause"}};
+        run();
+        assert(poll_count == ready + 30 && remembered == 1 && audio_energy > 10000);
+        bool found_save = false, found_state = false;
+        for (const auto& entry : fs::directory_iterator(launch.save_directory)) {
+            if (entry.path().extension() == ".state0") found_state = true;
+            if (entry.path().extension() != ".srm") continue;
+            assert(!found_save && fs::file_size(entry.path()) == kSaturnBramSize);
+            std::ifstream save(entry.path(), std::ios::binary);
+            save.seekg(kSaturnSaveByte);
+            assert(save.get() == kSaturnSaveValue);
+            found_save = true;
+        }
+        assert(found_save && found_state);
+        std::cout << "PASS: Sega Saturn production presenter, original CD audio and TOC, independent pads, state restore and backup RAM\n";
         return 0;
     }
 #endif

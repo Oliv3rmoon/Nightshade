@@ -58,18 +58,26 @@ with tempfile.TemporaryDirectory(prefix='nightshade-receipt-') as temp:
             changed=copy.deepcopy(receipt); del changed['patches'][index]['dependency']
             cases.append(('dependency-patch-destination-missing',changed,False))
             break
-    if core in {'blastem', 'geolith'}:
-        mode = 'NIGHTSHADE_' + core.upper()
-        enabled = mode + '=1'
+    modes = {
+        'blastem': {'NIGHTSHADE_BLASTEM': '1'},
+        'geolith': {'NIGHTSHADE_GEOLITH': '1'},
+        'mednafen_saturn': {
+            'NIGHTSHADE_SATURN': '1', 'WANT_JIT': '0', 'HAVE_OPENGL': '0',
+            'HAVE_CDROM': '0', 'HAVE_CHD': '1', 'M68K_SPLIT_SWITCH': '1',
+        },
+    }
+    for mode, value in modes.get(core, {}).items():
+        expected = mode + '=' + value
+        changed_mode = mode + ('=1' if value == '0' else '=0')
         original = receipt['configure']
         for label, configure in (
-            ('missing-mode', [arg for arg in original if arg != enabled]),
-            ('disabled-mode', [arg if arg != enabled else mode + '=0' for arg in original]),
-            ('duplicate-mode', [*original, enabled]),
+            ('missing-mode', [arg for arg in original if arg != expected]),
+            ('incorrect-mode', [arg if arg != expected else changed_mode for arg in original]),
+            ('duplicate-mode', [*original, expected]),
         ):
             changed = copy.deepcopy(receipt)
             changed['configure'] = configure
-            cases.append((label, changed, False))
+            cases.append((label + '-' + mode, changed, False))
     if receipt.get('dependencies'):
         name=next(iter(receipt['dependencies']))
         for field in ('revision','repository','source_archive_sha256'):

@@ -576,6 +576,39 @@
           "sha256": "5e3b5522b2f716c13ed103e763bdfdccea5cbfff1021a2a69781eab4f4bcb31b"
         }
       ]
+    },
+    "mednafen_saturn": {
+      "repository": "https://github.com/libretro/beetle-saturn-libretro.git",
+      "revision": "7126d65b83b65b4316736434ecca2f5ff4f1a3dd",
+      "license": "GPL-2.0-or-later",
+      "license_file": "COPYING",
+      "systems": [
+        "saturn"
+      ],
+      "target": "mednafen_saturn_libretro",
+      "build_system": "make",
+      "makefile": "Makefile",
+      "make_options": {
+        "NIGHTSHADE_SATURN": "1",
+        "WANT_JIT": "0",
+        "WANT_DSP_JIT_PERF_DUMP": "0",
+        "HAVE_OPENGL": "0",
+        "HAVE_CDROM": "0",
+        "HAVE_CHD": "1",
+        "LTO": "0",
+        "NO_GCC": "1",
+        "M68K_SPLIT_SWITCH": "1"
+      },
+      "patches": [
+        {
+          "path": "tools/retro-patches/mednafen-saturn-portable-build.patch",
+          "sha256": "be873a2e5acea37317d03a64b3eca87a6731503fbdd5e12a0cf6cde8e1f47484"
+        },
+        {
+          "path": "tools/retro-patches/mednafen-saturn-nightshade-disc.patch",
+          "sha256": "ce6697f62a6e528a65c02fff21616e235a13bfe971c9ff3286fde87fc0f2a8e9"
+        }
+      ]
     }
   }
 }
