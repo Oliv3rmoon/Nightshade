@@ -12,6 +12,11 @@ namespace Nightshade::Systems {
      !defined(NIGHTSHADE_CORE_MUPEN64PLUS_NEXT_REVISION))
 #error The native Nintendo 64 core requires an interpreter-only build receipt and revision.
 #endif
+#if defined(PS5_NATIVE) && defined(NIGHTSHADE_CORE_PPSSPP) && \
+    (!defined(NIGHTSHADE_CORE_PPSSPP_SOFTWARE_ONLY) || \
+     !NIGHTSHADE_CORE_PPSSPP_SOFTWARE_ONLY || !defined(NIGHTSHADE_CORE_PPSSPP_REVISION))
+#error The native PSP core requires a software-only SDK build receipt and revision.
+#endif
 #if defined(PS5_NATIVE) && defined(NIGHTSHADE_CORE_AZAHAR) && \
     (!defined(NIGHTSHADE_CORE_AZAHAR_SOFTWARE_ONLY) || \
      !NIGHTSHADE_CORE_AZAHAR_SOFTWARE_ONLY || !defined(NIGHTSHADE_CORE_AZAHAR_REVISION))

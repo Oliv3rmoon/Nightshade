@@ -134,11 +134,11 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   Distribute the pinned `rcheevos-inputs/source.tar`, its `LICENSE`, and the
   matching patch and build inputs with a build that uses this library.
 - **[PPSSPP](https://github.com/hrydgard/ppsspp)** v1.20.4 by Henrik Rydgård
-  and contributors, GPL-2.0-or-later. The host-only PSP homebrew assessment pins
-  the exact revision, submodules and patches in `tools/retro-cores.json`.
+  and contributors, GPL-2.0-or-later. The optional PSP homebrew adapter pins its
+  exact revision, submodules and patches in `tools/retro-cores.json`.
   Preserve `LICENSE.TXT`, the upstream source notices, and each submodule's
-  license and notices with an assessment build. Include the matching core and
-  dependency archives, patches and build instructions when distributing it.
+  license and notices. Include the matching core and dependency archives,
+  patches and build instructions with any distributed build that includes it.
 - **[Azahar](https://github.com/azahar-emu/azahar)** and the Citra contributors.
   The Nintendo 3DS development assessment pins its fork, dependencies and patch
   in `tools/retro-azahar-dev.json`. The source closure retains `license.txt`,

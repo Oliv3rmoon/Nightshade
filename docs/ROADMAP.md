@@ -20,8 +20,8 @@ while their engines are being integrated.
 | Status | Systems |
 | --- | --- |
 | Runs on PS5 | Nintendo Switch |
-| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES |
-| Planned | Wii U, Nintendo 3DS, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PSP, PlayStation Vita |
+| In development | Nintendo Switch 2, Nintendo DS, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo 64, PSP, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES |
+| Planned | Wii U, Nintendo 3DS, GameCube, Wii, iQue Player, PlayStation 2, PlayStation 3, PlayStation Vita |
 
 ### Library and launcher
 
@@ -69,6 +69,7 @@ while their engines are being integrated.
 - **GameCube and Wii disc discovery** - the Library reads the disc header in supported containers, including GCZ with a compressed first block. Game keys stay tied to the registered folder and file. *Built and host-tested.*
 - **PlayStation 2** - PS2 games in the same library, run by a separate PS2 engine that Nightshade starts and returns from. Games are found and listed first; starting one waits for the engine. *Planned.*
 - **PlayStation** - the optional SwanStation core opens games from the PlayStation library with software rendering, save states and a memory card for each game and profile. Physical PS5 gameplay remains to be verified. *In progress.*
+- **PSP** - the optional PPSSPP interpreter opens PSP-1000 homebrew ELF programs from the PSP library and renders in software. The native SDK build linked, and video and input passed on Linux. Physical PS5 gameplay is pending. *In progress.*
 - **PlayStation Vita** - the library identifies homebrew VPKs and unpacked homebrew folders. An original VitaSDK app ran through Nightshade on Linux, including video and controller input. A native PS5 engine is planned.
 - **Master System and Game Gear** - the optional Gearsystem core opens cartridges and single-game archives from their own libraries. It uses Nightshade's save states, per-profile battery saves and standard controller mapping. Physical PS5 gameplay remains to be verified. *In progress.*
 - **Genesis / Mega Drive and Sega CD / Mega-CD** - the optional BlastEm interpreter opens cartridges, single-cartridge archives, and compatible CUE and CHD disc images from their own libraries. It supports two controllers, per-profile game saves and save states. A Sega CD disc requires a BIOS for its region. Physical PS5 gameplay remains to be verified. *In progress.*

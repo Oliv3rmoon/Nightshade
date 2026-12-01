@@ -46,7 +46,8 @@ def matches_archive(archive, revision, sha256):
 
 def verify_host_assessment(root, name, library):
     """Check a developmental library and its matching archive inputs before running it."""
-    pin = json.loads((root / 'tools/retro-cores.json').read_text())['host_assessments'][name]
+    manifest = json.loads((root / 'tools/retro-cores.json').read_text())
+    pin = {**manifest['cores'], **manifest.get('host_assessments', {})}[name]
     library = library.resolve()
     build = library.parent.parent
     expected = {'core': name, 'platform': 'host', 'revision': pin['revision'],

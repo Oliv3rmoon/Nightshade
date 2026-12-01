@@ -419,24 +419,30 @@ power-off sequence. If the write fails in the pause menu, the player can
 retry from the same session. Distribute matching core source and build inputs
 with any binary that includes the core.
 
-### PSP homebrew host assessment
+### Experimental PSP homebrew
 
-The PPSSPP host assessment runs author-owned PSP-1000 user-mode ELF programs
-through its interpreter and software renderer. PSP remains planned in the
-native launcher while the SDK build and link are being qualified.
+PPSSPP runs author-owned PSP-1000 user-mode ELF programs through its interpreter
+and software renderer. The development adapter supports normal controller input
+and the pause menu. Disc images, homebrew PBP packages, persistent saves, and
+save states are outside this adapter's current support. Physical PS5 gameplay
+is pending.
 
-With a C++ toolchain, CMake, Git and host OpenGL development libraries, run
-`python3 -B tools/build-retro-core.py ppsspp --jobs 2`. The host recipe pins
-PPSSPP v1.20.4, its build submodules and the Nightshade patches. Point
-`--deps-dir` at exact local Git checkouts to rebuild offline. The core
-checkout is `ppsspp-libretro`, and its submodule checkouts are named under
+The build pins PPSSPP v1.20.4, its submodules, and the offline homebrew patches.
+Point `--deps-dir` at the pinned local Git checkouts to build offline. The core
+checkout is `ppsspp-libretro` and the submodule checkouts are named under
 `ppsspp-dependencies` as listed in `tools/retro-cores.json`.
 
-Generate Signal Garden with `python3 -B tools/write-psp-diagnostic.py PATH`
-using Clang and LLD with MIPS support. Run `python3 -B tools/check-retro-session.py
-CORE --core-id ppsspp --psp-elf PATH/signal-garden.elf` with the built library
-and its adjacent receipt and archives. Carry the same pinned archives and
-patches with any copy of the assessment binary.
+```sh
+python3 -B tools/build-retro-core.py ppsspp --platform ps5 --toolchain tools/retro-ps5.cmake
+NIGHTSHADE_ENABLE_PPSSPP=ON tools/build-headless-native.sh --graphics
+```
+
+For a host check, use `python3 -B tools/build-retro-core.py ppsspp`. Generate the
+original Signal Garden fixture with `python3 -B tools/write-psp-diagnostic.py PATH`
+with Clang and LLD MIPS support. Run `python3 -B tools/check-retro-session.py CORE
+--core-id ppsspp --psp-elf PATH/signal-garden.elf` with the built host library and
+its adjacent receipt and archives. Include the pinned source archives and
+patches with distributed copies of the core.
 
 ### PlayStation Vita homebrew host assessment
 

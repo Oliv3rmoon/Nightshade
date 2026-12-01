@@ -22,7 +22,20 @@ import re
 from retro_source import prepare as prepare_dependency, digest as file_digest
 from retro_source import build_identity, mount_submodule, patched_snapshot, snapshot_contents
 from retro_make_toolchain import export as export_make_toolchain
-from retro_common_symbols import isolate_static_core
+from retro_common_symbols import isolate_static_core, require_no_common_symbols
+
+def link_static_exports(inputs, export_file, output):
+    """Select the archive members needed by the pinned libretro ABI."""
+    exports = [line.strip()[1:] for line in export_file.read_text().splitlines()
+               if line.strip().startswith("_retro_")]
+    if (len(exports) != len(set(exports)) or not {"retro_run", "retro_load_game"}.issubset(exports) or
+            any(not re.fullmatch(r"retro_[a-z0-9_]+", name) for name in exports)):
+        raise SystemExit("Invalid libretro static export list: " + str(export_file))
+    require_no_common_symbols(inputs, "llvm-nm-18", "Static core inputs")
+    subprocess.run(["ld.lld-18", "-r", *["--undefined=" + name for name in exports],
+                    "--start-group", *map(str, inputs), "--end-group", "-o", str(output)], check=True)
+    return output
+
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
@@ -261,11 +274,15 @@ if args.platform == "ps5":
         if Path(name).name != name or not name.endswith(".a") or not (build / name).is_file():
             raise SystemExit("Missing or invalid static core dependency: " + name)
         static_inputs.append(build / name)
+    archive_digests = {path.name: digest(path) for path in static_inputs}
+    if export_path := core.get("static_link_exports"):
+        static_inputs = [link_static_exports(static_inputs, cmake_source / export_path,
+                                             out / (args.core + "-archive-closure.o"))]
     # ld -r leaves common symbols unallocated and isolation would make them local or
     # shared; the shared steps refuse them before and after combining and isolating.
     isolated = isolate_static_core(args.core, static_inputs, out)
     native = {"native_object": isolated.name, "native_object_sha256": digest(isolated),
-              "static_inputs": {path.name: digest(path) for path in static_inputs}}
+              "static_inputs": archive_digests}
 receipt = {"core": args.core, "platform": args.platform, "revision": revision,
            "build_identity": identity, "patches": patches,
            "dependencies": dependency_receipts,

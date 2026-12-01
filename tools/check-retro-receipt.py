@@ -61,6 +61,8 @@ with tempfile.TemporaryDirectory(prefix='nightshade-receipt-') as temp:
     modes = {
         'blastem': {'NIGHTSHADE_BLASTEM': '1'},
         'geolith': {'NIGHTSHADE_GEOLITH': '1'},
+        'ppsspp': {'-DNIGHTSHADE_PSP_HOMEBREW': 'ON', '-DNIGHTSHADE_PSP_STATIC': 'ON',
+                   '-DLIBRETRO_STATIC': 'ON'},
         'flycast': {
             '-DNIGHTSHADE_FLYCAST': 'ON', '-DLIBRETRO': 'ON', '-DLIBRETRO_STATIC': 'ON',
             '-DUSE_OPENGL': 'ON', '-DUSE_VULKAN': 'OFF', '-DUSE_GLES': 'OFF',
@@ -96,6 +98,11 @@ with tempfile.TemporaryDirectory(prefix='nightshade-receipt-') as temp:
             cases.append(('dependency-'+field,changed,False))
         changed=copy.deepcopy(receipt); del changed['dependencies'][name]
         cases.append(('dependency-missing',changed,False))
+        if 'submodule' in pins[core]['dependencies'][name]:
+            changed=copy.deepcopy(receipt); changed['dependencies'][name]['submodule']='different/mount'
+            cases.append(('dependency-submodule',changed,False))
+            changed=copy.deepcopy(receipt); del changed['dependencies'][name]['submodule']
+            cases.append(('dependency-submodule-missing',changed,False))
     for label, value, accept in cases:
         (fixture/'build-receipt.json').write_text(json.dumps(value))
         command=['cmake','-S',str(project),'-B',str(base/label),'-DPORT_ROOT='+str(root)]
