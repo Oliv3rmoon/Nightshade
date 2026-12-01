@@ -1819,9 +1819,14 @@ void check_continue(Stage& stage) {
     constexpr auto player = "11111111111111111111111111111111";
     const std::array<std::uint8_t, 4> blue{26, 120, 244, 255};
     const auto image = Nightshade::RecentFrames::Encode(blue, 1, 1, 4.0 / 3.0);
-    if (!expect(Nightshade::RecentFrames::Publish(frame_cache, player, classic.file, {classic.file}, image),
+    const std::array<std::uint8_t, 4> green{75, 232, 24, 255};
+    const auto switch_image = Nightshade::RecentFrames::Encode(green, 1, 1, 16.0 / 9.0);
+    const std::vector<std::string> recent{classic.file, switch_game.file};
+    if (!expect(Nightshade::RecentFrames::Publish(frame_cache, player, classic.file, recent, image) &&
+                Nightshade::RecentFrames::Publish(frame_cache, player, switch_game.file, recent, switch_image),
                 "could not write the original gameplay thumbnail fixture")) return;
     services.recent_classic_frame = Nightshade::RecentFrames::Current(frame_cache, player, classic.file);
+    services.recent_switch_frame = Nightshade::RecentFrames::Current(frame_cache, player, switch_game.file);
     services.recent_frame_resumable = true;
     const auto open = [&] {
         stage.restart();
@@ -1836,13 +1841,17 @@ void check_continue(Stage& stage) {
     const int py = stage.height - 1 - static_cast<int>(310.0f * viewport.scale + viewport.offset_y);
     const auto at = (static_cast<std::size_t>(py) * stage.width + px) * 4;
     const auto frame_visible = [&] { return stage.pixels[at] < 50 && stage.pixels[at + 2] > 210; };
+    const int switch_x = static_cast<int>(722.0f * viewport.scale + viewport.offset_x);
+    const auto switch_at = (static_cast<std::size_t>(py) * stage.width + switch_x) * 4;
+    const auto switch_frame_visible = [&] { return stage.pixels[switch_at] < 110 && stage.pixels[switch_at + 1] > 200; };
     for (int i = 0; i < 180; ++i) {
         stage.frame();
         stage.render();
-        if (frame_visible()) break;
+        if (frame_visible() && switch_frame_visible()) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    if (!expect(frame_visible(), "the classic card did not show its saved gameplay frame")) return;
+    if (!expect(frame_visible(), "the classic card did not show its saved gameplay frame") ||
+        !expect(switch_frame_visible(), "the Switch card did not show its saved gameplay frame")) return;
     stage.shoot("continue-wall");
     const auto resume_hint_ink = [&] {
         unsigned ink = 0;

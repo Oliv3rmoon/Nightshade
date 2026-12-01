@@ -6,6 +6,7 @@
 #include "homebrew_3ds_exec.h"
 #include "homebrew_dol.h"
 #include "homebrew_ps2.h"
+#include "homebrew_ps3.h"
 #include "homebrew_vita.h"
 #include "homebrew_wiiu.h"
 #include "optical_disc.h"
@@ -237,6 +238,8 @@ std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::pa
     }
     if (!result.folder && root.system == System::ps2 && Extension(relative.filename().string()) == "elf" &&
         !HomebrewPs2::IsElfFile(path)) return {};
+    if (!result.folder && root.system == System::ps3 && Extension(relative.filename().string()) == "elf" &&
+        !HomebrewPs3::IsElfFile(path)) return {};
     if (!result.folder && (root.system == System::gamecube || root.system == System::wii)) {
         if (Extension(relative.filename().string()) == "dol") {
             const auto target = root.system == System::wii ? HomebrewDol::Console::wii : HomebrewDol::Console::gamecube;

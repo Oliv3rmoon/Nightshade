@@ -6,7 +6,7 @@
 
 namespace Nightshade::ReleaseTransaction {
 
-enum class Result { complete, unavailable, changed, busy, recovery_required, io_error };
+enum class Result { complete, unavailable, changed, busy, recovery_required, io_error, unauthenticated };
 
 // Store and target are open, distinct, non-nested application-owned directories
 // on the same filesystem. The caller owns both, and only that user may write

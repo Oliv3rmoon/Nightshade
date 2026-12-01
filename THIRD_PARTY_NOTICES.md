@@ -137,7 +137,8 @@ See [LICENSE](LICENSE) for the license and warranty terms.
 - **[FCEUmm](https://github.com/libretro/libretro-fceumm)**, based on FCE Ultra by
   Bero and Xodnizel, maintained by the FCEUmm/libretro contributors, GPL-2.0-or-later.
   The experimental NES/FDS backend uses the source pinned in `tools/retro-cores.json`
-  with the recorded Nightshade save-lifetime patch in `tools/retro-patches`.
+  with the recorded Nightshade save-lifetime and NES HD-pack patches in
+  `tools/retro-patches`.
   Retain `Copying`, the source copyright headers, the NES NTSC filter's LGPL notice,
   and the bundled libretro-common notices in the matching source/build distribution.
 - **[libretro API](https://github.com/libretro/libretro-common)** header, copyright

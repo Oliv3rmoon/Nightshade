@@ -27,10 +27,12 @@
 #include "diagnostics.h"
 #include "display_refresh.h"
 #include "graphics.h"
+#include "switch_recent_frame.h"
 #include "common/scope_exit.h"
 #include "core/core.h"
 #include "core/frontend/graphics_context.h"
 #include "core/perf_stats.h"
+#include "video_core/gpu.h"
 #include "video_core/renderer_base.h"
 #ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
 #include "switch_pause_view.h"
@@ -872,6 +874,24 @@ void CountPresentedFrame() {
 }
 
 void GraphicsWindow::OnFrameDisplayed() {
+    if (recent_frame) {
+        const auto now = SwitchRecentFrame::Clock::now();
+        if (recent_frame->Due(now)) {
+            auto& renderer = system->GPU().Renderer();
+            if (!renderer.IsScreenshotPending()) {
+                const auto sequence = recent_frame->Begin(now);
+                using namespace Nightshade::RecentFrames;
+                try {
+                    const auto pixels = std::make_shared<SwitchRecentFrame::Pixels>();
+                    renderer.RequestScreenshot(pixels->data(), [state = recent_frame, pixels, sequence](bool flip) {
+                        state->Complete(sequence, pixels, flip);
+                    }, Layout::DefaultFrameLayout(kWidth, kHeight));
+                } catch (const std::exception&) {
+                    Report("history", "Could not request a Switch gameplay thumbnail");
+                }
+            }
+        }
+    }
 #ifdef PS5_NATIVE
     if (vulkan) {
         const double now = std::chrono::duration<double>(
@@ -960,6 +980,15 @@ void GraphicsWindow::OnFrameDisplayed() {
     }
 #endif
 }
+void GraphicsWindow::EnableRecentFrameCapture() {
+    try { recent_frame = std::make_shared<SwitchRecentFrame>(); }
+    catch (const std::bad_alloc&) { Report("history", "Could not allocate Switch gameplay capture state"); }
+}
+
+std::vector<std::uint8_t> GraphicsWindow::RecentFrame() const {
+    return recent_frame ? recent_frame->Encode() : std::vector<std::uint8_t>{};
+}
+
 void GraphicsWindow::CheckPresentation(Core::Frontend::GraphicsContext& context) {
     if (vulkan) return;
     auto current = context.Acquire();

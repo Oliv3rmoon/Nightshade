@@ -37,12 +37,14 @@ inline std::string Current(const std::string& root, std::string_view profile, co
     return ready ? folder + "/" + name : std::string{};
 }
 
+enum class PixelOrder { rgba, bgra };
+
 // Fit the emulated pixels in the card, keeping their display aspect. The launcher consumes
 // its existing uncompressed TGA format, in one fixed-size image without emulator UI or text.
-inline std::vector<std::uint8_t> Encode(std::span<const std::uint8_t> rgba, unsigned width, unsigned height,
-                                       double aspect) {
+inline std::vector<std::uint8_t> Encode(std::span<const std::uint8_t> pixels, unsigned width, unsigned height,
+                                       double aspect, PixelOrder order = PixelOrder::rgba, bool flip = false) {
     if (width == 0 || height == 0 || width > 4096 || height > 4096 ||
-        rgba.size() != std::size_t{width} * height * 4) return {};
+        pixels.size() != std::size_t{width} * height * 4) return {};
     if (!std::isfinite(aspect) || aspect < 0.125 || aspect > 8.0)
         aspect = static_cast<double>(width) / height;
     const unsigned fitted_width = std::max(1u, static_cast<unsigned>(std::min<double>(kWidth, kHeight * aspect)));
@@ -52,16 +54,19 @@ inline std::vector<std::uint8_t> Encode(std::span<const std::uint8_t> rgba, unsi
     bytes[12] = kWidth & 0xff; bytes[13] = kWidth >> 8;
     bytes[14] = kHeight & 0xff; bytes[15] = kHeight >> 8;
     bytes[16] = 24; bytes[17] = 0x20;
+    const unsigned blue = order == PixelOrder::rgba ? 2 : 0;
+    const unsigned red = 2 - blue;
     for (unsigned y = 0; y < fitted_height; ++y) {
-        const auto source_y = (2 * y + 1) * height / (2 * fitted_height);
+        const auto sample_y = (2 * y + 1) * height / (2 * fitted_height);
+        const auto source_y = flip ? height - 1 - sample_y : sample_y;
         const auto target_row = (y + (kHeight - fitted_height) / 2) * kWidth + (kWidth - fitted_width) / 2;
         for (unsigned x = 0; x < fitted_width; ++x) {
             const auto source_x = (2 * x + 1) * width / (2 * fitted_width);
             const auto source = (source_y * width + source_x) * 4;
             const auto target = 18 + (target_row + x) * 3;
-            bytes[target] = rgba[source + 2];
-            bytes[target + 1] = rgba[source + 1];
-            bytes[target + 2] = rgba[source];
+            bytes[target] = pixels[source + blue];
+            bytes[target + 1] = pixels[source + 1];
+            bytes[target + 2] = pixels[source + red];
         }
     }
     return bytes;

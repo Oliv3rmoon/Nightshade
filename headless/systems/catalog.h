@@ -61,7 +61,7 @@ inline constexpr std::array<Descriptor, 34> kSystems{{
     // header or SYSTEM.CNF).
     {System::ps2, "ps2", "PlayStation 2", "PS2", Engine::pcsx2, "|iso|chd|cso|zso|gz|bin|img|mdf|nrg|elf|", "pcsx2"},
     // Also PS3_GAME/PARAM.SFO (disc) and PARAM.SFO + USRDIR/EBOOT.BIN (installed) folders.
-    {System::ps3, "ps3", "PlayStation 3", "PS3", Engine::rpcs3, "|iso|", "rpcs3"},
+    {System::ps3, "ps3", "PlayStation 3", "PS3", Engine::rpcs3, "|iso|elf|", "rpcs3"},
     // Disc systems list the cue or other descriptor when tracks are separate files.
     {System::ps1, "ps1", "PlayStation", "PlayStation", Engine::libretro, "|cue|chd|pbp|", "swanstation", Status::development},
     {System::psp, "psp", "PlayStation Portable", "PSP", Engine::libretro, "|iso|cso|chd|pbp|elf|", "ppsspp", Status::development},

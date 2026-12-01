@@ -76,9 +76,32 @@ entries first introduced by the update. Other files in the app folder stay in
 place. Recovery reverses an interrupted transaction before the commit marker
 and completes the previous-version handoff after that marker.
 
-Run `python3 -B tools/check-release-transaction.py` for the process-interruption
-tests with synthetic installations. The console update and rollback controls
-still need integration and hardware verification.
+`CheckSignedRollback` offers the recorded previous release when a pinned
+publisher key authenticates manifests for the installed and previous revisions.
+The check leaves the installation and transaction store untouched. After the
+player confirms the offered revision, `ApplySignedRollback` re-verifies both
+manifests and checks the live tree and backup again under the transaction locks.
+The transaction preserves player files outside the managed release entries.
+If an operation was interrupted, recover it before offering rollback again.
+
+Generate `ROLLBACK-MANIFEST` from a pure staged application directory that
+contains its final installation modes. Its title and revision come from the
+staged `sce_sys/param.json`, and it covers each managed entry's contents and
+modes. Sign it with OpenSSL 3 and keep the manifest and its detached signature
+outside that directory.
+
+```sh
+python3 -B tools/ci/make-rollback-manifest.py /path/to/staged/PPSA99008 > ROLLBACK-MANIFEST
+openssl pkeyutl -sign -rawin -inkey /path/to/release-key.pem \
+    -in ROLLBACK-MANIFEST -out ROLLBACK-MANIFEST.sig
+```
+
+These receipts authenticate rollback content. Use the existing signed
+`SHA256SUMS` to authenticate the release ZIP. Run
+`python3 -B tools/check-release-transaction.py` for interruption tests and
+`python3 -B tools/check-signed-release-rollback.py` for the signed selection
+and restore checks. The console update and rollback controls still need
+integration and hardware verification.
 
 ## Apps
 

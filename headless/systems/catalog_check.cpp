@@ -127,7 +127,7 @@ static void PlannedSystems(const fs::path& base) {
     // Single-file images only: a .cue or .mds companion is not a second game.
     for (const char* companion : {"Game.cue", "Game.mds", "Game.ccd", "Game.sub", "Game.m3u", "Game.iso.part"})
         assert(!Accepts(System::ps2, companion));
-    assert(Accepts(System::ps3, "Game.iso"));
+    assert(Accepts(System::ps3, "Game.iso") && Accepts(System::ps3, "Homebrew.ELF"));
     for (const char* part : {"PARAM.SFO", "EBOOT.BIN", "PS3_DISC.SFB", "Game.bin", "Game.chd", "Game.pkg"})
         assert(!Accepts(System::ps3, part));
 
@@ -156,7 +156,7 @@ static void PlannedSystems(const fs::path& base) {
     }
     assert((found == std::set<std::string>{"ISO", "CHD", "CSO", "ZSO", "GZ", "BIN", "IMG", "MDF", "NRG"}));
 
-    // PS3: a disc image, a disc-layout folder and an installed-layout folder are one game each.
+    // PS3: a disc image, a disc-layout folder, an installed-layout folder and authored PPU homebrew.
     const fs::path ps3_root = sony / "ps3";
     Put(ps3_root / "Disc Game/PS3_DISC.SFB");
     Put(ps3_root / "Disc Game/PS3_GAME/PARAM.SFO");
@@ -168,6 +168,40 @@ static void PlannedSystems(const fs::path& base) {
     Put(ps3_root / "BLUS00000/USRDIR/EBOOT.BIN");
     Put(ps3_root / "BLUS00000/cover.png");
     Put(ps3_root / "Image.iso");
+    std::string ppu(0x200, '\0');
+    ppu.replace(0, 7, "\x7f" "ELF\x02\x02\x01", 7);
+    const auto set = [](std::string& file, std::size_t at, std::uint64_t value, unsigned bytes = 4) {
+        while (bytes) { file.at(at + --bytes) = static_cast<char>(value & 0xff); value >>= 8; }
+    };
+    set(ppu, 16, 2, 2);
+    set(ppu, 18, 21, 2);
+    set(ppu, 20, 1);
+    set(ppu, 24, 0x10100, 8);
+    set(ppu, 32, 64, 8);
+    set(ppu, 52, 64, 2);
+    set(ppu, 54, 56, 2);
+    set(ppu, 56, 2, 2);
+    set(ppu, 64, 1);
+    set(ppu, 68, 5);
+    set(ppu, 80, 0x10000, 8);
+    set(ppu, 96, ppu.size(), 8);
+    set(ppu, 104, ppu.size(), 8);
+    set(ppu, 120, 0x60000001);
+    set(ppu, 128, 0x180, 8);
+    set(ppu, 152, 32, 8);
+    set(ppu, 160, 32, 8);
+    set(ppu, 0x100, 0x10140);
+    set(ppu, 0x180, 32);
+    set(ppu, 0x184, 0x13bcc5f6);
+    Put(ps3_root / "Original.ELF", ppu);
+    Put(ps3_root / "Truncated.elf", ppu.substr(0, 0x184));
+    auto invalid = ppu;
+    set(invalid, 0x184, 0);
+    Put(ps3_root / "Foreign.elf", invalid);
+    set(invalid, 0x184, 0x13bcc5f6);
+    set(invalid, 0x100, 0x20140);
+    Put(ps3_root / "Bad Entry.elf", invalid);
+    fs::create_symlink(ps3_root / "Original.ELF", ps3_root / "Linked.elf");
     // Not games: a stray PARAM.SFO, an installed layout without its EBOOT.BIN, an EBOOT.BIN
     // without PARAM.SFO, and a PS3_GAME folder without PARAM.SFO.
     Put(ps3_root / "Stray/PARAM.SFO");
@@ -191,7 +225,7 @@ static void PlannedSystems(const fs::path& base) {
     const auto before = Tree(ps3_root);
     const std::vector<Root> ps3_roots{{System::ps3, "internal", ps3_root.string()}};
     const auto ps3_scan = Scan(ps3_roots);
-    assert(ps3_scan.issues.empty() && ps3_scan.games.size() == 3);
+    assert(ps3_scan.issues.empty() && ps3_scan.games.size() == 4);
     assert(Tree(ps3_root) == before);
     std::map<std::string, const Game*> by_name;
     for (const auto& game : ps3_scan.games) {
@@ -207,8 +241,10 @@ static void PlannedSystems(const fs::path& base) {
     assert(by_name.count("Disc Game") && by_name["Disc Game"]->folder && by_name["Disc Game"]->format == "Folder");
     assert(by_name.count("BLUS00000") && by_name["BLUS00000"]->folder && by_name["BLUS00000"]->cover == (fs::canonical(ps3_root) / "BLUS00000/cover.png").string());
     assert(by_name.count("Image") && !by_name["Image"]->folder && by_name["Image"]->format == "ISO");
+    assert(by_name.count("Original") && !by_name["Original"]->folder && by_name["Original"]->format == "ELF");
     for (const char* stray : {"Stray", "Partial", "NoSfo", "EmptyDisc", "Misplaced", "LinkedDisc", "LinkedSfo",
-                              "LinkedDiscSfo", "LinkedDiscSfo/PS3_GAME"})
+                              "LinkedDiscSfo", "LinkedDiscSfo/PS3_GAME", "Truncated.elf", "Foreign.elf",
+                              "Bad Entry.elf", "Linked.elf"})
         assert(!Resolve(Key({System::ps3, "internal", stray}), ps3_roots));
     // A disc dump's own PS3_GAME folder is not a second, installed-layout identity, and a root
     // pointed at the disc folder itself lists nothing from inside it.

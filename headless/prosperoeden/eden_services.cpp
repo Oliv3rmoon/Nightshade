@@ -933,7 +933,7 @@ pe::ui::Home EdenServices::home() {
                                         Nightshade::Systems::HasNativeFrameResume(game->system, profile_key, name)});
         } else if (IsFile(Eden::GamesPath("roms/" + name))) {
             home.recents.push_back({name, GameTitle(name), EnsureCover(name), Nightshade::Systems::System::switch1,
-                                    activity.seconds, false});
+                                    activity.seconds, false, Nightshade::RecentFrames::Current(frames, profile_key, name)});
         }
     }
     const int installed = CountInstalledGames();

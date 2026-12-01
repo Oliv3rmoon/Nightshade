@@ -1,10 +1,10 @@
-# PlayStation 3 homebrew host proof
+# PlayStation 3 homebrew host launch
 
 Copper Relay is an original freestanding PowerPC64 ELF built with PS3DEV and the public PSL1GHT process and TTY APIs. On Apple Silicon, stock RPCS3 `0.0.44-20682-df28607d` ran it with the static PPU interpreter and an empty `dev_flash`. The check requires the exact guest text `Copper Relay: PPU process and TTY are responding.`, the guest exit status `0`, and the host exit status `0`.
 
 Copper Panel adds a Vulkan window and an emulated controller check on the same stock build. The guest submits 1280 × 720 RSX framebuffers with an amber center. The stock keyboard handler maps `X` to Cross and the guest presents a mint center after the press, then returns to amber after the release. The diagnostic exits cleanly after that sequence.
 
-Nightshade's PlayStation 3 entry remains **Planned**. These tests exercise the upstream desktop executable on Apple Silicon. Audio, Nightshade Session integration, and PS5 availability remain unverified.
+The Nightshade host runner scans for PS3 PPU ELF homebrew using the shared Library catalog. It resolves the selected game key, starts a verified copy in a fresh RPCS3 profile, and refreshes the Library when the emulator exits. The source remains in place. The host runner is available on Apple Silicon. Audio and the PS5 runtime remain unverified, and the console entry still reads **Planned**.
 
 ## Reproduce on macOS arm64
 
@@ -17,7 +17,7 @@ Nightshade's PlayStation 3 entry remains **Planned**. These tests exercise the u
 | Rebuilt `copper-relay.elf` | Original source under `tools/ps3-diagnostic` | `d9056d234bbef85c42457e419e455795283ab93331cd29619dbdb20ce62f5207` |
 | Rebuilt `copper-panel.elf` | Original source under `tools/ps3-diagnostic` | `56afe701f02ba0ae890fd4b82966b6b03c608c769ed0fabbf21036fe4d030503` |
 
-Extract the pinned bundles and save the raw pinned `sys_prx.cpp`. Run the check from the Nightshade checkout using an existing working directory outside macOS's system temporary directory. RPCS3 rejects a user profile located there.
+Extract the pinned bundles and save the raw pinned `sys_prx.cpp`. The host Library uses `nlohmann/json.hpp` to report the selected game. Set `JSON_INCLUDE` to its include root if it is installed outside the standard include directories. Run the check from the Nightshade checkout using an existing working directory where RPCS3 accepts its temporary profile.
 
 ```sh
 mkdir -p build/ps3-host-check
@@ -28,7 +28,9 @@ python3 tools/check-ps3-homebrew.py \
   --work-directory build/ps3-host-check
 ```
 
-The checker rebuilds the authored ELF, verifies the exact executable, module source and fixture hashes, and runs RPCS3 headless under a fresh profile. The SDK contains PSL1GHT revision `dd4e8c9be744e3273d665c393fa6d97a87402e2e` and GNU PPU compiler 13.2.0. The fixture links with its own ordinary PPU entry descriptor and performs a process ID check, a TTY write and a clean process exit. The build uses GNU make and produces a statically linked plain ELF.
+The checker rebuilds the authored ELF and verifies the emulator, module source and fixture hashes. The SDK contains PSL1GHT revision `dd4e8c9be744e3273d665c393fa6d97a87402e2e` and GNU PPU compiler 13.2.0. The fixture links with its own PPU entry descriptor and performs a process ID check, a TTY write and a clean process exit. The build uses GNU make and produces a statically linked plain ELF.
+
+To run a previously built fixture, replace `--ps3dev` with `--library /path/to/ps3/games` and `--game-key nightshade-system:ps3:local:copper-relay.elf`. The final key component is the path relative to the selected Library folder. Use the Copper Panel key with `--panel` for the graphics and input fixture.
 
 RPCS3 defaults some system libraries to low-level emulation, which requires firmware. Its built-in `Libraries Control` settings select RPCS3's own high-level implementations for this diagnostic, and the frontend uses its Null renderer. The check confirms that its fresh `dev_flash` stays empty. [RPCS3 loader source](https://github.com/RPCS3/rpcs3/blob/df28607d0bab0a298fc35bc07bbe7d40e01e7e38/rpcs3/Emu/System.cpp#L2827), [RPCS3 maintainer explanation](https://github.com/RPCS3/rpcs3/issues/19288).
 
@@ -38,4 +40,4 @@ Run the same command with `--panel --keep-evidence`. The pinned check builds Cop
 
 The checker requires the ordered guest TTY lines for RSX initialization, the initial amber flip, the mint flip on Cross press, and the final amber flip on release. It also confirms the Vulkan and keyboard configuration, guest and host exit status `0`, and an empty `dev_flash`. Independent inspection of the two captured 1280 × 720 frames confirmed RGB `(232, 135, 66)` at the amber center and `(98, 227, 182)` at the mint center, with the surrounding panel and background colors unchanged.
 
-The next host milestone is a Nightshade launch path. Native status requires a supported PS5 SDK build and a runtime test of that path.
+Native status requires a supported PS5 SDK build and a runtime test of that path.

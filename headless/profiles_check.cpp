@@ -4,6 +4,7 @@
 // be chosen, and each profile's own recently played games.
 #include "profiles.h"
 #include "recent_frames.h"
+#include "switch_recent_frame.h"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -149,6 +150,30 @@ int main() {
         assert(!frames::Publish(linked_cache, first, "New.nsp", {"New.nsp"}, tga));
         assert(frames::Current(linked_cache, first, "New.nsp").empty());
         std::puts("PASS: classic screenshot is bounded, profile-local, safely staged and evicted with history");
+
+        using namespace std::chrono_literals;
+        Eden::SwitchRecentFrame capture;
+        const Eden::SwitchRecentFrame::Clock::time_point start{};
+        assert(capture.Encode().empty() && !capture.Due(start) && !capture.Due(start + 2999ms));
+        assert(capture.Due(start + 3s));
+        const auto older = capture.Begin(start + 3s);
+        assert(!capture.Due(start + 32s) && capture.Due(start + 33s));
+        const auto newer = capture.Begin(start + 33s);
+        const auto pixels = std::make_shared<Eden::SwitchRecentFrame::Pixels>();
+        for (unsigned x = 0; x < frames::kWidth; ++x) {
+            (*pixels)[x * 4] = 249;
+            (*pixels)[(frames::kWidth * (frames::kHeight - 1) + x) * 4 + 2] = 175;
+        }
+        capture.Complete(newer, pixels, true);
+        capture.Complete(older, std::make_shared<Eden::SwitchRecentFrame::Pixels>(), false);
+        const auto switch_picture = capture.Encode();
+        assert(switch_picture.size() == frames::kImageBytes && switch_picture[17] == 0x20);
+        assert(switch_picture[18] == 0 && switch_picture[20] == 175);
+        assert(switch_picture[18 + 3 * frames::kWidth * (frames::kHeight - 1)] == 249);
+        assert(frames::Publish(cache, second, "Switch.nsp", {"Switch.nsp"}, switch_picture));
+        assert(!frames::Current(cache, second, "Switch.nsp").empty());
+        assert(frames::Current(cache, first, "Switch.nsp").empty());
+        std::puts("PASS: throttled Switch renderer readback, latest-frame ordering, BGRA orientation and profile isolation");
     }
 
     // Settings are each profile's own: the ones under Settings and each game's. A new profile

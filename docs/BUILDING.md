@@ -196,6 +196,26 @@ What the PS5's home screen shows for the app is in `sce_sys/`, as it goes into t
 `pic1.dds` and `snd0.at9`. The pictures' sources are beside them; `tools/render-home-art.py` draws
 them all (Nightshade's flower, berries and leaves) and writes the DDS files from them.
 
+### NES HD packs
+
+Build FCEUmm with `python3 tools/build-retro-core.py fceumm`. A native build
+uses `--platform ps5 --toolchain tools/retro-ps5.cmake` with the prepared SDK
+and `NIGHTSHADE_ENABLE_FCEUMM=ON` when building Nightshade with OpenGL.
+
+For `Pattern.nes` or `Pattern.zip`, put the Mesen-format `hires.txt` and its PNG
+resources in `Pattern.hdpack` beside the game file. Open its Game settings,
+enable **HD Texture Packs (Restart)**, and start the game. The experimental
+renderer supports 1×–4× PNG tile and background replacements. Pack audio and
+ROM patches are unavailable in this adapter. The settings apply per game,
+and the library continues to use the original game file and save identity.
+Missing or invalid packs fall back to ordinary NES graphics.
+
+The FCEUmm host check generates an original tile sheet and verifies its actual
+2× pixels, controller input, linked-resource rejection, and ordinary NES and
+Famicom Disk System playback. Build FCEUmm and run
+`tools/check-retro-session.py PATH_TO_FCEUMM --core-id fceumm`. Physical PS5
+playback remains to be verified.
+
 ### Super Game Boy development builds
 
 Super Game Boy uses the existing `NIGHTSHADE_ENABLE_MGBA` option and mGBA
@@ -594,6 +614,27 @@ the frozen OpenGL SDK's `sdk` folder for the AGC interface.
 bash tools/wiiu-diagnostic/check-cemu-vulkan-sdk.sh "$CEMU_SOURCE_ARCHIVES" \
   "$PACBREW_PREFIX" "$PS5_PAYLOAD_SDK" "$PS5_APPLICATION_PIE" \
   "$RADV_TOOLS" "$RADV_SDK" "$ISOLATED_RADV" "$PS5_GL_SDK" build/wiiu-cemu-vulkan
+```
+
+The standalone Cemu homebrew check loads the original Prism Crossing RPX with
+Cemu's relocator and runs its PowerPC entry point through the CafeOS
+interpreter. The check supplies single-threaded input and exit events and
+reads both guest framebuffers after each flip. The Linux test expects the
+idle, A press, and release colors and the text drawn by Cemu's OSScreen.
+It then checks exit status and unloads the RPX. The SDK link retains the same
+loader, interpreter and screen routines. This diagnostic only accepts the
+audited original RPX, SHA-256 `24839d6a8eb02062704fb167bf786c78a524655628f3af3a5ff52988311e1220`.
+The standalone launcher, VideoOut presentation of these frames, and physical
+PS5 playback are separate work.
+
+Use the Cemu, Boost, Vulkan-Headers and pugixml source archives listed above.
+`PS5_ZLIB_PREFIX` contains the native `include/zlib.h` and `lib/libz.a`. The
+Linux test links the host zlib development library.
+
+```sh
+bash tools/wiiu-diagnostic/check-cemu-homebrew-sdk.sh "$CEMU_SOURCE_ARCHIVES" \
+  "$PACBREW_PREFIX" "$PS5_ZLIB_PREFIX" "$PS5_PAYLOAD_SDK" "$PS5_APPLICATION_PIE" \
+  build/wiiu-diagnostic/prism-crossing.rpx build/wiiu-cemu-homebrew
 ```
 
 ### GameCube and Wii homebrew host assessment

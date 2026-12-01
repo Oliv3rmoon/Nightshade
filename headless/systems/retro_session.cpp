@@ -843,6 +843,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
             core_error_ : "The emulator could not load this game.");
         return failed();
     }
+    nes_hd_pack_.Reset();
     loaded_ = true;
     if (psp && (api_.serialize_size() || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) ||
                 api_.get_memory_size(RETRO_MEMORY_RTC))) {
@@ -1086,6 +1087,7 @@ bool Session::Close() {
     update_option_display_ = nullptr;
     save_files_.Reset();
     archived_.reset();
+    nes_hd_pack_.Reset();
     rom_.clear();
     report_content_.reset();
     exit_battery_.reset();
@@ -1490,6 +1492,10 @@ bool Session::RegisterOptions(std::vector<CoreOption> options) {
     for (auto& option : options) {
         if (option.key.empty() || option.values.empty() || parsed.contains(option.key)) return false;
         if (option.key == kPictureScaleOption || option.key == kScreenFilterOption || option.key == kTimeControlsOption) continue;
+        if (option.key == NesHdPack::kOption) {
+            const auto game = Systems::ParseKey(launch_.game_key);
+            if (!game || game->system != Systems::System::nes) continue;
+        }
         // SwanStation defaults to two digital ports when this option is absent.
         if (launch_.core_id == "swanstation" && option.key == "swanstation_ControllerPorts_MultitapMode") continue;
         if (option.label.empty()) option.label = option.key;
@@ -1646,6 +1652,19 @@ bool Session::Environment(unsigned command, void* data) {
     if (command == RETRO_ENVIRONMENT_SET_VARIABLE && !data) return true;
     if (!data) return false;
     switch (command) {
+    case NesHdPack::kReadFile: {
+        if (self->launch_.core_id != "fceumm") return false;
+        auto& request = *static_cast<NesHdPack::Request*>(data);
+        if (!request.name) return true;
+        if (self->loaded_ || self->inspecting_identity_) return false;
+        const auto option = self->options_.find(std::string(NesHdPack::kOption));
+        if (option == self->options_.end() || option->second.selected != "enabled") return false;
+        try {
+            return self->nes_hd_pack_.Read(self->launch_.game_path, request);
+        } catch (const std::bad_alloc&) {
+            return false;
+        }
+    }
 #if NIGHTSHADE_ENABLE_ACHIEVEMENTS
     case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
         return self->achievements_ && self->achievements_->SetMemoryMap(*static_cast<const retro_memory_map*>(data));

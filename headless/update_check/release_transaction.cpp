@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "release_transaction.hpp"
+#include "release_manifest.hpp"
+#include "release_rollback.hpp"
 #include "self_update_sha256.h"
 #include "update_check.h"
 
@@ -30,6 +32,7 @@ constexpr std::size_t max_entries = 8192;
 constexpr std::uint64_t max_bytes = 8ull << 30;
 constexpr std::size_t max_record = 4u << 20;
 constexpr char header[] = "nightshade-release-1";
+constexpr std::string_view manifest_header = "nightshade-rollback-manifest-1";
 
 struct File {
     int fd = -1;
@@ -62,6 +65,12 @@ bool version(std::string_view value, std::array<unsigned, 3>& parsed) {
     if (value.size() != text.size() - 1) return false;
     std::copy(value.begin(), value.end(), text.begin());
     return update_check_version_parse(text.data(), parsed.data()) == 1;
+}
+
+bool title_id(std::string_view value) {
+    if (value.size() != 9) return false;
+    return std::all_of(value.begin(), value.begin() + 4, [](char c) { return c >= 'A' && c <= 'Z'; }) &&
+        std::all_of(value.begin() + 4, value.end(), [](char c) { return c >= '0' && c <= '9'; });
 }
 
 bool entries(int folder, std::vector<std::string>& names) {
@@ -203,6 +212,14 @@ bool digest_text(std::string_view value) {
     return value == "-" || (value.size() == 64 && value.find_first_not_of("0123456789abcdef") == value.npos);
 }
 
+std::string_view read_line(std::string_view& rest) {
+    const auto at = rest.find('\n');
+    if (at == rest.npos) { rest = {}; return {}; }
+    const auto line = rest.substr(0, at);
+    rest.remove_prefix(at + 1);
+    return line;
+}
+
 std::string read_small(int folder, const char* name) {
     if (kind(folder, name) != Kind::file) return {};
     const File file(openat(folder, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
@@ -222,28 +239,21 @@ std::string read_small(int folder, const char* name) {
 bool read_record(int folder, std::uintmax_t target, Record& record) {
     const auto contents = read_small(folder, "release");
     std::string_view rest(contents);
-    const auto line = [&](char delimiter) {
-        const auto at = rest.find(delimiter);
-        if (at == rest.npos) { rest = {}; return std::string_view{}; }
-        const auto value = rest.substr(0, at);
-        rest.remove_prefix(at + 1);
-        return value;
-    };
-    if (line('\n') != header) return false;
-    const auto id = line('\n');
+    if (read_line(rest) != header) return false;
+    const auto id = read_line(rest);
     if (id.empty()) return false;
     const auto parsed = std::from_chars(id.data(), id.data() + id.size(), record.target);
     if (parsed.ec != std::errc{} || parsed.ptr != id.data() + id.size() || record.target != target) return false;
-    const auto direction = line('\n');
+    const auto direction = read_line(rest);
     if (direction != "install" && direction != "rollback") return false;
     record.rollback = direction == "rollback";
-    record.before = line('\n');
-    record.after = line('\n');
+    record.before = read_line(rest);
+    record.after = read_line(rest);
     std::array<unsigned, 3> before{}, after{};
     if (!version(record.before, before) || !version(record.after, after) || before == after ||
         (!record.rollback && before > after)) return false;
     while (!rest.empty()) {
-        const auto entry_line = line('\n');
+        const auto entry_line = read_line(rest);
         const auto first = entry_line.find('\t'), last = entry_line.rfind('\t');
         if (first == entry_line.npos || first == last) return false;
         Entry entry{std::string(entry_line.substr(0, first)), std::string(entry_line.substr(first + 1, last - first - 1)),
@@ -399,8 +409,9 @@ Result apply(int target, int store, int incoming, const Record& record) {
 
 struct Lock {
     File app, file;
-    Lock(int target, int store) : app(openat(target, ".", directory_flags)),
-        file(openat(store, "lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600)) {}
+    Lock(int target, int store, bool create = true) : app(openat(target, ".", directory_flags)),
+        file(openat(store, "lock", (create ? O_RDWR | O_CREAT : O_RDONLY) | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC,
+                    0600)) {}
     Result acquire() {
         struct stat info{};
         if (app.fd < 0 || file.fd < 0 || fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_nlink != 1)
@@ -412,6 +423,98 @@ struct Lock {
 };
 
 } // namespace
+
+std::string BuildRollbackManifest(int directory, std::string_view title, std::string_view revision) {
+    std::array<unsigned, 3> parsed{};
+    std::vector<std::string> names;
+    if (!title_id(title) || !version(revision, parsed) || !entries(directory, names) || names.empty()) return {};
+    std::string contents(manifest_header);
+    contents.append("\n").append(title).append("\n").append(revision).append("\n");
+    Budget budget;
+    for (const auto& name : names) {
+        const auto hash = fingerprint(directory, name, budget);
+        if (hash.empty() || hash == "-") return {};
+        contents.append(name).append("\t").append(hash).append("\n");
+    }
+    return contents.size() <= Detail::kManifestLimit ? contents : std::string{};
+}
+
+bool Detail::ReadSignedContents(std::string_view contents, std::string_view title, Manifest& manifest) {
+    std::array<unsigned, 3> parsed{};
+    if (contents.size() > kManifestLimit || !title_id(title) || read_line(contents) != manifest_header ||
+        read_line(contents) != title) return false;
+    manifest.version = read_line(contents);
+    if (!version(manifest.version, parsed)) return false;
+    while (!contents.empty()) {
+        const auto line = read_line(contents);
+        const auto tab = line.find('\t');
+        if (tab == line.npos || manifest.entries.size() == max_entries) return false;
+        const auto name = line.substr(0, tab), hash = line.substr(tab + 1);
+        if (!component(name) || !digest_text(hash) || hash == "-" ||
+            (!manifest.entries.empty() && manifest.entries.back().name >= name)) return false;
+        manifest.entries.push_back({std::string(name), std::string(hash)});
+    }
+    return !manifest.entries.empty();
+}
+
+Result Detail::VerifiedRollback(int target, int store, const Manifest& installed, const Manifest& previous,
+                                RollbackMode mode) {
+    struct stat identity{};
+    std::array<unsigned, 3> current{}, older{};
+    if (!selected_dirs(target, store, identity) || !version(installed.version, current) ||
+        !version(previous.version, older) || current <= older || kind(store, "previous") == Kind::absent)
+        return Result::unavailable;
+    Lock lock(target, store, false);
+    if (const auto result = lock.acquire(); result != Result::complete) return result;
+    for (const auto* name : {"preparing", "pending", "committed", "retired", "clearing"})
+        if (kind(store, name) != Kind::absent) return Result::recovery_required;
+
+    const File saved_release(openat(store, "previous", directory_flags));
+    Record record;
+    if (saved_release.fd < 0 || !read_record(saved_release.fd, identity.st_ino, record) || record.rollback ||
+        record.after != installed.version || record.before != previous.version) return Result::unavailable;
+    if (record.managed.size() != installed.entries.size()) return Result::unauthenticated;
+    const File incoming(openat(saved_release.fd, "saved", directory_flags));
+    if (incoming.fd < 0) return Result::unavailable;
+    std::vector<std::string> release_names, saved_names;
+    if (!entries(saved_release.fd, release_names) ||
+        release_names != std::vector<std::string>{"release", "saved"} || !entries(incoming.fd, saved_names))
+        return Result::changed;
+
+    const bool flush = mode == RollbackMode::apply;
+    Budget live_budget, saved_budget;
+    auto prior = previous.entries.begin();
+    auto saved = saved_names.begin();
+    for (std::size_t i = 0; i < record.managed.size(); ++i) {
+        auto& entry = record.managed[i];
+        const auto& selected = installed.entries[i];
+        if (entry.name != selected.name || entry.new_hash != selected.hash) return Result::unauthenticated;
+        while (prior != previous.entries.end() && prior->name < entry.name) {
+            // An older-only entry was never moved by the update. It must still
+            // match the previous manifest to offer an exact rollback.
+            if (fingerprint(target, prior->name, live_budget) != prior->hash) return Result::changed;
+            ++prior;
+        }
+        const std::string_view expected = prior != previous.entries.end() && prior->name == entry.name ?
+            std::string_view(prior++->hash) : "-";
+        if (entry.old_hash != expected) return Result::unauthenticated;
+        if (entry.old_hash != "-") {
+            if (saved == saved_names.end() || *saved != entry.name) return Result::changed;
+            ++saved;
+        }
+        if (fingerprint(target, entry.name, live_budget, flush) != entry.new_hash ||
+            fingerprint(incoming.fd, entry.name, saved_budget, flush) != entry.old_hash) return Result::changed;
+        std::swap(entry.old_hash, entry.new_hash);
+    }
+    if (saved != saved_names.end()) return Result::changed;
+    for (; prior != previous.entries.end(); ++prior)
+        if (fingerprint(target, prior->name, live_budget) != prior->hash) return Result::changed;
+
+    if (!flush) return Result::complete;
+    std::swap(record.before, record.after);
+    record.rollback = true;
+    return apply(target, store, incoming.fd, record);
+}
 
 Result Recover(int target, int store) {
     struct stat identity{};

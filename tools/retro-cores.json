@@ -231,13 +231,17 @@
         "src/drivers/libretro/libretro-common/vfs/vfs_implementation.c"
       ],
       "make_options": {
-        "HAVE_HDPACK": "0",
+        "HAVE_HDPACK": "1",
         "WANT_32BPP": "1"
       },
       "patches": [
         {
           "path": "tools/retro-patches/fceumm-save-lifetime.patch",
           "sha256": "008a40b03f743e1e6070ba32730355093ae7911ef02a51df9b28f45712177e6b"
+        },
+        {
+          "path": "tools/retro-patches/fceumm-sibling-hd-packs.patch",
+          "sha256": "a0eda9671bbba582d2aa2514929f47db0e15048bc1dae26cf5034d39c1eefe61"
         }
       ]
     },
