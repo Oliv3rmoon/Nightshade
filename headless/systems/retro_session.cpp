@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "retro_session.h"
 #include "ds_prelaunch_options.h"
+#include "native_firmware.h"
 #include "catalog.h"
 #include "rom_archive.h"
 #include "../update_check/self_update_sha256.h"
@@ -149,6 +150,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     if (initialized_ || loaded_) return Fail("A game is already running in this session.");
     if (!api.Complete() || api.api_version() != RETRO_API_VERSION) return Fail("The emulator has an unsupported core API.");
     if (launch.core_id == "bsnes" && !api.save_files) return Fail("The SNES core is missing its protected save interface.");
+    if (launch.core_id == "mesens" && !api.save_files) return Fail("The Satellaview core is missing its protected save interface.");
     if (launch.core_id == "pokemini" && !api.exit_save_ram) return Fail("The Pokemon Mini core is missing its save interface.");
     if (!Systems::ValidRootId(launch.core_id) || launch.core_revision.empty() || launch.game_key.empty() || launch.save_directory.empty() ||
         launch.system_directory.empty()) return Fail("The emulator's game, save or BIOS configuration is incomplete.");
@@ -211,6 +213,12 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         } else if (!Read(launch.game_path, rom_limit, rom_) || rom_.empty()) {
             Fail("The game is unreadable, empty or larger than this core host supports (" + std::to_string(rom_limit >> 20) + " MiB).");
             return failed();
+        }
+        if (launch.core_id == "mesens" && (archived_ ? archived_->extension == "bs" : extension == ".bs")) {
+            if (const auto problem = Systems::BsxFirmwareProblemInDirectory(launch.system_directory); !problem.empty()) {
+                Fail(problem);
+                return failed();
+            }
         }
         game_digest_ = Hash(rom_.data(), rom_.size());
         std::error_code ec;

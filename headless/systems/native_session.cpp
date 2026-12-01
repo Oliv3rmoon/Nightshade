@@ -17,6 +17,7 @@
 #include "pe/platform/display_egl.hpp"
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <functional>
 #include <string_view>
 #include <thread>
@@ -95,6 +96,19 @@ CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_D
 #ifdef NIGHTSHADE_CORE_MESEN
 extern "C" {
 #define CORE_DECL(name) decltype(retro_##name) mesen_retro_##name
+CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
+CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
+CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
+CORE_DECL(get_system_av_info); CORE_DECL(set_controller_port_device); CORE_DECL(load_game);
+CORE_DECL(unload_game); CORE_DECL(run); CORE_DECL(reset); CORE_DECL(serialize_size);
+CORE_DECL(serialize); CORE_DECL(unserialize); CORE_DECL(get_memory_data); CORE_DECL(get_memory_size);
+#undef CORE_DECL
+}
+#endif
+#ifdef NIGHTSHADE_CORE_MESENS
+extern "C" {
+void mesens_retro_nightshade_save_files();
+#define CORE_DECL(name) decltype(retro_##name) mesens_retro_##name
 CORE_DECL(api_version); CORE_DECL(init); CORE_DECL(deinit); CORE_DECL(set_environment);
 CORE_DECL(set_video_refresh); CORE_DECL(set_audio_sample); CORE_DECL(set_audio_sample_batch);
 CORE_DECL(set_input_poll); CORE_DECL(set_input_state); CORE_DECL(get_system_info);
@@ -203,6 +217,19 @@ Retro::Api CoreApi(std::string_view id) {
     BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size); BIND(serialize);
     BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
 #undef BIND
+    }
+#endif
+#ifdef NIGHTSHADE_CORE_MESENS
+    if (id == "mesens") {
+#define BIND(name) api.name = &mesens_retro_##name
+    BIND(api_version); BIND(init); BIND(deinit); BIND(set_environment);
+    BIND(set_video_refresh); BIND(set_audio_sample); BIND(set_audio_sample_batch);
+    BIND(set_input_poll); BIND(set_input_state); BIND(get_system_info);
+    BIND(get_system_av_info); BIND(set_controller_port_device); BIND(load_game);
+    BIND(unload_game); BIND(run); BIND(reset); BIND(serialize_size); BIND(serialize);
+    BIND(unserialize); BIND(get_memory_data); BIND(get_memory_size);
+#undef BIND
+    api.save_files = &mesens_retro_nightshade_save_files;
     }
 #endif
 #ifdef NIGHTSHADE_CORE_BSNES
@@ -738,7 +765,7 @@ std::string RunNativeSession(const std::string& key, bool settings_only) {
     const auto game = Resolve(key, roots.roots);
     if (!game) return roots.error.empty() ?
         "This game's drive or file is unavailable. Reconnect the drive and refresh the Library." : roots.error;
-    const auto setup_problem = settings_only ? std::string{} : NativeSetupProblem(game->system, Eden::kDataDir);
+    const auto setup_problem = settings_only ? std::string{} : NativeSetupProblem(game->system, Eden::kDataDir, game->path);
     if (!setup_problem.empty()) return setup_problem;
     // Never save under a generated-but-unpersisted profile ID.
     const auto profiles = Eden::Profiles::Read();
@@ -758,6 +785,9 @@ std::string RunNativeSession(const std::string& key, bool settings_only) {
 #endif
 #ifdef NIGHTSHADE_CORE_MESEN_REVISION
     if (launch.core_id == "mesen") launch.core_revision = NIGHTSHADE_CORE_MESEN_REVISION;
+#endif
+#ifdef NIGHTSHADE_CORE_MESENS_REVISION
+    if (launch.core_id == "mesens") launch.core_revision = NIGHTSHADE_CORE_MESENS_REVISION;
 #endif
 #ifdef NIGHTSHADE_CORE_MELONDSDS_REVISION
     if (launch.core_id == "melondsds") launch.core_revision = NIGHTSHADE_CORE_MELONDSDS_REVISION;

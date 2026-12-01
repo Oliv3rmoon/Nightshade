@@ -11,7 +11,7 @@ namespace Nightshade::Retro::Test {
 // Original LoROM cartridge: 65816 code polls the A button, changes the backdrop,
 // and records it alongside a boot counter in battery RAM. An original SPC700
 // program produces DSP noise, testing both CPU execution and the audio path.
-inline std::vector<std::uint8_t> DiagnosticSNES() {
+inline std::vector<std::uint8_t> DiagnosticSNES(unsigned battery_base = 0x700000, unsigned frame_hook = 0) {
     std::vector<std::uint8_t> spc;
     const auto dsp = [&](std::uint8_t reg, std::uint8_t value) {
         spc.insert(spc.end(), {0x8f,reg,0xf2,0x8f,value,0xf3}); // MOV dp,#imm
@@ -36,10 +36,13 @@ inline std::vector<std::uint8_t> DiagnosticSNES() {
     auto label = [&](const char* name) { labels[name] = code.size(); };
     auto branch = [&](std::uint8_t opcode, const char* name) { emit({opcode,0}); branches.emplace_back(code.size()-1,name); };
     auto store = [&](unsigned address, unsigned value) { emit({0xa9,std::uint8_t(value),0x8d,std::uint8_t(address),std::uint8_t(address>>8)}); };
+    auto long_address = [&](std::uint8_t opcode, unsigned address) {
+        emit({opcode, std::uint8_t(address), std::uint8_t(address >> 8), std::uint8_t(address >> 16)});
+    };
     emit({0x78,0xd8,0xa2,0xff,0x9a}); // SEI; CLD; LDX #$ff; TXS (emulation mode)
     store(0x4200,0); store(0x2100,0x80); store(0x212c,0); store(0x212d,0);
-    emit({0xaf,0,0,0x70,0x1a,0x8f,0,0,0x70}); // increment battery boot counter
-    emit({0xa9,0x6e,0x8f,4,0,0x70}); // marker proves cartridge CPU code executed
+    long_address(0xaf, battery_base); emit({0x1a}); long_address(0x8f, battery_base); // boot counter
+    emit({0xa9,0x6e}); long_address(0x8f, battery_base+4); // CPU execution marker
     label("apu-ready"); emit({0xad,0x40,0x21,0xc9,0xaa}); branch(0xd0,"apu-ready");
     store(0x2142,0); store(0x2143,2); store(0x2141,1); store(0x2140,0xcc);
     label("apu-ack"); emit({0xad,0x40,0x21,0xc9,0xcc}); branch(0xd0,"apu-ack");
@@ -55,7 +58,8 @@ inline std::vector<std::uint8_t> DiagnosticSNES() {
     label("vblank"); emit({0xad,0x12,0x42}); branch(0x10,"vblank");
     store(0x4016,1); store(0x4016,0); emit({0xa2,8});
     label("joy"); emit({0xad,0x16,0x40,0xca}); branch(0xd0,"joy");
-    emit({0xad,0x16,0x40,0x29,1,0x85,2,0x8f,1,0,0x70}); // A -> RAM and battery
+    emit({0xad,0x16,0x40,0x29,1,0x85,2}); long_address(0x8f, battery_base+1); // A -> RAM and battery
+    if (frame_hook) long_address(0x22, frame_hook); // optional JSL to another test routine
     store(0x2121,0); emit({0xa5,2}); branch(0xf0,"blue");
     store(0x2122,0x1f); store(0x2122,0); branch(0x80,"frame");
     label("blue"); store(0x2122,0); store(0x2122,0x7c); branch(0x80,"frame");

@@ -1,0 +1,76 @@
+// SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "catalog.h"
+#include <array>
+#include <cerrno>
+#include <fcntl.h>
+#include <filesystem>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace Nightshade::Systems {
+namespace Firmware {
+
+inline bool ReadAt(int file, std::uint8_t* bytes, std::size_t size, off_t offset) {
+    while (size > 0) {
+        const auto count = ::pread(file, bytes, size, offset);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return false;
+        bytes += count;
+        size -= static_cast<std::size_t>(count);
+        offset += count;
+    }
+    return true;
+}
+
+inline bool BsxHeader(int file, off_t bank) {
+    std::array<std::uint8_t, 64> header{};
+    if (!ReadAt(file, header.data(), header.size(), bank + 0x7fc0) || header[0x16] != 0xe5)
+        return false;
+    const auto map_mode = header[0x15] & ~0x10;
+    const bool correct_map = bank == 0 ? map_mode == 0x20 || map_mode == 0x22 : map_mode == 0x21 || map_mode == 0x25;
+    if (!correct_map) return false;
+    const unsigned reset = header[0x3c] | (unsigned{header[0x3d]} << 8);
+    std::uint8_t opcode = 0;
+    return reset >= 0x8000 && ReadAt(file, &opcode, 1, bank + (reset & 0x7fff)) &&
+           opcode != 0x00 && opcode != 0xff && opcode != 0xcc;
+}
+
+inline bool Check(const std::filesystem::path& path, off_t expected_size, bool bsx) {
+    const int file = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (file < 0) return false;
+    struct stat status{};
+    std::uint8_t first = 0;
+    const bool valid = ::fstat(file, &status) == 0 && S_ISREG(status.st_mode) && status.st_size == expected_size &&
+        (bsx ? BsxHeader(file, 0) || BsxHeader(file, 0x8000) : ReadAt(file, &first, 1, 0));
+    (void)::close(file);
+    return valid;
+}
+} // namespace Firmware
+
+inline std::string BsxFirmwareProblemInDirectory(const std::filesystem::path& directory) {
+    return Firmware::Check(directory / "BS-X.bin", 1u << 20, true) ? std::string{} :
+        "Satellaview memory packs need a readable 1 MiB BS-X.bin with a Satellaview cartridge header in " +
+        directory.string() + ".";
+}
+
+inline std::string NativeFirmwareProblem(System system, const std::string& data_directory,
+                                         std::string_view game_path = {}) {
+    const std::filesystem::path data(data_directory);
+    if (system == System::fds) {
+        const auto directory = data / "systems/fds/bios";
+        if (!Firmware::Check(directory / "disksys.rom", 8192, false))
+            return "Famicom Disk System needs a readable 8 KiB disksys.rom in " + directory.string() + ".";
+    }
+    if (system == System::satellaview) {
+        auto extension = std::filesystem::path(game_path).extension().string();
+        for (auto& letter : extension) if (letter >= 'A' && letter <= 'Z') letter += 'a' - 'A';
+        // Slotted cartridges carry their own program. Archives are checked after selecting a member.
+        if (game_path.empty() || extension == ".bs")
+            return BsxFirmwareProblemInDirectory(data / "systems/satellaview/bios");
+    }
+    return {};
+}
+} // namespace Nightshade::Systems

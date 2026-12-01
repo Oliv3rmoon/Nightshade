@@ -5,6 +5,7 @@
 #include "native_session.cpp"
 #include "diagnostic_rom.h"
 #include "diagnostic_nes.h"
+#include "diagnostic_satellaview.h"
 #include "diagnostic_snes.h"
 #include "diagnostic_ds.h"
 #include "diagnostic_n64.h"
@@ -28,6 +29,9 @@ bool saving_blocked = false;
 bool disk_mode = false;
 bool vs_mode = false;
 bool vs_coin1_seen = false, vs_coin2_seen = false;
+bool satellaview_mode = false;
+std::string satellaview_save_path;
+std::vector<std::uint8_t> satellaview_preexisting_save;
 bool snes_mode = false;
 bool ds_mode = false;
 bool sgb_mode = false;
@@ -49,6 +53,11 @@ void CheckPokeMiniSave(const std::string& directory, int expected) {
         found = true;
     }
     assert(found);
+}
+std::vector<std::uint8_t> ReadSatellaviewSave() {
+    std::ifstream input(satellaview_save_path, std::ios::binary);
+    assert(input.good());
+    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
 void Capture(const std::string& name) {
     std::vector<unsigned char> pixels(1280 * 720 * 4);
@@ -94,6 +103,10 @@ void Capture(const std::string& name) {
             high = std::max(high, blue);
         }
         assert(high > low + 60);
+    }
+    if (name == "BS01-gameplay") {
+        const auto* center = pixels.data() + (360 * 1280 + 640) * 4;
+        assert(center[2] > center[0] + 30 && center[2] > center[1] + 30);
     }
     stbi_flip_vertically_on_write(1);
     assert(stbi_write_png((output_path + "/" + name + ".png").c_str(), 1280, 720, 4, pixels.data(), 1280*4));
@@ -188,6 +201,23 @@ std::int32_t scePadReadState(std::int32_t, ps5::pad::Data* pad) {
         if (poll_count == 38) ram[kVsStateByte] = 0x75;
         if (poll_count == 40) assert(ram[kVsStateByte] == 0);
     }
+    if (satellaview_mode && poll_count >= 10 && poll_count <= 40) {
+        using namespace Nightshade::Retro::Test;
+        const auto api = Nightshade::Systems::CoreApi("mesens");
+        auto* ram = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+        assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 128 * 1024);
+        assert(ram[kSatellaviewPackMarker] == kSatellaviewPackValue);
+        assert(ram[kSatellaviewFlashBefore] == (saving_blocked ? kSatellaviewFlashPressed : 0xff));
+        if (poll_count == 10) assert(ram[kSatellaviewPsRamMarker] == kSatellaviewPsRamValue);
+        if (poll_count >= 12 && poll_count <= 16) pad->buttons = kButtonCircle;
+        if (poll_count == 15 || poll_count == 16) assert(ram[2] == 1);
+        if (poll_count == 22) {
+            assert(ram[2] == 0 && ram[kSatellaviewPsRamMarker] == kSatellaviewPsRamPressed);
+            assert(ram[kSatellaviewFlashAfter] == kSatellaviewFlashPressed);
+        }
+        if (poll_count == 38) ram[0x1fec] = 0xad;
+        if (poll_count == 40) assert(ram[0x1fec] == 0);
+    }
     if (ds_mode && poll_count >= 5 && poll_count <= 28) {
         const auto api = Nightshade::Systems::CoreApi("melondsds");
         const auto* ram = static_cast<const std::uint32_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
@@ -226,8 +256,9 @@ std::int32_t scePadReadState(std::int32_t, ps5::pad::Data* pad) {
     }
     // In the failure case, the save-and-return action must retain the session.
     if (saving_blocked && poll_count == (disk_mode ? 78 : 45)) {
-        Capture(pokemini_mode ? "PM04-save-error-preserves-session" : vb_mode ? "VB04-save-error-preserves-session" : vs_mode ? "VS04-save-error-preserves-session" : ds_mode ? "DS04-save-error-preserves-session" :
+        Capture(pokemini_mode ? "PM04-save-error-preserves-session" : vb_mode ? "VB04-save-error-preserves-session" : vs_mode ? "VS04-save-error-preserves-session" : satellaview_mode ? "BS04-save-error-preserves-session" : ds_mode ? "DS04-save-error-preserves-session" :
             snes_mode ? "SN04-save-error-preserves-session" : "S04-save-error-preserves-session");
+        if (satellaview_mode) assert(ReadSatellaviewSave() == satellaview_preexisting_save);
         for (const auto& entry : std::filesystem::directory_iterator(output_path + "/saves"))
             if (entry.path().extension() == ".pending") std::filesystem::remove(entry.path());
     }
@@ -289,6 +320,12 @@ bool Display::swap() {
         if (poll_count == 40) Capture("VS03-restored-state");
         return true;
     }
+    if (satellaview_mode) {
+        if (poll_count == 25) Capture("BS01-gameplay");
+        if (poll_count == 32) Capture("BS02-pause");
+        if (poll_count == 40) Capture("BS03-restored-state");
+        return true;
+    }
     if (poll_count == 25) Capture(sgb_mode ? "SGB01-gameplay" : ds_mode ? "DS01-gameplay" : snes_mode ? "SN01-gameplay" : "S01-gameplay");
     if (poll_count == 32) Capture(ds_mode ? "DS02-pause" : snes_mode ? "SN02-pause" : "S02-pause");
     if (poll_count == 40) Capture(ds_mode ? "DS03-restored-state" : snes_mode ? "SN03-restored-state" : "S03-restored-state");
@@ -325,6 +362,11 @@ int main(int argc, char** argv) {
     vs_mode = true;
     const auto rom = Nightshade::Retro::Test::DiagnosticVS();
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::vs));
+#elif defined(NIGHTSHADE_CORE_MESENS)
+    const std::string system = "satellaview", core = "mesens";
+    satellaview_mode = true;
+    const auto rom = Nightshade::Retro::Test::DiagnosticSatellaviewPack();
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::satellaview));
 #elif defined(NIGHTSHADE_CORE_MELONDSDS)
     const std::string system = "ds", core = "melondsds";
     ds_mode = true;
@@ -352,13 +394,13 @@ int main(int argc, char** argv) {
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::gb));
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::sgb));
 #endif
-    const auto filename = "diagnostic." + (sgb_mode ? "gb" : vs_mode ? "nes" : pokemini_mode ? "min" : vb_mode ? "vb" : ds_mode ? "nds" : snes_mode ? "sfc" : system);
+    const auto filename = "diagnostic." + (sgb_mode ? "gb" : vs_mode ? "nes" : satellaview_mode ? "bs" : pokemini_mode ? "min" : vb_mode ? "vb" : ds_mode ? "nds" : snes_mode ? "sfc" : system);
     const auto rom_path = output_path + "/" + filename;
     { std::ofstream file(rom_path, std::ios::binary); file.write(reinterpret_cast<const char*>(rom.data()), rom.size()); }
     Nightshade::Systems::Game game;
     game.system = Nightshade::Systems::Find(system)->system;
     game.name = "Nightshade diagnostic cartridge";
-    const auto key_filename = sgb_mode || vs_mode || pokemini_mode || vb_mode ? filename : "diagnostic." + system;
+    const auto key_filename = sgb_mode || vs_mode || satellaview_mode || pokemini_mode || vb_mode ? filename : "diagnostic." + system;
     Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
     if (core == "mgba") Nightshade::Systems::ApplyMgbaDefaults(game.system, launch);
@@ -368,6 +410,14 @@ int main(int argc, char** argv) {
         launch.options.clear();
         launch.settings_directory = output_path + "/vs-settings";
         assert(Nightshade::Systems::NativeSetupProblem(game.system, output_path).empty());
+    }
+    if (satellaview_mode) {
+        launch.options = {{"mesen-s_ramstate", "All 0s"}};
+        std::filesystem::create_directories(launch.system_directory);
+        const auto firmware = Nightshade::Retro::Test::DiagnosticBsxFirmware();
+        std::ofstream file(launch.system_directory + "/BS-X.bin", std::ios::binary);
+        file.write(reinterpret_cast<const char*>(firmware.data()), firmware.size());
+        assert(file.good());
     }
     if (pokemini_mode) {
         launch.options.clear();
@@ -454,6 +504,7 @@ int main(int argc, char** argv) {
     assert(poll_count == (disk_mode ? 76 : 43) && audio_energy > 10000);
     if (sgb_mode) std::cout << "PASS: Super Game Boy palette and bordered gameplay use the production launch defaults\n";
     if (vs_mode) std::cout << "PASS: VS. System cabinet coin slots, prelaunch DIP settings and state restoration\n";
+    if (satellaview_mode) std::cout << "PASS: Satellaview mapped pack code, PSRAM and flash, A input and state restoration\n";
     if (vb_mode) std::cout << "PASS: Virtual Boy framebuffer bands, A, right stick as second D-pad, and restored cartridge RAM\n";
     {
         Nightshade::Systems::CoreActivity activity;
@@ -468,8 +519,13 @@ int main(int argc, char** argv) {
     bool found_state = false, found_save = false;
     for (const auto& entry : std::filesystem::directory_iterator(output_path + "/saves")) {
         if (entry.path().extension() == ".state0") found_state = true;
-        if (entry.path().extension() == (snes_mode ? ".savefs" : ".srm")) {
+        if (entry.path().extension() == (snes_mode || satellaview_mode ? ".savefs" : ".srm")) {
             found_save = true;
+            if (satellaview_mode) {
+                satellaview_save_path = entry.path().string();
+                satellaview_preexisting_save = ReadSatellaviewSave();
+                assert(!satellaview_preexisting_save.empty());
+            }
             std::ofstream guard(entry.path().string() + ".pending"); guard << "existing staged save";
         }
     }

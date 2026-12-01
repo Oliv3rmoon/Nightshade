@@ -1,0 +1,778 @@
+diff --git a/Core/BaseCartridge.cpp b/Core/BaseCartridge.cpp
+index 704b03e..55e364f 100644
+--- a/Core/BaseCartridge.cpp
++++ b/Core/BaseCartridge.cpp
+@@ -61,7 +61,11 @@ shared_ptr<BaseCartridge> BaseCartridge::CreateCartridge(Console* console, Virtu
+ 
+ 		string fileExt = FolderUtilities::GetExtension(romFile.GetFileName());
+ 		if(fileExt == ".bs") {
++#ifdef NIGHTSHADE_MESENS_BS
++			cart->_bsxMemPack.reset(new BsxMemoryPack(console, romData, true));
++#else
+ 			cart->_bsxMemPack.reset(new BsxMemoryPack(console, romData, false));
++#endif
+ 			if(!FirmwareHelper::LoadBsxFirmware(console, &cart->_prgRom, cart->_prgRomSize)) {
+ 				return nullptr;
+ 			}
+@@ -88,6 +92,10 @@ shared_ptr<BaseCartridge> BaseCartridge::CreateCartridge(Console* console, Virtu
+ 
+ 		cart->LoadRom();
+ 
++#ifdef NIGHTSHADE_MESENS_BS
++		if(fileExt == ".bs" ? cart->_coprocessorType != CoprocessorType::Satellaview : !cart->HasBsxDataSlot())
++			return nullptr;
++#endif
+ 		return cart;
+ 	} else {
+ 		return nullptr;
+@@ -367,6 +375,9 @@ void BaseCartridge::LoadBattery()
+ 	if(_gameboy) {
+ 		_gameboy->LoadBattery();
+ 	}
++#ifdef NIGHTSHADE_MESENS_BS
++	if(_bsxMemPack) _bsxMemPack->LoadBattery();
++#endif
+ }
+ 
+ void BaseCartridge::SaveBattery()
+@@ -568,8 +579,20 @@ bool BaseCartridge::MapSpecificCarts(MemoryMappings &mm)
+ 	return false;
+ }
+ 
++#ifdef NIGHTSHADE_MESENS_BS
++bool BaseCartridge::HasBsxDataSlot()
++{
++	const string code = GetGameCode();
++	return code.size() == 4 && code[0] == 'Z' && _cartInfo.DeveloperId == 0x33;
++}
++#endif
++
+ void BaseCartridge::MapBsxMemoryPack(MemoryMappings& mm)
+ {
++#ifdef NIGHTSHADE_MESENS_BS
++	if(!_bsxMemPack && HasBsxDataSlot()) {
++		vector<uint8_t> saveData(0x100000, 0xFF);
++#else
+ 	string code = GetGameCode();
+ 	if(!_bsxMemPack && code.size() == 4 && code[0] == 'Z' && _cartInfo.DeveloperId == 0x33) {
+ 		//Game with data pack slot (e.g Sound Novel Tsukuuru, etc.)
+@@ -578,6 +601,7 @@ void BaseCartridge::MapBsxMemoryPack(MemoryMappings& mm)
+ 			//Make a 1 megabyte flash cartridge by default (use $FF for all bytes)
+ 			saveData.resize(0x100000, 0xFF);
+ 		}
++#endif
+ 		_bsxMemPack.reset(new BsxMemoryPack(_console, saveData, true));
+ 
+ 		if(_flags & CartFlags::LoRom) {
+diff --git a/Core/BaseCartridge.h b/Core/BaseCartridge.h
+index 068b0ac..e76e1d2 100644
+--- a/Core/BaseCartridge.h
++++ b/Core/BaseCartridge.h
+@@ -80,6 +80,9 @@ private:
+ 
+ 	string GetCartName();
+ 	string GetGameCode();
++#ifdef NIGHTSHADE_MESENS_BS
++	bool HasBsxDataSlot();
++#endif
+ 
+ public:
+ 	virtual ~BaseCartridge();
+diff --git a/Core/BatteryManager.cpp b/Core/BatteryManager.cpp
+index 23b0172..98f90ac 100644
+--- a/Core/BatteryManager.cpp
++++ b/Core/BatteryManager.cpp
+@@ -2,6 +2,20 @@
+ #include "BatteryManager.h"
+ #include "../Utilities/VirtualFile.h"
+ #include "../Utilities/FolderUtilities.h"
++#ifdef NIGHTSHADE_MESENS_BS
++#include "../Libretro/libretro.h"
++
++void BatteryManager::BindSaves(const retro_vfs_interface* saveInterface, const char* directory)
++{
++	_saveInterface = saveInterface;
++	_saveDirectory = directory;
++}
++
++void BatteryManager::CollectSaves(bool collect)
++{
++	_collecting = collect;
++}
++#endif
+ 
+ void BatteryManager::Initialize(string romName)
+ {
+@@ -10,7 +24,11 @@ void BatteryManager::Initialize(string romName)
+ 
+ string BatteryManager::GetBasePath()
+ {
++#ifdef NIGHTSHADE_MESENS_BS
++	return _saveDirectory + "/satellaview";
++#else
+ 	return FolderUtilities::CombinePath(FolderUtilities::GetSaveFolder(), _romName);
++#endif
+ }
+ 
+ void BatteryManager::SetBatteryProvider(shared_ptr<IBatteryProvider> provider)
+@@ -25,6 +43,13 @@ void BatteryManager::SetBatteryRecorder(shared_ptr<IBatteryRecorder> recorder)
+ 
+ void BatteryManager::SaveBattery(string extension, uint8_t* data, uint32_t length)
+ {
++#ifdef NIGHTSHADE_MESENS_BS
++	if(!_collecting || !_saveInterface || !length) return;
++	if(auto* file = _saveInterface->open((GetBasePath() + extension).c_str(), RETRO_VFS_FILE_ACCESS_WRITE, 0)) {
++		_saveInterface->write(file, data, length);
++		_saveInterface->close(file);
++	}
++#else
+ #ifdef LIBRETRO
+ 	if(extension == ".srm") {
+ 		//Disable .srm files for libretro, let the frontend handle save ram
+@@ -36,6 +61,7 @@ void BatteryManager::SaveBattery(string extension, uint8_t* data, uint32_t lengt
+ 	if(out) {
+ 		out.write((char*)data, length);
+ 	}
++#endif
+ }
+ 
+ vector<uint8_t> BatteryManager::LoadBattery(string extension)
+@@ -47,10 +73,27 @@ vector<uint8_t> BatteryManager::LoadBattery(string extension)
+ 		//Used by movie player to provider initial state of ram at startup
+ 		batteryData = provider->LoadBattery(extension);
+ 	} else {
++#ifdef NIGHTSHADE_MESENS_BS
++		if(_saveInterface) {
++			if(auto* file = _saveInterface->open((GetBasePath() + extension).c_str(), RETRO_VFS_FILE_ACCESS_READ, 0)) {
++				struct Close {
++					const retro_vfs_interface* vfs;
++					retro_vfs_file_handle* file;
++					~Close() { vfs->close(file); }
++				} closeFile{_saveInterface, file};
++				const auto size = _saveInterface->size(file);
++				if(size > 0 && size <= (4u << 20)) {
++					batteryData.resize(size);
++					if(_saveInterface->read(file, batteryData.data(), size) != size) batteryData.clear();
++				}
++			}
++		}
++#else
+ 		VirtualFile file = GetBasePath() + extension;
+ 		if(file.IsValid()) {
+ 			file.ReadFile(batteryData);
+ 		}
++#endif
+ 	}
+ 
+ 	if(!batteryData.empty()) {
+@@ -67,5 +110,9 @@ vector<uint8_t> BatteryManager::LoadBattery(string extension)
+ void BatteryManager::LoadBattery(string extension, uint8_t* data, uint32_t length)
+ {
+ 	vector<uint8_t> batteryData = LoadBattery(extension);
++#ifdef NIGHTSHADE_MESENS_BS
++	if(batteryData.size() == length && length) memcpy(data, batteryData.data(), length);
++#else
+ 	memcpy(data, batteryData.data(), std::min((uint32_t)batteryData.size(), length));
+-}
+\ No newline at end of file
++#endif
++}
+diff --git a/Core/BatteryManager.h b/Core/BatteryManager.h
+index 16dbde6..80384fe 100644
+--- a/Core/BatteryManager.h
++++ b/Core/BatteryManager.h
+@@ -1,5 +1,8 @@
+ #pragma once
+ #include "stdafx.h"
++#ifdef NIGHTSHADE_MESENS_BS
++struct retro_vfs_interface;
++#endif
+ 
+ class IBatteryProvider
+ {
+@@ -21,15 +24,24 @@ private:
+ 	std::weak_ptr<IBatteryRecorder> _recorder;
+ 
+ 	string GetBasePath();
++#ifdef NIGHTSHADE_MESENS_BS
++	const retro_vfs_interface* _saveInterface = nullptr;
++	string _saveDirectory;
++	bool _collecting = false;
++#endif
+ 
+ public:
+ 	void Initialize(string romName);
+ 
+ 	void SetBatteryProvider(shared_ptr<IBatteryProvider> provider);
+ 	void SetBatteryRecorder(shared_ptr<IBatteryRecorder> recorder);
++#ifdef NIGHTSHADE_MESENS_BS
++	void BindSaves(const retro_vfs_interface* saveInterface, const char* directory);
++	void CollectSaves(bool collect);
++#endif
+ 	
+ 	void SaveBattery(string extension, uint8_t* data, uint32_t length);
+ 	
+ 	vector<uint8_t> LoadBattery(string extension);
+ 	void LoadBattery(string extension, uint8_t* data, uint32_t length);
+-};
+\ No newline at end of file
++};
+diff --git a/Core/BsxMemoryPack.cpp b/Core/BsxMemoryPack.cpp
+index 30e219f..4f05096 100644
+--- a/Core/BsxMemoryPack.cpp
++++ b/Core/BsxMemoryPack.cpp
+@@ -32,10 +32,21 @@ void BsxMemoryPack::SaveBattery()
+ 	}
+ }
+ 
++#ifdef NIGHTSHADE_MESENS_BS
++void BsxMemoryPack::LoadBattery()
++{
++	if(_persistFlash) _console->GetBatteryManager()->LoadBattery(".bs", _data, _dataSize);
++}
++#endif
++
+ void BsxMemoryPack::Serialize(Serializer& s)
+ {
+ 	s.Stream(_enableCsr, _enableEsr, _enableVendorInfo, _writeByte, _command);
+ 	
++#ifdef NIGHTSHADE_MESENS_BS
++	// A state restores flash even when the saved contents match the original pack.
++	s.StreamArray(_data, _dataSize);
++#else
+ 	if(s.IsSaving()) {
+ 		//Save content of memory pack as an IPS patch
+ 		vector<uint8_t> newData(_data, _data + _dataSize);
+@@ -54,6 +65,7 @@ void BsxMemoryPack::Serialize(Serializer& s)
+ 			memcpy(_data, output.data(), _dataSize);
+ 		}
+ 	}
++#endif
+ }
+ 
+ void BsxMemoryPack::ProcessCommand(uint8_t value, uint32_t page)
+@@ -79,7 +91,15 @@ void BsxMemoryPack::ProcessCommand(uint8_t value, uint32_t page)
+ 	}
+ 
+ 	switch(_command) {
+-		case 0x20D0: memset(_data + page * 0x10000, 0xFF, 0x10000); break; //Page erase
++		case 0x20D0: {
++#ifdef NIGHTSHADE_MESENS_BS
++			const uint32_t offset = page * 0x10000;
++			if(offset < _dataSize) memset(_data + offset, 0xFF, std::min(0x10000u, _dataSize - offset));
++#else
++			memset(_data + page * 0x10000, 0xFF, 0x10000);
++#endif
++			break;
++		}
+ 		case 0xA7D0: memset(_data, 0xFF, _dataSize); break; //Chip erase
+ 	}
+ }
+diff --git a/Core/BsxMemoryPack.h b/Core/BsxMemoryPack.h
+index f49ccfc..f9a6371 100644
+--- a/Core/BsxMemoryPack.h
++++ b/Core/BsxMemoryPack.h
+@@ -30,6 +30,9 @@ public:
+ 	virtual ~BsxMemoryPack();
+ 
+ 	void SaveBattery();
++#ifdef NIGHTSHADE_MESENS_BS
++	void LoadBattery();
++#endif
+ 
+ 	void Serialize(Serializer& s) override;
+ 
+diff --git a/Core/BsxStream.cpp b/Core/BsxStream.cpp
+index b7f9f3c..ec17139 100644
+--- a/Core/BsxStream.cpp
++++ b/Core/BsxStream.cpp
+@@ -5,6 +5,9 @@
+ #include "../Utilities/FolderUtilities.h"
+ #include "../Utilities/HexUtilities.h"
+ #include "../Utilities/Serializer.h"
++#ifdef NIGHTSHADE_MESENS_BS
++#include "../Utilities/BsxLocalFile.h"
++#endif
+ 
+ BsxStream::BsxStream()
+ {
+@@ -15,7 +18,11 @@ void BsxStream::Reset(Console* console, int64_t resetDate)
+ 	_console = console;
+ 	_memoryManager = console->GetMemoryManager().get();
+ 
++#ifdef NIGHTSHADE_MESENS_BS
++	CloseStreamFile();
++#else
+ 	_file.close();
++#endif
+ 
+ 	_channel = 0;
+ 	_prefix = 0;
+@@ -65,12 +72,31 @@ bool BsxStream::FillQueues()
+ 	return NeedUpdate();
+ }
+ 
++#ifdef NIGHTSHADE_MESENS_BS
++void BsxStream::CloseStreamFile()
++{
++	_file.str({});
++	_file.setstate(std::ios_base::failbit);
++}
++#endif
++
+ void BsxStream::OpenStreamFile()
+ {
+-	_file.close();
+ 	string filename = "BSX" + HexUtilities::ToHex(_activeChannel) + "-" + std::to_string(_activeFileIndex) + ".bin";
+ 	string folder = FolderUtilities::CombinePath(FolderUtilities::GetHomeFolder(), "Satellaview");
++#ifdef NIGHTSHADE_MESENS_BS
++	// The broadcast receiver queues 22-byte packets in a 16-bit counter.
++	auto bytes = ReadBsxLocalFile(FolderUtilities::CombinePath(folder, filename), 1, 65535u * 22);
++	if(bytes.empty()) {
++		CloseStreamFile();
++	} else {
++		_file.str(std::move(bytes));
++		_file.clear();
++	}
++#else
++	_file.close();
+ 	_file.open(FolderUtilities::CombinePath(folder, filename), ios::binary);
++#endif
+ }
+ 
+ bool BsxStream::LoadStreamFile()
+diff --git a/Core/BsxStream.h b/Core/BsxStream.h
+index 8b5357e..33947ba 100644
+--- a/Core/BsxStream.h
++++ b/Core/BsxStream.h
+@@ -1,6 +1,9 @@
+ #pragma once
+ #include "stdafx.h"
+ #include "../Utilities/ISerializable.h"
++#ifdef NIGHTSHADE_MESENS_BS
++#include <sstream>
++#endif
+ 
+ class Console;
+ class MemoryManager;
+@@ -11,7 +14,11 @@ private:
+ 	Console* _console;
+ 	MemoryManager* _memoryManager;
+ 
++#ifdef NIGHTSHADE_MESENS_BS
++	std::istringstream _file;
++#else
+ 	ifstream _file;
++#endif
+ 	tm _tm = {};
+ 
+ 	uint16_t _channel = 0;
+@@ -36,6 +43,9 @@ private:
+ 	uint64_t _resetMasterClock = 0;
+ 
+ 	void OpenStreamFile();
++#ifdef NIGHTSHADE_MESENS_BS
++	void CloseStreamFile();
++#endif
+ 	bool LoadStreamFile();
+ 
+ 	void InitTimeStruct();
+diff --git a/Core/Console.cpp b/Core/Console.cpp
+index 592081b..9aba25b 100644
+--- a/Core/Console.cpp
++++ b/Core/Console.cpp
+@@ -230,7 +230,9 @@ bool Console::LoadRom(VirtualFile romFile, VirtualFile patchFile, bool stopRom,
+ 		_dmaController.reset(new DmaController(_memoryManager.get()));
+ 		_spc.reset(new Spc(this));
+ 
++#ifndef NIGHTSHADE_MESENS_BS
+ 		_msu1.reset(Msu1::Init(romFile, _spc.get()));
++#endif
+ 
+ 		_cpu.reset(new Cpu(this));
+ 		_memoryManager->Initialize(this);
+diff --git a/Core/EmuSettings.h b/Core/EmuSettings.h
+index c951c6f..6c0f052 100644
+--- a/Core/EmuSettings.h
++++ b/Core/EmuSettings.h
+@@ -39,8 +39,8 @@ private:
+ public:
+ 	EmuSettings(Console* console);
+ 
+-	uint32_t GetVersion();
+-	string GetVersionString();
++	static uint32_t GetVersion();
++	static string GetVersionString();
+ 
+ 	void SetVideoConfig(VideoConfig config);
+ 	VideoConfig GetVideoConfig();
+@@ -84,4 +84,4 @@ public:
+ 
+ 	bool IsInputEnabled();
+ 	double GetControllerDeadzoneRatio();
+-};
+\ No newline at end of file
++};
+diff --git a/Core/FirmwareHelper.h b/Core/FirmwareHelper.h
+index 43f6371..b378940 100644
+--- a/Core/FirmwareHelper.h
++++ b/Core/FirmwareHelper.h
+@@ -3,6 +3,9 @@
+ #include "Console.h"
+ #include "NotificationManager.h"
+ #include "../Utilities/FolderUtilities.h"
++#ifdef NIGHTSHADE_MESENS_BS
++#include "../Utilities/BsxLocalFile.h"
++#endif
+ 
+ struct MissingFirmwareMessage
+ {
+@@ -38,6 +41,15 @@ private:
+ 	
+ 	static bool AttemptLoadBsxFirmware(uint8_t** prgRom, uint32_t& prgSize)
+ 	{
++#ifdef NIGHTSHADE_MESENS_BS
++		constexpr size_t size = 1u << 20;
++		auto firmware = ReadBsxLocalFile(FolderUtilities::CombinePath(FolderUtilities::GetFirmwareFolder(), "BS-X.bin"), size, size);
++		if(firmware.empty()) return false;
++		*prgRom = new uint8_t[size];
++		prgSize = size;
++		memcpy(*prgRom, firmware.data(), size);
++		return true;
++#else
+ 		VirtualFile firmware(FolderUtilities::CombinePath(FolderUtilities::GetFirmwareFolder(), "BS-X.bin"));
+ 		if(firmware.IsValid() && firmware.GetSize() >= 0x8000) {
+ 			*prgRom = new uint8_t[firmware.GetSize()];
+@@ -47,6 +59,7 @@ private:
+ 		}
+ 
+ 		return false;
++#endif
+ 	}
+ 
+ 	static bool AttemptLoadFirmware(uint8_t** out, string filename, uint32_t size, string altFilename = "")
+@@ -165,4 +178,4 @@ public:
+ 		MessageManager::DisplayMessage("Error", "Could not find boot rom: " + filename);*/
+ 		return false;
+ 	}
+-};
+\ No newline at end of file
++};
+diff --git a/Libretro/libretro.cpp b/Libretro/libretro.cpp
+index 6ecae6d..5b7c395 100644
+--- a/Libretro/libretro.cpp
++++ b/Libretro/libretro.cpp
+@@ -10,6 +10,9 @@
+ #include "../Core/Spc.h"
+ #include "../Core/Gameboy.h"
+ #include "../Core/BaseCartridge.h"
++#ifdef NIGHTSHADE_MESENS_BS
++#include "../Core/BatteryManager.h"
++#endif
+ #include "../Core/MemoryManager.h"
+ #include "../Core/VideoDecoder.h"
+ #include "../Core/VideoRenderer.h"
+@@ -32,13 +35,21 @@ static retro_log_printf_t logCallback = nullptr;
+ static retro_environment_t retroEnv = nullptr;
+ static unsigned _inputDevices[5] = { DEVICE_GAMEPAD, DEVICE_GAMEPAD, DEVICE_NONE, DEVICE_NONE, DEVICE_NONE };
+ static string _mesenVersion = "";
++#ifdef NIGHTSHADE_MESENS_BS
++static size_t _saveStateSize = 0;
++#else
+ static int32_t _saveStateSize = -1;
++#endif
+ 
+ static std::shared_ptr<Console> _console;
+ static std::unique_ptr<LibretroRenderer> _renderer;
+ static std::unique_ptr<LibretroSoundManager> _soundManager;
+ static std::unique_ptr<LibretroKeyManager> _keyManager;
+ static std::unique_ptr<LibretroMessageManager> _messageManager;
++static retro_video_refresh_t videoCallback = nullptr;
++static retro_audio_sample_batch_t audioCallback = nullptr;
++static retro_input_poll_t pollCallback = nullptr;
++static retro_input_state_t inputCallback = nullptr;
+ 
+ static constexpr const char* MesenNtscFilter = "mesen-s_ntsc_filter";
+ static constexpr const char* MesenRegion = "mesen-s_region";
+@@ -59,7 +70,7 @@ extern "C" {
+ 	void logMessage(retro_log_level level, const char* message)
+ 	{
+ 		if(logCallback) {
+-			logCallback(level, message);
++			logCallback(level, "%s", message);
+ 		}
+ 	}
+ 
+@@ -85,6 +96,10 @@ extern "C" {
+ 		_soundManager.reset(new LibretroSoundManager(_console));
+ 		_keyManager.reset(new LibretroKeyManager(_console));
+ 		_messageManager.reset(new LibretroMessageManager(logCallback, retroEnv));
++		_renderer->SetVideoCallback(videoCallback);
++		_soundManager->SetSendAudioSample(audioCallback);
++		_keyManager->SetPollInput(pollCallback);
++		_keyManager->SetGetInputState(inputCallback);
+ 
+ 		AudioConfig audioConfig = _console->GetSettings()->GetAudioConfig();
+ 		audioConfig.DisableDynamicSampleRate = true;
+@@ -107,6 +122,10 @@ extern "C" {
+ 		//_console->SaveBatteries();
+ 		_console->Release();
+ 		_console.reset();
++#ifdef NIGHTSHADE_MESENS_BS
++		_saveStateSize = 0;
++		logCallback = nullptr;
++#endif
+ 	}
+ 
+ 	RETRO_API void retro_set_environment(retro_environment_t env)
+@@ -177,7 +196,8 @@ extern "C" {
+ 
+ 	RETRO_API void retro_set_video_refresh(retro_video_refresh_t sendFrame)
+ 	{
+-		_renderer->SetVideoCallback(sendFrame);
++		videoCallback = sendFrame;
++		if(_renderer) _renderer->SetVideoCallback(sendFrame);
+ 	}
+ 
+ 	RETRO_API void retro_set_audio_sample(retro_audio_sample_t sendAudioSample)
+@@ -186,17 +206,20 @@ extern "C" {
+ 
+ 	RETRO_API void retro_set_audio_sample_batch(retro_audio_sample_batch_t audioSampleBatch)
+ 	{
+-		_soundManager->SetSendAudioSample(audioSampleBatch);
++		audioCallback = audioSampleBatch;
++		if(_soundManager) _soundManager->SetSendAudioSample(audioSampleBatch);
+ 	}
+ 
+ 	RETRO_API void retro_set_input_poll(retro_input_poll_t pollInput)
+ 	{	
+-		_keyManager->SetPollInput(pollInput);
++		pollCallback = pollInput;
++		if(_keyManager) _keyManager->SetPollInput(pollInput);
+ 	}
+ 
+ 	RETRO_API void retro_set_input_state(retro_input_state_t getInputState)
+ 	{
+-		_keyManager->SetGetInputState(getInputState);
++		inputCallback = getInputState;
++		if(_keyManager) _keyManager->SetGetInputState(getInputState);
+ 	}
+ 
+ 	RETRO_API void retro_reset()
+@@ -495,10 +518,16 @@ extern "C" {
+ 
+ 	RETRO_API bool retro_serialize(void *data, size_t size)
+ 	{
++#ifdef NIGHTSHADE_MESENS_BS
++		if(!data || !size || size != _saveStateSize) return false;
++#endif
+ 		std::stringstream ss;
+ 		_console->GetSaveStateManager()->SaveState(ss);
+ 		
+ 		string saveStateData = ss.str();
++#ifdef NIGHTSHADE_MESENS_BS
++		if(saveStateData.size() > size) return false;
++#endif
+ 		memset(data, 0, size);
+ 		memcpy(data, saveStateData.c_str(), std::min(size, saveStateData.size()));
+ 
+@@ -507,9 +536,27 @@ extern "C" {
+ 
+ 	RETRO_API bool retro_unserialize(const void *data, size_t size)
+ 	{
++#ifdef NIGHTSHADE_MESENS_BS
++		constexpr size_t formatOffset = 7;
++		constexpr size_t nameLengthOffset = 52;
++		if(!data || !_saveStateSize || size != _saveStateSize || size < nameLengthOffset + 4 ||
++			memcmp(data, "MSS", 3) != 0) return false;
++		const auto* bytes = static_cast<const uint8_t*>(data);
++		uint32_t format, nameLength;
++		memcpy(&format, bytes + formatOffset, sizeof(format));
++		memcpy(&nameLength, bytes + nameLengthOffset, sizeof(nameLength));
++		if(format != SaveStateManager::FileFormatVersion || nameLength > 4096 ||
++			nameLength > size - (nameLengthOffset + sizeof(nameLength))) return false;
++		try {
++#endif
+ 		std::stringstream ss;
+ 		ss.write((const char*)data, size);
+ 		return _console->GetSaveStateManager()->LoadState(ss);
++#ifdef NIGHTSHADE_MESENS_BS
++		} catch(const std::exception&) {
++			return false;
++		}
++#endif
+ 	}
+ 
+ 	RETRO_API void retro_cheat_reset()
+@@ -670,15 +717,28 @@ extern "C" {
+ 
+ 	RETRO_API bool retro_load_game(const struct retro_game_info *game)
+ 	{
+-		char *systemFolder;
++		const char *systemFolder = nullptr;
+ 		if(!retroEnv(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &systemFolder) || !systemFolder) {
+ 			return false;
+ 		}
+ 
+-		char *saveFolder;
++		const char *saveFolder = "";
+ 		if(!retroEnv(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &saveFolder)) {
+ 			logMessage(RETRO_LOG_ERROR, "Could not find save directory.\n");
+ 		}
++#ifdef NIGHTSHADE_MESENS_BS
++		if(!game || !game->path || !game->data || !saveFolder || !*saveFolder) return false;
++		const string extension = FolderUtilities::GetExtension(game->path);
++		if(extension == ".bs") {
++			if(game->size < 0x8000 || game->size > (4u << 20) || (game->size & (game->size - 1))) return false;
++		} else if((extension != ".sfc" && extension != ".smc") || game->size < 0x8000 || game->size > (16u << 20)) {
++			return false;
++		}
++		retro_vfs_interface_info vfs{1, nullptr};
++		if(!retroEnv(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &vfs) || !vfs.iface || !vfs.iface->open ||
++			!vfs.iface->close || !vfs.iface->read || !vfs.iface->write || !vfs.iface->size) return false;
++		_console->GetBatteryManager()->BindSaves(vfs.iface, saveFolder);
++#endif
+ 
+ 		enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_XRGB8888;
+ 		if(!retroEnv(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &fmt)) {
+@@ -712,7 +772,11 @@ extern "C" {
+ 			//Retroarch doesn't like this for netplay or rewinding - it requires the states to always be the exact same size
+ 			//So we need to send a large enough size to Retroarch to ensure Mesen's state will always fit within that buffer.
+ 			std::stringstream ss;
++#ifdef NIGHTSHADE_MESENS_BS
++			_console->GetSaveStateManager()->SaveState(ss);
++#else
+ 			_console->Serialize(ss);
++#endif
+ 
+ 			//Round up to the next 1kb multiple
+ 			_saveStateSize = ((ss.str().size() * 2) + 0x400) & ~0x3FF;
+@@ -730,7 +794,26 @@ extern "C" {
+ 	RETRO_API void retro_unload_game()
+ 	{
+ 		_console->Stop(false);
++#ifdef NIGHTSHADE_MESENS_BS
++		_saveStateSize = 0;
++#endif
++	}
++
++#ifdef NIGHTSHADE_MESENS_BS
++	RETRO_API void retro_nightshade_save_files()
++	{
++		if(!_console) return;
++		if(auto cart = _console->GetCartridge()) {
++			auto saves = _console->GetBatteryManager();
++			saves->CollectSaves(true);
++			struct StopCollecting {
++				BatteryManager& saves;
++				~StopCollecting() { saves.CollectSaves(false); }
++			} stop{*saves};
++			cart->SaveBattery();
++		}
+ 	}
++#endif
+ 
+ 	RETRO_API unsigned retro_get_region()
+ 	{
+@@ -740,16 +823,24 @@ extern "C" {
+ 
+ 	RETRO_API void retro_get_system_info(struct retro_system_info *info)
+ 	{
++#ifdef NIGHTSHADE_MESENS_BS
++		_mesenVersion = EmuSettings::GetVersionString();
++#else
+ 		if(!_console) {
+ 			_console.reset(new Console());
+ 			_console->Initialize();
+ 		}
+ 		_mesenVersion = _console->GetSettings()->GetVersionString();
++#endif
+ 
+ 		info->library_name = "Mesen-S";
+ 		info->library_version = _mesenVersion.c_str();
+ 		info->need_fullpath = false;
++#ifdef NIGHTSHADE_MESENS_BS
++		info->valid_extensions = "bs|sfc|smc";
++#else
+ 		info->valid_extensions = "sfc|smc|fig|swc|gb|gbc|bs";
++#endif
+ 		info->block_extract = false;
+ 	}
+ 
+@@ -760,6 +851,10 @@ extern "C" {
+ 
+ 	RETRO_API void *retro_get_memory_data(unsigned id)
+ 	{
++#ifdef NIGHTSHADE_MESENS_BS
++		if(id == RETRO_MEMORY_SYSTEM_RAM && _console && _console->GetMemoryManager())
++			return _console->GetMemoryManager()->DebugGetWorkRam();
++#else
+ 		shared_ptr<BaseCartridge> cart = _console->GetCartridge();
+ 		if(cart->GetGameboy()) {
+ 			switch(id) {
+@@ -772,11 +867,16 @@ extern "C" {
+ 				case RETRO_MEMORY_SYSTEM_RAM: return _console->GetMemoryManager()->DebugGetWorkRam();
+ 			}
+ 		}
++#endif
+ 		return nullptr;
+ 	}
+ 
+ 	RETRO_API size_t retro_get_memory_size(unsigned id)
+ 	{
++#ifdef NIGHTSHADE_MESENS_BS
++		if(id == RETRO_MEMORY_SYSTEM_RAM && _console && _console->GetMemoryManager())
++			return MemoryManager::WorkRamSize;
++#else
+ 		shared_ptr<BaseCartridge> cart = _console->GetCartridge();
+ 		if(cart->GetGameboy()) {
+ 			switch(id) {
+@@ -789,6 +889,7 @@ extern "C" {
+ 				case RETRO_MEMORY_SYSTEM_RAM: return MemoryManager::WorkRamSize;
+ 			}
+ 		}
++#endif
+ 		return 0;
+ 	}
+ }
+diff --git a/Utilities/BsxLocalFile.h b/Utilities/BsxLocalFile.h
+new file mode 100644
+index 0000000..c55841f
+--- /dev/null
++++ b/Utilities/BsxLocalFile.h
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++
++#include <cerrno>
++#include <cstdint>
++#include <fcntl.h>
++#include <string>
++#include <sys/stat.h>
++#include <unistd.h>
++
++// Firmware and broadcast files are explicitly selected below the system folder.
++// Do not follow a removable-media symlink or let a pipe block the emulator.
++inline std::string ReadBsxLocalFile(const std::string& path, size_t minimum, size_t maximum)
++{
++	const int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
++	if(fd < 0) return {};
++	struct Close { int fd; ~Close() { close(fd); } } closeFile{fd};
++	struct stat info{};
++	if(fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0 ||
++		uint64_t(info.st_size) < minimum || uint64_t(info.st_size) > maximum) return {};
++
++	std::string data(size_t(info.st_size), '\0');
++	size_t received = 0;
++	while(received < data.size()) {
++		const auto count = read(fd, &data[received], data.size() - received);
++		if(count < 0 && errno == EINTR) continue;
++		if(count <= 0) return {};
++		received += size_t(count);
++	}
++	uint8_t extra;
++	ssize_t count;
++	do { count = read(fd, &extra, 1); } while(count < 0 && errno == EINTR);
++	if(count != 0) return {};
++	return data;
++}

@@ -7,10 +7,12 @@
 #define NIGHTSHADE_CORE_FCEUMM 1
 #define NIGHTSHADE_CORE_BSNES 1
 #define NIGHTSHADE_CORE_MESEN 1
+#define NIGHTSHADE_CORE_MESENS 1
 #define NIGHTSHADE_CORE_MEDNAFEN_VB 1
 #define NIGHTSHADE_CORE_POKEMINI 1
 #include "catalog.h"
 #include "config.h"
+#include "native_firmware.h"
 #include "native_session.h"
 #include "probe_cache.h"
 #include <algorithm>
@@ -84,7 +86,8 @@ static void PlannedSystems(const fs::path& base) {
     assert(kSystems[21].system == System::ps2 && kSystems[22].system == System::ps3);
     // Even with every engine compiled in, only the integrated systems can start.
     const std::set<System> runnable{System::n64, System::nds, System::gb, System::gbc, System::gba, System::sgb,
-                                    System::nes, System::fds, System::snes, System::vs, System::virtualboy, System::pokemini};
+                                    System::nes, System::fds, System::snes, System::vs, System::satellaview,
+                                    System::virtualboy, System::pokemini};
     for (const auto& d : kSystems) {
         assert(NativeCoreIncluded(d.system) == runnable.contains(d.system));
         if (runnable.contains(d.system)) assert(d.status == Status::development);
@@ -542,8 +545,47 @@ static void DeferredCatalogSystems(const fs::path& base) {
     assert(!AcceptsArchiveMember(System::neogeo, "Example.bin")); // a set stays an archive
 }
 
+static void ClassicFirmware(const fs::path& base) {
+    const auto data = base.string();
+    const auto folder = base / "systems/satellaview/bios";
+    const auto firmware = folder / "BS-X.bin";
+    const auto problem = [&] { return NativeFirmwareProblem(System::satellaview, data, "Game.BS"); };
+    assert(problem().find(folder.string()) != std::string::npos);
+    assert(NativeFirmwareProblem(System::satellaview, data, "Game.SFC").empty());
+    assert(NativeFirmwareProblem(System::satellaview, data, "Game.ZIP").empty());
+    assert(NativeFirmwareProblem(System::satellaview, data, "Game.7z").empty());
+    assert(NativeFirmwareProblem(System::snes, data, "Game.sfc").empty());
+
+    std::string header(1 << 20, '\0');
+    Put(firmware, header);
+    assert(!problem().empty());
+    // A matching header and reset vector are needed in addition to the size.
+    header[0x7fd5] = 0x20;
+    header[0x7fd6] = static_cast<char>(0xe5);
+    header[0x7ffd] = static_cast<char>(0x80);
+    Put(firmware, header);
+    assert(!problem().empty());
+    header[0] = 0x78;
+    Put(firmware, header);
+    assert(problem().empty() && NativeFirmwareProblem(System::satellaview, data).empty());
+    Put(firmware, header.substr(1));
+    assert(!problem().empty());
+
+    fs::rename(firmware, folder / "sample.bin");
+    fs::create_symlink(folder / "sample.bin", firmware);
+    assert(!problem().empty());
+    fs::remove(firmware);
+    assert(::mkfifo(firmware.c_str(), 0600) == 0 && !problem().empty());
+
+    const auto fds = base / "systems/fds/bios/disksys.rom";
+    assert(!NativeFirmwareProblem(System::fds, data).empty());
+    Put(fds, std::string(8192, '\0'));
+    assert(NativeFirmwareProblem(System::fds, data).empty());
+}
+
 static void ArchiveCatalogFormats(const fs::path& base) {
-    const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::vs, System::snes, System::neogeo};
+    const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::vs, System::snes,
+                                    System::satellaview, System::neogeo};
     for (const auto& descriptor : kSystems) {
         assert(Accepts(descriptor.system, "Collection.ZiP") == supported.contains(descriptor.system));
         assert(Accepts(descriptor.system, "Collection.7Z") == supported.contains(descriptor.system));
@@ -563,6 +605,9 @@ static void ArchiveCatalogFormats(const fs::path& base) {
     assert(!AcceptsArchiveMember(System::vs, "../Other.nes"));
     assert(AcceptsArchiveMember(System::snes, "Game.sfc") && AcceptsArchiveMember(System::snes, "Game.smc"));
     assert(!AcceptsArchiveMember(System::snes, "Game.bs") && !AcceptsArchiveMember(System::snes, "Game.st"));
+    assert(AcceptsArchiveMember(System::satellaview, "Satellaview/Memory.BS"));
+    assert(AcceptsArchiveMember(System::satellaview, "Cartridge.SFC") && AcceptsArchiveMember(System::satellaview, "Cartridge.SMC"));
+    assert(!AcceptsArchiveMember(System::satellaview, "Game.st") && !AcceptsArchiveMember(System::satellaview, "../Game.bs"));
     for (const char* invalid : {"../Outside.gb", "/Outside.gb", "Nested\\Game.gb", "Folder.gb/", "x/.hidden.gb",
                                "__MACOSX/._Game.gb", "x/__MACOSX/Game.gb"})
         assert(!AcceptsArchiveMember(System::gb, invalid));
@@ -758,6 +803,7 @@ int main(int argc, char** argv) {
     assert(!ParseConfiguration(twice, base.string()).error.empty());
     PlannedSystems(base);
     DeferredCatalogSystems(base / "deferred");
+    ClassicFirmware(base / "firmware");
     AdditionalCatalogFormats(base);
     ArchiveCatalogFormats(base);
     IncrementalProbes(base);
