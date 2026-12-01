@@ -23,18 +23,22 @@ inline OpticalDisc ProbeOpticalDisc(const std::filesystem::path& path) {
     const bool wia = extension == ".wia";
     const bool rvz = extension == ".rvz";
     const bool ciso = extension == ".ciso";
-    if (!raw && !wia && !rvz && !ciso) return OpticalDisc::unknown;
+    const bool gcz = extension == ".gcz";
+    const bool wbfs = extension == ".wbfs";
+    if (!raw && !wia && !rvz && !ciso && !gcz && !wbfs) return OpticalDisc::unknown;
 
     const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return OpticalDisc::unknown;
     struct Close { int fd; ~Close() { ::close(fd); } } close{fd};
     struct stat info{};
-    if (::fstat(fd, &info) || !S_ISREG(info.st_mode)) return OpticalDisc::unknown;
+    if (::fstat(fd, &info) || !S_ISREG(info.st_mode) || info.st_size < 0) return OpticalDisc::unknown;
+    const auto file_size = static_cast<std::uint64_t>(info.st_size);
 
-    const auto read_at = [&](auto& bytes, off_t offset) {
+    const auto read_at = [&](auto& bytes, std::uint64_t offset) {
+        if (offset > file_size || bytes.size() > file_size - offset) return false;
         for (std::size_t done = 0; done < bytes.size();) {
             const auto size = ::pread(fd, bytes.data() + done, bytes.size() - done,
-                                      offset + static_cast<off_t>(done));
+                                      static_cast<off_t>(offset + done));
             if (size < 0 && errno == EINTR) continue;
             if (size <= 0) return false;
             done += static_cast<std::size_t>(size);
@@ -42,8 +46,14 @@ inline OpticalDisc ProbeOpticalDisc(const std::filesystem::path& path) {
         return true;
     };
 
+    const auto le32 = [](const std::uint8_t* p) {
+        return std::uint32_t{p[0]} | std::uint32_t{p[1]} << 8 | std::uint32_t{p[2]} << 16 | std::uint32_t{p[3]} << 24;
+    };
+    const auto le64 = [&](const std::uint8_t* p) {
+        return std::uint64_t{le32(p)} | std::uint64_t{le32(p + 4)} << 32;
+    };
     std::array<std::uint8_t, 0x20> header{};
-    off_t offset = 0;
+    std::uint64_t offset = 0;
     if (wia || rvz) {
         std::array<std::uint8_t, 4> signature{};
         const std::array<std::uint8_t, 4> expected = wia
@@ -55,11 +65,55 @@ inline OpticalDisc ProbeOpticalDisc(const std::filesystem::path& path) {
         std::array<std::uint8_t, 9> container{};
         if (!read_at(container, 0) || container[0] != 'C' || container[1] != 'I' ||
             container[2] != 'S' || container[3] != 'O') return OpticalDisc::unknown;
-        const auto block_size = std::uint32_t{container[4]} | (std::uint32_t{container[5]} << 8) |
-                                (std::uint32_t{container[6]} << 16) | (std::uint32_t{container[7]} << 24);
+        const auto block_size = le32(container.data() + 4);
         // The first payload block contains the disc header only if virtual block zero is present.
         if (block_size < header.size() || container[8] != 1) return OpticalDisc::unknown;
         offset = 0x8000;
+    } else if (gcz) {
+        // The GCZ and WBFS block layouts are based on Porpoise-X's porpoise_disc.cpp.
+        std::array<std::uint8_t, 32> container{};
+        if (!read_at(container, 0) || le32(container.data()) != 0xb10bc001) return OpticalDisc::unknown;
+        const auto packed_size = le64(container.data() + 8);
+        const auto disc_size = le64(container.data() + 16);
+        const auto block_size = le32(container.data() + 24);
+        const auto blocks = le32(container.data() + 28);
+        if (block_size < header.size() || disc_size < header.size() || blocks == 0 ||
+            (disc_size - 1) / block_size + 1 != blocks) return OpticalDisc::unknown;
+        const auto data_offset = 32 + std::uint64_t{blocks} * (8 + 4); // offsets and block hashes
+        if (data_offset > file_size || packed_size > file_size - data_offset) return OpticalDisc::unknown;
+
+        constexpr std::uint64_t stored = std::uint64_t{1} << 63;
+        std::array<std::uint8_t, 8> pointer{};
+        if (!read_at(pointer, 32)) return OpticalDisc::unknown;
+        const auto first = le64(pointer.data());
+        // Only a stored first block exposes the disc magic without decompression.
+        if (!(first & stored)) return OpticalDisc::unknown;
+        const auto start = first & ~stored;
+        auto end = packed_size;
+        if (blocks > 1) {
+            if (!read_at(pointer, 40)) return OpticalDisc::unknown;
+            end = le64(pointer.data()) & ~stored;
+        }
+        if (end > packed_size || end < start || end - start != block_size) return OpticalDisc::unknown;
+        offset = data_offset + start;
+    } else if (wbfs) {
+        std::array<std::uint8_t, 13> container{};
+        if (!read_at(container, 0) || container[0] != 'W' || container[1] != 'B' ||
+            container[2] != 'F' || container[3] != 'S') return OpticalDisc::unknown;
+        const auto hd_shift = container[8], wbfs_shift = container[9];
+        if (hd_shift < 9 || hd_shift > 16 || wbfs_shift < 15 || wbfs_shift > 31 ||
+            wbfs_shift < hd_shift || !container[12]) return OpticalDisc::unknown;
+        const auto hd_sector = std::uint64_t{1} << hd_shift;
+        const auto wbfs_sector = std::uint64_t{1} << wbfs_shift;
+        const auto hd_sectors = std::uint32_t{container[4]} << 24 | std::uint32_t{container[5]} << 16 |
+                                std::uint32_t{container[6]} << 8 | container[7];
+        // Read only the primary file, with the first slot's map entry inside the metadata cluster.
+        if (hd_sectors * hd_sector != file_size || hd_sector + 0x102 > wbfs_sector) return OpticalDisc::unknown;
+        std::array<std::uint8_t, 2> first{};
+        if (!read_at(first, hd_sector + 0x100)) return OpticalDisc::unknown;
+        const auto cluster = std::uint64_t{first[0]} << 8 | first[1];
+        if (!cluster || cluster >= file_size / wbfs_sector) return OpticalDisc::unknown;
+        offset = cluster * wbfs_sector;
     }
     if (!read_at(header, offset)) return OpticalDisc::unknown;
     if (header[0x18] == 0x5d && header[0x19] == 0x1c && header[0x1a] == 0x9e && header[0x1b] == 0xa3)

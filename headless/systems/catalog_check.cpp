@@ -19,6 +19,7 @@
 #include "config.h"
 #include "native_firmware.h"
 #include "native_session.h"
+#include "optical_disc.h"
 #include "probe_cache.h"
 #include <algorithm>
 #include <cassert>
@@ -247,6 +248,47 @@ static void PlannedSystems(const fs::path& base) {
     assert(std::count_if(configured.roots.begin(), configured.roots.end(), [](const auto& r) { return r.system == System::ps3 && r.id == "usb"; }) == 1);
     assert(std::count_if(configured.roots.begin(), configured.roots.end(), [](const auto& r) { return r.system == System::ps2 && r.id == "default"; }) == 1);
 }
+// A GCZ with one stored block, or two independently stored blocks to exercise the next offset.
+static std::string StoredGcz(const std::string& disc_header, unsigned blocks) {
+    constexpr std::size_t block_size = 0x4000;
+    const auto data_offset = 32 + blocks * 12;
+    std::string gcz(data_offset + blocks * block_size, '\0');
+    const auto store = [&](std::size_t at, std::uint64_t value, unsigned size) {
+        for (unsigned i = 0; i < size; ++i) gcz[at + i] = static_cast<char>(value >> (8 * i));
+    };
+    store(0, 0xb10bc001, 4);
+    store(8, blocks * block_size, 8);
+    store(16, blocks * block_size, 8);
+    store(24, block_size, 4);
+    store(28, blocks, 4);
+    gcz.replace(data_offset, disc_header.size(), disc_header);
+    for (unsigned block = 0; block < blocks; ++block) {
+        store(32 + block * 8, (std::uint64_t{1} << 63) | block * block_size, 8);
+        std::uint32_t a = 1, b = 0;
+        const auto first = data_offset + block * block_size;
+        for (std::size_t i = first; i < first + block_size; ++i) {
+            a = (a + static_cast<unsigned char>(gcz[i])) % 65521;
+            b = (b + a) % 65521;
+        }
+        store(32 + blocks * 8 + block * 4, (b << 16) | a, 4);
+    }
+    return gcz;
+}
+
+static std::string FirstSlotWbfs(const std::string& disc_header) {
+    constexpr std::size_t hd_sector = 0x200, wbfs_sector = 0x100000;
+    std::string wbfs(wbfs_sector * 2, '\0');
+    wbfs.replace(0, 4, "WBFS");
+    wbfs[6] = 0x10; // File size in 512-byte sectors, big endian (0x1000).
+    wbfs[8] = 9;
+    wbfs[9] = 20;
+    wbfs[12] = 1;
+    wbfs.replace(hd_sector, disc_header.size(), disc_header);
+    wbfs[hd_sector + 0x101] = 1; // Logical block zero is at physical WBFS sector 1.
+    wbfs.replace(wbfs_sector, disc_header.size(), disc_header);
+    return wbfs;
+}
+
 static void AdditionalCatalogFormats(const fs::path& base) {
     const auto optical = base / "optical";
     const std::vector<Root> discs{{System::gamecube, "usb", optical.string()},
@@ -259,18 +301,64 @@ static void AdditionalCatalogFormats(const fs::path& base) {
     std::string rvz(0x58, '\0');
     rvz.replace(0, 4, "RVZ\x01", 4);
     Put(optical / "Wii.rvz", rvz + wii);
-    Put(optical / "Unprobed.gcz", "Compressed container");
+    std::string wia = rvz;
+    wia.replace(0, 3, "WIA");
+    Put(optical / "Cube.WIA", wia + gc);
+    std::string ciso(0x8000, '\0');
+    ciso.replace(0, 4, "CISO");
+    ciso[5] = 0x40;
+    ciso[8] = 1;
+    Put(optical / "Cube.ciso", ciso + gc);
+
+    const auto gcz_cube = StoredGcz(gc, 1);
+    const auto gcz_wii = StoredGcz(wii, 2);
+    const auto wbfs_wii = FirstSlotWbfs(wii);
+    Put(optical / "Cube.GCZ", gcz_cube);
+    Put(optical / "Wii.gcz", gcz_wii);
+    Put(optical / "Wii.WBFS", wbfs_wii);
+    assert(ProbeOpticalDisc(optical / "Cube.GCZ") == OpticalDisc::gamecube);
+    assert(ProbeOpticalDisc(optical / "Wii.gcz") == OpticalDisc::wii);
+    assert(ProbeOpticalDisc(optical / "Wii.WBFS") == OpticalDisc::wii);
+
+    auto unsupported_gcz = gcz_wii;
+    unsupported_gcz[39] = 0; // A first block marked compressed is never read as a raw header.
+    Put(optical / "Unprobed.gcz", unsupported_gcz);
+    const auto malformed = base / "optical-malformed";
+    auto gcz_outside_payload = gcz_wii;
+    gcz_outside_payload[10] = 1;
+    Put(malformed / "Outside.gcz", gcz_outside_payload);
+    Put(malformed / "Short.gcz", gcz_cube.substr(0, gcz_cube.size() - 1));
+    auto wbfs_hole = wbfs_wii;
+    wbfs_hole[0x301] = 0;
+    Put(malformed / "Hole.wbfs", wbfs_hole);
+    auto wbfs_empty = wbfs_wii;
+    wbfs_empty[12] = 0;
+    Put(malformed / "Empty.wbfs", wbfs_empty);
+    auto wbfs_bad_shift = wbfs_wii;
+    wbfs_bad_shift[9] = static_cast<char>(255);
+    Put(malformed / "Shift.wbfs", wbfs_bad_shift);
+    Put(malformed / "Split.wbfs", wbfs_wii.substr(0, wbfs_wii.size() / 2));
+    for (const auto& entry : fs::directory_iterator(malformed))
+        assert(ProbeOpticalDisc(entry.path()) == OpticalDisc::unknown);
+    assert(ProbeOpticalDisc(optical / "Unprobed.gcz") == OpticalDisc::unknown);
+
     auto scanned = Scan(discs);
-    assert(scanned.issues.empty() && scanned.games.size() == 5);
-    for (const auto& [system, file] : std::vector<std::pair<System, std::string>>{
-             {System::gamecube, "Cube.ISO"}, {System::gamecube, "Unprobed.gcz"},
-             {System::wii, "Wii.iso"}, {System::wii, "Wii.rvz"}, {System::wii, "Unprobed.gcz"}}) {
-        const auto key = Key({system, "usb", file});
-        assert(std::any_of(scanned.games.begin(), scanned.games.end(), [&](const auto& game) { return game.key == key; }));
-        assert(Resolve(key, discs));
+    using RoutedDisc = std::pair<System, std::string>;
+    const std::set<RoutedDisc> expected{{System::gamecube, "Cube.ISO"}, {System::gamecube, "Cube.WIA"},
+        {System::gamecube, "Cube.ciso"}, {System::gamecube, "Cube.GCZ"}, {System::gamecube, "Unprobed.gcz"},
+        {System::wii, "Wii.iso"}, {System::wii, "Wii.rvz"}, {System::wii, "Wii.gcz"},
+        {System::wii, "Wii.WBFS"}, {System::wii, "Unprobed.gcz"}};
+    std::set<RoutedDisc> actual;
+    assert(scanned.issues.empty() && scanned.games.size() == expected.size());
+    for (const auto& game : scanned.games) {
+        actual.emplace(game.system, fs::path(game.path).filename().string());
+        assert(Resolve(game.key, discs));
     }
+    assert(actual == expected);
     assert(!Resolve(Key({System::wii, "usb", "Cube.ISO"}), discs));
     assert(!Resolve(Key({System::gamecube, "usb", "Wii.rvz"}), discs));
+    assert(!Resolve(Key({System::wii, "usb", "Cube.GCZ"}), discs));
+    assert(!Resolve(Key({System::gamecube, "usb", "Wii.gcz"}), discs));
 
     const auto wiiu = base / "wiiu-casing";
     Put(wiiu / "Mixed/cOdE/game.rpx");
@@ -432,6 +520,14 @@ static void IncrementalProbes(const fs::path& base) {
     };
     const auto original_cache = contents(saved);
     assert(!original_cache.empty());
+    auto old_cache = original_cache;
+    old_cache.replace(0, old_cache.find('\n'), "nightshade-probes-1");
+    const auto old_path = fixture / "previous-header-probes";
+    Put(old_path, old_cache);
+    ProbeCache stale;
+    assert(!stale.load(old_path.string()));
+    assert(keys(Scan(roots, {}, &stale)) == original);
+    assert(stale.stats().hits == 0 && stale.stats().reads == 4);
     const auto alias = fixture / "linked-probes";
     fs::create_symlink(saved, alias);
     ProbeCache from_alias;
