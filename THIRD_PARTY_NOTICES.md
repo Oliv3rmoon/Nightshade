@@ -12,8 +12,9 @@ See [LICENSE](LICENSE) for the license and warranty terms.
 ## Emulator
 
 - **[Cemu](https://github.com/cemu-project/Cemu)**, MPL-2.0. The standalone
-  PowerPC interpreter diagnostic uses pinned Cemu source and the PS5 platform
-  changes recorded in `tools/wiiu-diagnostic/cemu-ps5-interpreter.patch`.
+  PowerPC interpreter and Vulkan diagnostics use pinned Cemu source and the
+  PS5 platform changes recorded in the patches under `tools/wiiu-diagnostic`.
+  The Vulkan provider adapter also retains its MPL-2.0 notice.
   Preserve the Cemu `LICENSE.txt`, file notices, and build inputs when
   distributing a diagnostic binary.
 - **[Vita3K-libretro](https://github.com/WizzardSK/vita3k-libretro)**, based on

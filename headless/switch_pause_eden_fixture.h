@@ -4,8 +4,7 @@
 
 #if !defined(PS5_NATIVE) && !defined(EDEN_PS5_OPENGL)
 #include "switch_guest_eden_fixture.h"
-#include "switch_renderer_drain.h"
-#include "switch_timing_worker.h"
+#include "switch_pause_session.h"
 #include "core/core.h"
 #include "core/hle/kernel/kernel.h"
 #include "video_core/gpu.h"
@@ -52,44 +51,17 @@ inline void CheckEdenOwnerPause(Core::System& system, RenderFixtureHold& hold) {
     if (!system.GPU().IsAsync() || system.GPU().Renderer().GetDeviceVendor() != "NULL")
         throw std::runtime_error("Switch pause fixture needs the asynchronous null renderer");
     CheckEdenDeferredComposite(system, hold);
-    Owner owner;
-    TimingWorker timing(system.CoreTiming());
-    GuestWorker guest(system.CoreTiming(), system.Kernel(), *system.Kernel().ApplicationProcess());
-    RendererDrain renderer(system.GPU());
+    Session pause(system.CoreTiming(), system.Kernel(), *system.Kernel().ApplicationProcess(), system.GPU());
     const auto move_to = [&](Intent intent, Phase target) {
         const auto deadline = Owner::Clock::now() + 1500ms;
-        owner.Request(intent);
-        while (owner.State() != target) {
+        pause.Request(intent);
+        while (pause.State() != target) {
             const auto now = Owner::Clock::now();
             if (now >= deadline) throw std::runtime_error("Switch pause fixture exceeded its probe deadline");
-            owner.Poll(now);
-            if (const auto reply = timing.Acknowledged()) owner.Acknowledge(*reply, true, now);
-            if (const auto reply = guest.Acknowledged()) owner.Acknowledge(*reply, true, now);
-            if (owner.State() != Phase::draining_renderer) renderer.Cancel();
-            if (const auto reply = renderer.Acknowledged()) owner.Acknowledge(*reply, true, now);
-            if (owner.TakeEmergencyExit())
+            pause.Tick(now);
+            if (pause.TakeEmergencyExit())
                 throw std::runtime_error("Switch pause fixture did not reach its owner state");
-            const auto command = owner.Dispatch();
-            if (!command) {
-                std::this_thread::sleep_for(1ms);
-                continue;
-            }
-            switch (command->work) {
-            case Work::suspend_guest:
-            case Work::resume_guest:
-                if (!guest.Submit(*command))
-                    throw std::runtime_error("Switch pause fixture guest worker was unavailable");
-                continue;
-            case Work::suspend_timing:
-            case Work::resume_timing:
-                if (!timing.Submit(*command))
-                    throw std::runtime_error("Switch pause fixture timing worker was unavailable");
-                continue;
-            case Work::drain_renderer:
-                if (!renderer.Submit(*command))
-                    throw std::runtime_error("Switch pause fixture renderer queue was unavailable");
-                continue;
-            }
+            if (pause.State() != target) std::this_thread::sleep_for(1ms);
         }
     };
 
@@ -98,11 +70,11 @@ inline void CheckEdenOwnerPause(Core::System& system, RenderFixtureHold& hold) {
     if (!hold.WaitForFrame()) throw std::runtime_error("Switch pause fixture could not hold the renderer worker");
     move_to(Intent::pause, Phase::draining_renderer);
     const auto waiting = system.GPU().TryCaptureSubmissionFence();
-    if (!waiting || system.GPU().SubmissionFenceReached(*waiting) || renderer.Acknowledged() || hold.Completed())
+    if (!waiting || system.GPU().SubmissionFenceReached(*waiting) || !pause.RendererWaiting() || hold.Completed())
         throw std::runtime_error("Switch pause fixture drained a held renderer submission");
-    owner.Poll(Owner::Clock::now() + Owner::kHandshakeBudget);
+    pause.Tick(Owner::Clock::now() + Owner::kHandshakeBudget);
     move_to(Intent::none, Phase::running);
-    if (renderer.Acknowledged() || hold.Completed())
+    if (pause.RendererWaiting() || hold.Completed())
         throw std::runtime_error("Switch pause fixture did not cancel the delayed renderer wait");
     hold.Release();
     std::puts("EDEN_SWITCH_RENDERER_TIMEOUT_CANCELLED");

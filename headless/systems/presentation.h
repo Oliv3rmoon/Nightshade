@@ -99,6 +99,11 @@ inline constexpr ps5::pad::ButtonMask PadMask(int button) {
         kButtonCreate, kButtonTouchPad};
     return button >= 0 && button < Eden::kPadButtons ? masks[button] : 0;
 }
+inline constexpr const char* PadButtonName(int button) {
+    constexpr const char* names[]{"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2",
+                                  "L3", "R3", "Options", "Create", "Touchpad"};
+    return button >= 0 && button < Eden::kPadButtons ? names[button] : "?";
+}
 inline std::int16_t Analog(const ps5::pad::Data& pad, unsigned index, unsigned id) {
     if (!ps5::pad::is_usable(pad) || index > RETRO_DEVICE_INDEX_ANALOG_RIGHT || id > RETRO_DEVICE_ID_ANALOG_Y) return 0;
     const auto stick = index == RETRO_DEVICE_INDEX_ANALOG_LEFT ? pad.left_stick : pad.right_stick;

@@ -83,15 +83,50 @@ async function startPage() {
   const pair = find("pair"), transfer = find("transfer"), currentFile = find("game");
   const status = find("status"), progress = find("progress"), send = find("send"), stop = find("stop");
   let pairingCode = "", session = null, current = null;
-  const request = async (path, { method = "GET", body, type, offset, signal } = {}) => {
+  const response = async (path, { method = "GET", body, type, offset, signal } = {}) => {
     const headers = { Authorization: "Bearer " + pairingCode };
     if (type) headers["Content-Type"] = type;
     if (offset !== undefined) headers["Upload-Offset"] = String(offset);
     const reply = await fetch(path, { method, body, headers, credentials: "omit", cache: "no-store",
                                       redirect: "error", signal });
-    const data = await reply.json();
-    if (!reply.ok) throw new Error(data.message || "Transfer request failed.");
-    return data;
+    if (!reply.ok) {
+      const error = await reply.json().catch(() => null);
+      throw new Error(error?.message || "Transfer request failed.");
+    }
+    return reply;
+  };
+  const request = async (path, options) => (await response(path, options)).json();
+  const showDownloads = files => {
+    const list = find("download-files"), downloadStatus = find("download-status");
+    list.replaceChildren();
+    for (const file of files) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "secondary";
+      button.textContent = file.label;
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        downloadStatus.textContent = "Downloading…";
+        try {
+          const reply = await response("/v1/download/" + file.id);
+          const url = URL.createObjectURL(await reply.blob());
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = file.name;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 30000);
+          downloadStatus.textContent = "Download started.";
+        } catch (error) {
+          downloadStatus.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      });
+      list.append(button);
+    }
+    find("downloads").hidden = files.length === 0;
   };
   const connect = async code => {
     pairingCode = code;
@@ -102,6 +137,7 @@ async function startPage() {
       transfer.hidden = false;
       find("destination").textContent = "Destination · " + session.system;
       currentFile.accept = session.extensions.join(",");
+      showDownloads(session.downloads || []);
       status.textContent = "";
     } catch (error) {
       pairingCode = "";

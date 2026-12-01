@@ -3081,8 +3081,18 @@ if(EDEN_PS5_OPENGL)
             message(FATAL_ERROR "Pinned GPU queue wait changed")
         endif()
         string(PREPEND gpu_worker "namespace VideoCore { class RendererBase; }\nnamespace Eden { bool LoadingTick(VideoCore::RendererBase&, bool idle); }\n")
+        set(pause_command_notice "")
+        set(pause_idle_wait "                    std::this_thread::sleep_for(std::chrono::milliseconds(1));\n                    continue;\n")
+        if(NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU)
+            set(PAUSE_QUEUE_INPUT "${PROJECT_SOURCE_DIR}/src/common/bounded_threadsafe_queue.h")
+            set(PAUSE_QUEUE_OUTPUT "${PORT_BUILD_DIR}/include/common/bounded_threadsafe_queue.h")
+            include("${EDEN_PORT_DIR}/switch_pause_queue.cmake")
+            string(PREPEND gpu_worker "namespace Eden { void BeforePauseGraphicsCommand(); }\n")
+            set(pause_command_notice "                Eden::BeforePauseGraphicsCommand();\n")
+            set(pause_idle_wait "                    ::Eden::Performance::Timer idle_timer(::Eden::Performance::gpu_queue_wait, 0, true);\n                    if (!state.queue.PopWaitFor(next, stop_token, std::chrono::milliseconds(4))) continue;\n")
+        endif()
         string(REPLACE "${hud_wait}"
-            "            if (Eden::LoadingTick(renderer, false)) {\n                if (!state.queue.TryPop(next)) {\n                    Eden::LoadingTick(renderer, true);\n                    std::this_thread::sleep_for(std::chrono::milliseconds(1));\n                    continue;\n                }\n            } else {\n${hud_wait}\n            }" gpu_worker "${gpu_worker}")
+            "            if (Eden::LoadingTick(renderer, false)) {\n                if (!state.queue.TryPop(next)) {\n                    Eden::LoadingTick(renderer, true);\n${pause_idle_wait}                }\n${pause_command_notice}            } else {\n${hud_wait}\n            }" gpu_worker "${gpu_worker}")
         # The overlay's GPU share reads the producer-side waits from every build, so these two
         # scopes are not development-only and pass `always` to Performance::Timer, which is
         # otherwise off outside a development build because its timers sit on hot paths. Each
@@ -3731,6 +3741,10 @@ endif()
 
 # Consume the frozen, relocatable 4.6 SDK as one complete profile.
 option(EDEN_PS5_OPENGL "Use the PS5 EGL/OpenGL frontend" OFF)
+option(NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU "Build the experimental native OpenGL Switch pause menu" OFF)
+if(NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU AND (NOT PS5_NATIVE OR NOT EDEN_PS5_OPENGL OR EDEN_GPU_PROBE))
+    message(FATAL_ERROR "The Switch pause menu requires a native graphics launcher build.")
+endif()
 if(PS5_NATIVE AND NIGHTSHADE_ENABLE_MESEN AND NOT EDEN_PS5_OPENGL)
     message(FATAL_ERROR "The Nintendo VS. System adapter requires the native OpenGL frontend. Use build-headless-native.sh --graphics.")
 endif()
@@ -3836,6 +3850,10 @@ if(EDEN_PS5_OPENGL)
     set(PS5OpenGL_DIR "${gl46}/lib/cmake/PS5OpenGL" CACHE PATH "Frozen Eden graphics SDK" FORCE)
     find_package(PS5OpenGL CONFIG REQUIRED PATHS "${gl46}/lib/cmake/PS5OpenGL" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
     target_sources(eden-headless PRIVATE "${EDEN_PORT_DIR}/graphics.cpp")
+    if(NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU)
+        target_sources(eden-headless PRIVATE "${EDEN_PORT_DIR}/switch_pause_view.cpp")
+        target_compile_definitions(eden-headless PRIVATE NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU=1)
+    endif()
     # The loading screen's shader as a string for the OpenGL window; the Vulkan HUD pass includes
     # the same two files (vulkan_hud.frag).
     file(READ "${EDEN_PORT_DIR}/loading_text.glsl" loading_wordmark)

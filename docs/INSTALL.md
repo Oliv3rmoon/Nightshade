@@ -181,6 +181,29 @@ Files in `/data/prosperoeden` that the backup doesn't have stay as they are. To 
 game's save data only, copy just its folder,
 `user/nand/user/save/0000000000000000/<profile ID>/<title ID>/`.
 
+### Importing selected data from an earlier install
+
+From a Mac or Linux computer, use `tools/import-legacy-data.py` on two local folders.
+Choose the older data folder or a copy of an earlier sandbox as the source. The destination
+is an existing local folder for the new Nightshade data. Close Nightshade before preparing
+these folders. The first run shows how many settings or files it can copy.
+
+```sh
+python3 tools/import-legacy-data.py --source ./old-data --destination ./new-data --settings
+python3 tools/import-legacy-data.py --source ./old-data --destination ./new-data --save PROFILE_ID TITLE_ID
+```
+
+For either command, add `--apply` to perform the import. Settings imports carry the supported
+audio, accessibility, controller vibration and FPS overlay preferences into a new
+`config/prosperoeden.json`. For a save, substitute the 32 hexadecimal digits of the Switch
+profile ID and the 16 hexadecimal digits of the title ID exactly as they appear in the source.
+Use the same Switch profile when opening that save in Nightshade.
+
+The tool checks for the current data layout and for an earlier sandbox containing
+`prosperoeden/` and `eden-headless-g7/user/`. When both layouts contain the selected item,
+set `--layout data` or `--layout sandbox-copy` to choose its source. It verifies the copy
+with SHA-256 before publishing it to a vacant destination path.
+
 ## Updating
 
 Close ProsperoEden first. Your settings, saves, covers and logs are in `/data/prosperoeden`, outside the app, so an update keeps them. Afterwards the About screen shows the version that is running.

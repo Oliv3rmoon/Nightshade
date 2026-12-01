@@ -1140,7 +1140,8 @@ std::vector<pe::ui::Game> EdenServices::games() {
             game.cover = CoverFor(entry.key, entry.cover, entry.system, entry.path);
             game.system = entry.system;
             game.launch_problem = SystemEngineProblem(entry.system);
-            if (game.launch_problem.empty()) game.launch_problem = Nightshade::Systems::NativeMediaProblem(entry.system, entry.path);
+            if (game.launch_problem.empty()) game.launch_problem =
+                Nightshade::Systems::NativeMediaProblem(entry.system, entry.path, entry.folder);
             if (game.launch_problem.empty() && Nightshade::Systems::NativeFirmwareRequired(entry.system, entry.path)) {
                 auto [check, inserted] = firmware_checks.try_emplace(entry.system);
                 if (inserted) check->second = Nightshade::Systems::NativeFirmwareProblem(entry.system, Eden::kDataDir, entry.path);
@@ -1323,9 +1324,12 @@ std::string EdenServices::game_launch_problem(const std::string& file) {
     if (!Eden::FilesystemAccess()) return "Console storage is not accessible. Reopen Nightshade after enabling access.";
     if (!Nightshade::Systems::IsSystemKey(file))
         return setup_.empty() ? std::string{} : SetupMessage(setup_);
-    if (const auto problem = system_settings_problem(file); !problem.empty()) return problem;
-    const auto identity = Nightshade::Systems::ParseKey(file);
-    return Nightshade::Systems::NativeSetupProblem(identity->system, Eden::kDataDir, identity->relative);
+    const auto roots = LibraryRootsSnapshot();
+    const auto game = Nightshade::Systems::Resolve(file, roots.roots);
+    if (!game) return roots.error.empty() ?
+        "This game's drive or file is unavailable. Reconnect the drive and refresh the Library." : roots.error;
+    if (const auto problem = SystemEngineProblem(game->system); !problem.empty()) return problem;
+    return Nightshade::Systems::NativeSetupProblem(game->system, Eden::kDataDir, game->path, game->folder);
 }
 
 std::string EdenServices::system_settings_problem(const std::string& file) {
@@ -1809,6 +1813,13 @@ pe::ui::PhoneTransferSession EdenServices::start_phone_transfer(Nightshade::Syst
         }
         config.certificate = Eden::ConfigFile("phone-transfer.crt");
         config.private_key = Eden::ConfigFile("phone-transfer.key");
+        config.milestones_file = Eden::LogFile("result.tsv");
+        const auto profile = CurrentProfile(user_);
+        const auto frames = Eden::ConfigFile("recent-frames");
+        for (const auto& game : Eden::LoadRecentGames()) {
+            auto frame = Nightshade::RecentFrames::Current(frames, profile, game);
+            if (!frame.empty()) config.recent_frames.push_back(std::move(frame));
+        }
         auto receiver = std::make_shared<Nightshade::PhoneTransfer::Server>(config);
         const auto url = receiver->Url();
         phone_transfer_finished_ = false;

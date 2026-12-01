@@ -11,6 +11,7 @@
 #include "core_activity.h"
 #include "hardware_gl.h"
 #include "pause_menu_access.h"
+#include "pause_menu_style.h"
 #include "assets_dir.h"
 #include "profiles.h"
 #include "recent_frames.h"
@@ -684,15 +685,15 @@ public:
         mixer.set_master_gain(preferences.mute ? 0 : preferences.volume / 100.0f);
         mapping = profile_mapping = preferences.mapping;
         menu_select = Retro::PadMask(preferences.menu_bind[Eden::menu_select]);
-        menu_select_name = PadButtonName(preferences.menu_bind[Eden::menu_select]);
+        menu_select_name = Retro::PadButtonName(preferences.menu_bind[Eden::menu_select]);
         menu_back = Retro::PadMask(preferences.menu_bind[Eden::menu_back]);
         const auto undo_button = preferences.menu_bind[Eden::menu_secondary];
         menu_undo = Retro::PadMask(undo_button);
-        menu_undo_name = PadButtonName(undo_button);
+        menu_undo_name = Retro::PadButtonName(undo_button);
         const auto mapping_button = preferences.menu_bind[Eden::menu_settings];
         menu_mapping = Retro::PadMask(mapping_button);
-        menu_mapping_name = PadButtonName(mapping_button);
-        menu_back_name = PadButtonName(preferences.menu_bind[Eden::menu_back]);
+        menu_mapping_name = Retro::PadButtonName(mapping_button);
+        menu_back_name = Retro::PadButtonName(preferences.menu_bind[Eden::menu_back]);
         vibration_enabled = preferences.vibration;
         vibration_percent = preferences.vibration_strength;
         if (!Eden::AudioOutReady() || !audio.start(mixer)) return Fail("The game audio output could not open.");
@@ -749,12 +750,7 @@ public:
         dropped_audio += frames - ring.write(stereo.data(), frames);
     }
     void PollInput() override {} // sampled once per presented frame, including while paused
-    static const char* PadButtonName(int button) {
-        constexpr const char* names[]{"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2",
-                                      "L3", "R3", "Options", "Create", "Touchpad"};
-        return button >= 0 && button < Eden::kPadButtons ? names[button] : "?";
-    }
-    const char* MappedButtonName(int game_button) const { return PadButtonName(mapping[game_button]); }
+    const char* MappedButtonName(int game_button) const { return Retro::PadButtonName(mapping[game_button]); }
     std::string CoinHint() const {
         return std::string("Left coin ") + MappedButtonName(Eden::game_zl) +
             "    Right coin " + MappedButtonName(Eden::game_zr);
@@ -969,12 +965,7 @@ public:
             else
                 list.rounded_rect(rect, radius, Color::rgb(0x16151d));
         };
-        const auto focus = [&](pe::gfx::Rect rect, float radius) {
-            if (const auto width = menu_access.FocusWidth(); width > 0)
-                list.bordered_rect(rect, radius, Color::rgb(0x301625), width, Color::rgb(0xffffff));
-            else
-                list.rounded_rect(rect, radius, Color::rgb(0x542537));
-        };
+        const auto focus = [&](pe::gfx::Rect rect, float radius) { DrawPauseFocus(list, rect, radius, menu_access); };
         enum class HelpPage { hidden, actions, game_options, system_options };
         const auto page = !paused || achievements_menu || snapshots || mapping_row ? HelpPage::hidden :
             !settings ? HelpPage::actions : option_scope == Retro::OptionScope::system ?
@@ -1091,7 +1082,7 @@ public:
                 const float y = 289 + (row - first) * 68;
                 if (row == *mapping_row) focus({350, y, 1220, 60}, 10);
                 text(game_buttons[row], 375, y + 39, 25, 0xffffff, 660);
-                text(PadButtonName(mapping[row]), 1065, y + 39, 24, 0xa4e1c8, 465);
+                text(Retro::PadButtonName(mapping[row]), 1065, y + 39, 24, 0xa4e1c8, 465);
             }
             text("Left or Right to change", 360, 782, 22, 0xc9c3d1, 290);
             text(std::string(menu_undo_name) + " restores profile defaults", 670, 782, 22, 0xc9c3d1, 600);
@@ -1143,9 +1134,7 @@ public:
             if (!shortcuts.empty()) text(shortcuts, 360, 842, 21, 0xc9c3d1, 1190);
             if (!notice.empty()) text(notice, 360, 934, 20, 0xffb46c, 1190);
         } else if (paused) {
-            list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.82f)));
-            panel({400, 155, 1120, 770}, 24);
-            text("NIGHTSHADE", 470, 220, 22, 0xef5275);
+            DrawPauseShell(list, font, font_texture, name, menu_access);
             if (saving) text("Saving game...", 1040, 220, 22, 0xa4e1c8, 410);
             else if (!launch_failed) {
                 switch (session.SaveStatus()) {
@@ -1155,7 +1144,6 @@ public:
                 case Retro::SaveReadiness::failed: text("Last game save failed", 1040, 220, 22, 0xffb46c, 410); break;
                 }
             }
-            text(name, 470, 280, 32, 0xffffff, 980);
             const bool save_states = SupportsSaveStates() && session.AllowsSaveStates();
             std::vector<PauseRow> rows;
             if (launch_failed) rows = {
@@ -1741,7 +1729,8 @@ std::string RunNativeSession(const std::string& key, bool settings_only, std::op
     const auto game = Resolve(key, roots.roots);
     if (!game) return roots.error.empty() ?
         "This game's drive or file is unavailable. Reconnect the drive and refresh the Library." : roots.error;
-    const auto setup_problem = settings_only ? std::string{} : NativeSetupProblem(game->system, Eden::kDataDir, game->path);
+    const auto setup_problem = settings_only ? std::string{} :
+        NativeSetupProblem(game->system, Eden::kDataDir, game->path, game->folder);
     if (!setup_problem.empty()) return setup_problem;
     // Never save under a generated-but-unpersisted profile ID.
     const auto profiles = Eden::Profiles::Read();

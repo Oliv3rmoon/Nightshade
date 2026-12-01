@@ -56,4 +56,6 @@ with tempfile.TemporaryDirectory() as scratch:
     result = subprocess.run([str(conversation)], capture_output=True, text=True, timeout=300)
     sys.stdout.write(result.stdout)
     sys.stderr.write(result.stderr)
-    sys.exit(result.returncode)
+    if result.returncode != 0:
+        sys.exit(result.returncode)
+subprocess.run([sys.executable, '-B', root / 'tools/check-release-transaction.py'], check=True)

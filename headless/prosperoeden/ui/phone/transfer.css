@@ -12,8 +12,10 @@ main { margin: auto; width: min(100%, 32rem); padding: clamp(1.5rem, 6vw, 2.5rem
 .brand { color: #f787a2; font-weight: 650; margin: 0; }
 h1 { margin: .4rem 0 .7rem; letter-spacing: -.03em; font-size: clamp(2rem, 9vw, 3rem); }
 p { line-height: 1.55; }
-#destination, #status { color: var(--muted); overflow-wrap: anywhere; }
+#destination, #status, #download-status { color: var(--muted); overflow-wrap: anywhere; }
 #status { min-height: 1.55em; margin-bottom: 0; }
+#downloads { border-top: 1px solid #4a313d; margin-top: 1rem; }
+#download-status { margin-bottom: 0; }
 form { display: grid; gap: .75rem; margin-top: 1.5rem; }
 [hidden] { display: none !important; }
 label { font-weight: 600; }

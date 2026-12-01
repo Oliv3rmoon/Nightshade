@@ -27,6 +27,8 @@ public:
         fence_.reset();
     }
 
+    bool Waiting() const { return pending_.has_value(); }
+
     std::optional<Command> Acknowledged() {
         if (!pending_) return {};
         if (!fence_) fence_ = gpu_.TryCaptureSubmissionFence();

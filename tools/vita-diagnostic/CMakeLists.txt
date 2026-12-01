@@ -7,3 +7,8 @@ add_executable(ripple_lights ripple_lights.c)
 target_link_libraries(ripple_lights PRIVATE SceDisplay_stub SceCtrl_stub SceSysmem_stub SceProcessmgr_stub)
 vita_create_self(eboot.bin ripple_lights)
 vita_create_vpk(ripple-lights.vpk NSHD00034 eboot.bin NAME "Ripple Lights" VERSION "01.00")
+
+add_executable(pulse_beacon pulse_beacon.c)
+target_link_libraries(pulse_beacon PRIVATE SceAudio_stub SceDisplay_stub SceCtrl_stub SceSysmem_stub SceProcessmgr_stub)
+vita_create_self(pulse-beacon.bin pulse_beacon)
+vita_create_vpk(pulse-beacon.vpk NSHD00035 pulse-beacon.bin NAME "Pulse Beacon" VERSION "01.00")

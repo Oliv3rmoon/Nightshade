@@ -32,6 +32,9 @@
 #include "core/frontend/graphics_context.h"
 #include "core/perf_stats.h"
 #include "video_core/renderer_base.h"
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+#include "switch_pause_view.h"
+#endif
 
 // Match the SDK native application's shim: Mesa's C TLS is initialized by
 // compiler-rt; it has no additional C++ per-thread initializer.
@@ -242,8 +245,15 @@ thread_local Context* current_window_context{};
 class Context final : public Core::Frontend::GraphicsContext {
 public:
     Context(EGLDisplay d, EGLConfig config, EGLSurface s, EGLContext share,
-            std::atomic<bool>* owner, Core::System* system_)
-        : display(d), surface(s), window_owner(owner), system(system_) {
+            std::atomic<bool>* owner, Core::System* system_
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+            , SwitchPause::MenuSurface* pause
+#endif
+            ) : display(d), surface(s), window_owner(owner), system(system_)
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+            , pause_menu(pause)
+#endif
+    {
         constexpr EGLint attributes[]{EGL_CONTEXT_MAJOR_VERSION_KHR, 4,
             EGL_CONTEXT_MINOR_VERSION_KHR, 6, EGL_CONTEXT_OPENGL_PROFILE_MASK_KHR,
             EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT_KHR, EGL_NONE};
@@ -262,6 +272,10 @@ public:
     ~Context() override {
         if (hud_context != EGL_NO_CONTEXT) {
             Cleanup(eglMakeCurrent(display, surface, surface, hud_context), "HUD cleanup current");
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+            pause_view.reset();
+            if (pause_fence) glDeleteSync(pause_fence);
+#endif
             glDeleteProgram(hud_program);
             glDeleteVertexArrays(1, &hud_vao);
             glDeleteProgram(loading_program);
@@ -290,6 +304,9 @@ public:
                 "release current context");
     }
     void SwapBuffers() override {
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+        if (!loading && pause_menu && pause_menu->Request()) return;
+#endif
         const auto now = Now();
         if (loading && !startup_gate.Ready(now)
         ) {
@@ -387,7 +404,82 @@ public:
         if (loading_pace.Due(Now(), idle)) PresentLoading();
         return true;
     }
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+    bool PauseTick(bool idle) {
+        if (!pause_menu || !pause_menu->enabled || loading) return false;
+        const auto request = pause_menu->Request();
+        if (!request) {
+            DiscardPauseFence();
+            pause_ticket = 0;
+            // These sessions also poll an empty queue while running. A pause
+            // can then be presented after every guest producer stops submitting.
+            return true;
+        }
+        if (!idle) return true;
+        const auto ticket = SwitchPause::MenuSurface::Ticket(request);
+        if (pause_ticket != ticket) {
+            DiscardPauseFence();
+            pause_ticket = ticket;
+        }
+        const auto fail = [&] {
+            DiscardPauseFence();
+            pause_menu->Report(request, SwitchPause::MenuSurface::Result::failed);
+            return true;
+        };
+        // The queue drain covers submitted commands. This fence covers their work
+        // on the GL device before the HUD context can touch the surface.
+        if (!pause_ready) {
+            if (!pause_fence) {
+                pause_fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+                if (!pause_fence) return fail();
+                glFlush();
+            }
+            const auto result = glClientWaitSync(pause_fence, 0, 0);
+            if (result == GL_WAIT_FAILED) return fail();
+            if (result == GL_TIMEOUT_EXPIRED) return true;
+            glDeleteSync(pause_fence);
+            pause_fence = nullptr;
+            pause_ready = true;
+        }
+        const auto now = Now();
+        if (last_pause_request == request && now < next_pause_draw) return true;
+        if (pause_menu->Request() != request) return true;
+        if (!eglMakeCurrent(display, surface, surface, hud_context)) return fail();
+        bool ready = false;
+        try {
+            if (!pause_view) {
+                auto view = std::make_unique<SwitchPause::View>();
+                if (view->Open(pause_menu->font_path)) pause_view = std::move(view);
+            }
+            EGLint width = 0, height = 0;
+            ready = pause_view && eglQuerySurface(display, surface, EGL_WIDTH, &width) &&
+                eglQuerySurface(display, surface, EGL_HEIGHT, &height) &&
+                pause_view->Draw(*pause_menu, SwitchPause::MenuSurface::Choice(request), width, height) &&
+                eglSwapBuffers(display, surface);
+        } catch (...) {
+            ready = false;
+        }
+        Check(eglMakeCurrent(display, surface, surface, context), "pause restore");
+        if (!ready) return fail();
+        last_pause_request = request;
+        next_pause_draw = now + 1.0 / 30.0;
+        pause_menu->Report(request, SwitchPause::MenuSurface::Result::shown);
+        return true;
+    }
+
+    void BeforePauseGraphicsCommand() {
+        if (pause_menu && pause_menu->Request()) DiscardPauseFence();
+    }
+#endif
 private:
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+    void DiscardPauseFence() {
+        if (pause_fence) glDeleteSync(pause_fence);
+        pause_fence = nullptr;
+        pause_ready = false;
+    }
+
+#endif
     static double Now() {
         return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
@@ -594,6 +686,14 @@ private:
     bool swap_interval_set{};
     Core::System* system{};
     double last_stats{}, speed_percent{100.0};
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+    SwitchPause::MenuSurface* pause_menu{};
+    std::unique_ptr<SwitchPause::View> pause_view;
+    GLsync pause_fence{};
+    std::uint64_t pause_ticket{}, last_pause_request{};
+    double next_pause_draw{};
+    bool pause_ready{};
+#endif
 };
 }
 void ToggleHud() {
@@ -634,6 +734,9 @@ void WatchStart(bool idle) {
 }
 // idle: the GPU thread has no game commands waiting (hud.h, LoadingPace).
 bool LoadingTick(VideoCore::RendererBase& renderer, bool idle) {
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+    if (current_window_context && current_window_context->PauseTick(idle)) return true;
+#endif
 #ifdef EDEN_PS5_VULKAN
     if (vulkan_loading) {
         WatchStart(idle);
@@ -654,6 +757,11 @@ bool LoadingTick(VideoCore::RendererBase& renderer, bool idle) {
     if (loading) WatchStart(idle);
     return loading;
 }
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+void BeforePauseGraphicsCommand() {
+    if (current_window_context) current_window_context->BeforePauseGraphicsCommand();
+}
+#endif
 GraphicsWindow::GraphicsWindow(bool use_vulkan) : vulkan(use_vulkan) {
     vulkan_loading = vulkan;
     vulkan_loading_start = -1;
@@ -890,7 +998,11 @@ std::unique_ptr<Core::Frontend::GraphicsContext> GraphicsWindow::CreateSharedCon
     const bool owns_window = !window_context.exchange(true);
     try {
         return std::make_unique<Context>(display, config, owns_window ? surface : EGL_NO_SURFACE,
-                                         root, owns_window ? &window_context : nullptr, system);
+                                         root, owns_window ? &window_context : nullptr, system
+#ifdef NIGHTSHADE_ENABLE_SWITCH_PAUSE_MENU
+                                         , owns_window ? &pause_menu : nullptr
+#endif
+                                         );
     } catch (...) {
         if (owns_window) window_context = false;
         throw;

@@ -16,6 +16,7 @@
 #include "button_mapping.h"
 #include "pad_haptics.h"
 #include "ps5_pad.hpp"
+#include "switch_pause_menu.h"
 
 namespace Eden {
 // The PS5 controllers as the "virtual_gamepad" input engine that Eden binds every guest
@@ -79,6 +80,9 @@ public:
     bool Poll();
     bool TakeReturnToMenu() { return return_to_menu.exchange(false); }
     bool TakeHudToggle() { return hud_toggle.exchange(false); }
+    // Called by the same owner as Poll. Modal presses belong to Player 1.
+    void CaptureMenu(bool active);
+    std::uint32_t TakeMenuPresses() { return slots[0].pause_menu.TakePressed(); }
     // Players with a controller (bit per player), and those whose controller came or went.
     unsigned ConnectedPlayers() const { return connected_players.load(); }
     unsigned TakeConnectionChanges() { return connection_changes.exchange(0); }
@@ -108,6 +112,7 @@ private:
         std::unique_ptr<HapticStream> haptics;
         HapticStream::Stats last_haptic_stats;
         u32 last_buttons = 0;
+        SwitchPause::MenuInput pause_menu;
         u64 last_motion_us = 0;
         // The touchpad as a game button (the guest's Minus unless mapped otherwise), see Consume.
         bool touch_chord = false;  // this press was part of a shortcut
@@ -134,6 +139,7 @@ private:
     std::array<Slot, kMaxPlayers> slots{};
     std::array<std::atomic<Grip>, kMaxPlayers> grips{};
     bool owns_user_service = false;
+    bool menu_captured = false;
     std::atomic<bool> return_to_menu = false;
     std::atomic<bool> hud_toggle = false;
     std::atomic<unsigned> connected_players = 0;
