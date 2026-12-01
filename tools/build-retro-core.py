@@ -34,6 +34,16 @@ def link_static_exports(inputs, export_file, output):
     require_no_common_symbols(inputs, "llvm-nm-18", "Static core inputs")
     subprocess.run(["ld.lld-18", "-r", *["--undefined=" + name for name in exports],
                     "--start-group", *map(str, inputs), "--end-group", "-o", str(output)], check=True)
+    defined = subprocess.check_output(["llvm-nm-18", "--defined-only", "--extern-only", str(output)], text=True)
+    retro_symbols = {line.split()[-1] for line in defined.splitlines()
+                     if line.split() and line.split()[-1].startswith("retro_")}
+    public = set(exports)
+    if not public.issubset(retro_symbols):
+        raise SystemExit("Static archive closure is missing declared libretro exports")
+    # libretro-common also defines retro_* helpers used inside the core.
+    internal = sorted(retro_symbols - public)
+    if internal:
+        subprocess.run(["llvm-objcopy-18", *["--localize-symbol=" + name for name in internal], str(output)], check=True)
     return output
 
 

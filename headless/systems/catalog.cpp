@@ -4,6 +4,7 @@
 #include "directory_fd.h"
 #include "frontend_media.h"
 #include "homebrew_3ds_exec.h"
+#include "homebrew_gamecube.h"
 #include "homebrew_vita.h"
 #include "homebrew_wiiu.h"
 #include "optical_disc.h"
@@ -245,11 +246,15 @@ std::optional<Game> Inspect(const Root& root, const fs::path& base, const fs::pa
         if (!(use_cache ? cache->matches(root.system, path_text, matches) : matches())) return {};
     }
     if (!result.folder && (root.system == System::gamecube || root.system == System::wii)) {
-        const auto matches = [&] {
-            const auto disc = ProbeOpticalDisc(path);
-            return root.system == System::gamecube ? disc != OpticalDisc::wii : disc != OpticalDisc::gamecube;
-        };
-        if (!(use_cache ? cache->matches(root.system, path_text, matches) : matches())) return {};
+        if (root.system == System::gamecube && Extension(relative.filename().string()) == "dol") {
+            if (!HomebrewGameCube::ReadDolHeader(path)) return {};
+        } else {
+            const auto matches = [&] {
+                const auto disc = ProbeOpticalDisc(path);
+                return root.system == System::gamecube ? disc != OpticalDisc::wii : disc != OpticalDisc::gamecube;
+            };
+            if (!(use_cache ? cache->matches(root.system, path_text, matches) : matches())) return {};
+        }
     }
     result.key = Key({root.system, root.id, relative.generic_string()});
     if (result.key.empty()) return {};

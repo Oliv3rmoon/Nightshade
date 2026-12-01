@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <thread>
 
 namespace fs = std::filesystem;
@@ -22,11 +23,15 @@ struct Diagnostic {
     std::string_view core, revision, key, extension;
     unsigned width, height, button;
     std::array<int, 3> idle_color, pressed_color;
+    std::optional<std::array<int, 3>> second_idle_color = {};
 };
 constexpr Diagnostic vita{"vita3k", "5ca83a84", "nightshade-system:psvita:test:ripple-lights.vpk", ".vpk",
                           960, 544, RETRO_DEVICE_ID_JOYPAD_B, {30, 88, 189}, {239, 184, 32}};
 constexpr Diagnostic wiiu{"cemu", "58c6bf77", "nightshade-system:wiiu:test:prism-crossing.rpx", ".rpx",
                           1280, 720, RETRO_DEVICE_ID_JOYPAD_A, {35, 108, 210}, {244, 153, 50}};
+constexpr Diagnostic gamecube{"dolphin", "09b3ef04d0", "nightshade-system:gamecube:test:lumen-ferry.dol", ".dol",
+                              640, 528, RETRO_DEVICE_ID_JOYPAD_A, {254, 0, 0}, {0, 128, 1},
+                              std::array{254, 254, 254}};
 struct TestHost final : Host {
     explicit TestHost(const Diagnostic& fixture) : fixture(fixture) {}
     const Diagnostic& fixture;
@@ -63,7 +68,9 @@ struct TestHost final : Host {
         glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previous_pack);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, graphics.Framebuffer());
-        for (unsigned y : {height / 3, height * 2 / 3}) {
+        unsigned idle_pixels = 0, pressed_pixels = 0;
+        const bool split = fixture.second_idle_color.has_value();
+        for (const unsigned y : {height / (split ? 4 : 3), split ? height * 3 / 4 : height * 2 / 3}) {
             std::array<unsigned char, 4> pixel{};
             const unsigned x = fixture.core == "vita3k" ? width / 8 : width / 2;
             glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
@@ -71,12 +78,18 @@ struct TestHost final : Host {
                 return std::max({std::abs(pixel[0] - color[0]), std::abs(pixel[1] - color[1]),
                                  std::abs(pixel[2] - color[2])}) < 8;
             };
-            if (near(fixture.idle_color)) {
-                if (pressed) ++released;
-                else ++idle;
-            }
-            if (near(fixture.pressed_color)) ++pressed;
+            const auto& idle_color = fixture.second_idle_color && y > height / 2 ?
+                                     *fixture.second_idle_color : fixture.idle_color;
+            if (near(idle_color)) ++idle_pixels;
+            if (near(fixture.pressed_color)) ++pressed_pixels;
         }
+        if (fixture.second_idle_color) {
+            idle_pixels = idle_pixels == 2;
+            pressed_pixels = pressed_pixels == 2;
+        }
+        if (pressed) released += idle_pixels;
+        else idle += idle_pixels;
+        pressed += pressed_pixels;
         glBindFramebuffer(GL_READ_FRAMEBUFFER, previous);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, previous_pack);
         assert(glGetError() == GL_NO_ERROR);
@@ -92,7 +105,8 @@ std::string Read(const fs::path& path) {
 
 int main(int argc, char** argv) {
     assert(argc == 5);
-    const auto& fixture = std::string_view(argv[4]) == vita.core ? vita : wiiu;
+    const std::string_view core(argv[4]);
+    const auto& fixture = core == vita.core ? vita : core == wiiu.core ? wiiu : gamecube;
     assert(fixture.core == argv[4]);
     const fs::path base = argv[2], original = argv[3];
     const auto original_bytes = Read(original);
@@ -149,6 +163,17 @@ int main(int argc, char** argv) {
     auto invalid = launch;
     invalid.game_path = malformed.string();
     assert(!session.Open(api, invalid));
+    if (fixture.core == gamecube.core) {
+        invalid = launch;
+        invalid.game_key = "nightshade-system:wii:test:lumen-ferry.dol";
+        assert(!session.Open(api, invalid));
+        invalid = launch;
+        const auto disc = base / "lumen-ferry.iso";
+        std::ofstream(disc, std::ios::binary) << original_bytes;
+        invalid.game_path = disc.string();
+        invalid.game_key = "nightshade-system:gamecube:test:lumen-ferry.iso";
+        assert(!session.Open(api, invalid));
+    }
     assert(!session.OpenForContinue(api, launch));
     assert(!session.InspectSnapshotIdentity(api, launch));
     assert(std::distance(fs::directory_iterator(saves), fs::directory_iterator()) == 1);
@@ -157,15 +182,18 @@ int main(int argc, char** argv) {
     assert(!session.AllowsSaveStates() && session.SaveStatus() == SaveReadiness::unavailable);
     assert(session.AV().geometry.base_width == fixture.width && session.AV().geometry.base_height == fixture.height);
     check_frontend();
+    // Dolphin sends duplicate frames until the display changes. One frame with
+    // both expected color bands is enough to activate or release the controller.
+    const unsigned observations = fixture.second_idle_color ? 1 : 2;
     for (unsigned tick = 0; tick < 240 && !host.released; ++tick) {
-        host.button_pressed = host.idle >= 2 && host.pressed < 2;
+        host.button_pressed = host.idle >= observations && host.pressed < observations;
         assert(session.Run());
         check_frontend();
         std::this_thread::sleep_for(std::chrono::milliseconds(12));
     }
-    std::cout << fixture.core << " hardware frames=" << host.frames << " idle=" << host.idle << " pressed=" << host.pressed
+    std::cerr << fixture.core << " hardware frames=" << host.frames << " idle=" << host.idle << " pressed=" << host.pressed
               << " released=" << host.released << " polls=" << host.polls << '\n';
-    assert(host.idle >= 2 && host.pressed >= 2 && host.released && host.polls);
+    assert(host.idle >= observations && host.pressed >= observations && host.released && host.polls);
     assert(session.SaveRamForExit());
     assert(session.Close());
     check_frontend();

@@ -513,6 +513,31 @@ EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-se
   --wiiu-wuhb build/wiiu-diagnostic/prism-crossing.wuhb
 ```
 
+### GameCube homebrew host assessment
+
+The Library recognizes standalone GameCube `.dol` programs. A Linux x86_64 test
+runs the original Lumen Ferry diagnostic through Nightshade's libretro Session.
+The test uses a copied DOL, temporary emulator storage, and the Cached
+Interpreter with fast memory disabled. Native PS5 playback remains planned.
+
+Build the diagnostic with [devkitPPC, libogc and gamecube-tools](https://devkitpro.org/wiki/Getting_Started).
+
+```sh
+make -C tools/gamecube-diagnostic
+```
+
+Use Mesa EGL/OpenGL development libraries, `libXi.so.6`, `libusb-1.0.so.0`, and
+the Linux x86_64 [Dolphin libretro build](https://buildbot.libretro.com/nightly/linux/x86_64/latest/)
+from [core commit `09b3ef04d0`](https://github.com/libretro/dolphin/tree/09b3ef04d08adc0b57ddc8a52e6366f95cf9de06).
+The test checks that the core binary's SHA-256 is
+`5b57b03eaefd1d69ca28fa35e3cf3971d96bfb67cc25f207e5ccc206e4531a34`.
+If running in a container, allocate at least 256 MiB of shared memory for Dolphin.
+
+```sh
+EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-session.py \
+  /path/to/dolphin_libretro.so --core-id dolphin --gamecube-dol build/gamecube-diagnostic/lumen-ferry.dol
+```
+
 ## Host tools
 
 `make toolchain` checks them: `clang-18`, `lld-18` and the LLVM 18 tools, `cmake`, `ninja`,

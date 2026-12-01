@@ -24,7 +24,7 @@ checks = {"fceumm": "retro_nes_check.cpp", "bsnes": "retro_snes_check.cpp", "mgb
           "mednafen_pce": "retro_pce_check.cpp", "gw": "retro_gw_check.cpp", "blastem": "retro_genesis_check.cpp",
           "geolith": "retro_neogeo_check.cpp", "mednafen_saturn": "retro_saturn_check.cpp",
           "ppsspp": "retro_psp_check.cpp", "azahar": "retro_azahar_check.cpp", "vita3k": "retro_gl_homebrew_check.cpp",
-          "cemu": "retro_gl_homebrew_check.cpp"}
+          "cemu": "retro_gl_homebrew_check.cpp", "dolphin": "retro_gl_homebrew_check.cpp"}
 parser.add_argument("--core-id", choices=checks, default="mgba")
 parser.add_argument("--host-architecture", choices=["arm64", "x86_64"],
                     help="Compile the macOS session check for this core architecture")
@@ -39,6 +39,7 @@ parser.add_argument("--psp-pbp", type=Path, help="original PBP generated with th
 parser.add_argument("--vita-vpk", type=Path, help="original Ripple Lights VPK from tools/vita-diagnostic")
 parser.add_argument("--wiiu-rpx", type=Path, help="original Prism Crossing RPX from tools/wiiu-diagnostic")
 parser.add_argument("--wiiu-wuhb", type=Path, help="original Prism Crossing WUHB from tools/wiiu-diagnostic")
+parser.add_argument("--gamecube-dol", type=Path, help="original Lumen Ferry DOL from tools/gamecube-diagnostic")
 args = parser.parse_args()
 if args.host_architecture and sys.platform != "darwin":
     parser.error("--host-architecture is only supported on macOS")
@@ -50,7 +51,8 @@ if args.psp_pbp and (not args.psp_elf or not args.psp_pbp.is_file()):
     parser.error("--psp-pbp requires the original --psp-elf fixture and an existing PBP")
 if args.wiiu_wuhb and (args.core_id != "cemu" or not args.wiiu_wuhb.is_file()):
     parser.error("--wiiu-wuhb requires an existing WUHB and the Wii U RPX fixture")
-gl_diagnostic = {"vita3k": ("--vita-vpk", args.vita_vpk), "cemu": ("--wiiu-rpx", args.wiiu_rpx)}
+gl_diagnostic = {"vita3k": ("--vita-vpk", args.vita_vpk), "cemu": ("--wiiu-rpx", args.wiiu_rpx),
+                 "dolphin": ("--gamecube-dol", args.gamecube_dol)}
 for core_id, (flag, path) in gl_diagnostic.items():
     if args.core_id == core_id and (sys.platform != "linux" or not path or not path.is_file()):
         parser.error(f"--core-id {core_id} requires Linux EGL and the original {flag} fixture")
@@ -65,6 +67,7 @@ if not args.core.is_file():
 gl_binary_sha256 = {
     "vita3k": "57bc903874c63b630b0e28ea4ca564b8915c52a431e188333551a8a7c03db279",
     "cemu": "b4209ab7648bab2f79a52efd114ef45ed006fbfe2fd1e3cd38fbb6645c8e6c99",
+    "dolphin": "5b57b03eaefd1d69ca28fa35e3cf3971d96bfb67cc25f207e5ccc206e4531a34",
 }
 if args.core_id in gl_binary_sha256:
     if hashlib.sha256(args.core.read_bytes()).hexdigest() != gl_binary_sha256[args.core_id]:

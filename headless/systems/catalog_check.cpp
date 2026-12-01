@@ -474,6 +474,18 @@ static void AdditionalCatalogFormats(const fs::path& base) {
     wii.replace(0x18, 4, "\x5d\x1c\x9e\xa3", 4);
     Put(optical / "Cube.ISO", gc);
     Put(optical / "Wii.iso", wii);
+    std::string dol(0x108, '\0');
+    dol.replace(0, 4, "\x00\x00\x01\x00", 4);
+    dol.replace(0x48, 4, "\x80\x00\x31\x00", 4);
+    dol.replace(0x90, 4, "\x00\x00\x00\x08", 4);
+    dol.replace(0xe0, 4, "\x80\x00\x31\x00", 4);
+    Put(optical / "Homebrew.DOL", dol);
+    Put(optical / "Truncated.dol", dol.substr(0, dol.size() - 1));
+    auto overlapping_dol = dol;
+    overlapping_dol.replace(0x04, 4, "\x00\x00\x01\x04", 4);
+    overlapping_dol.replace(0x4c, 4, "\x80\x00\x31\x04", 4);
+    overlapping_dol.replace(0x94, 4, "\x00\x00\x00\x04", 4);
+    Put(optical / "Overlapping.dol", overlapping_dol);
     std::string rvz(0x58, '\0');
     rvz.replace(0, 4, "RVZ\x01", 4);
     Put(optical / "Wii.rvz", rvz + wii);
@@ -537,7 +549,7 @@ static void AdditionalCatalogFormats(const fs::path& base) {
     using RoutedDisc = std::pair<System, std::string>;
     const std::set<RoutedDisc> expected{{System::gamecube, "Cube.ISO"}, {System::gamecube, "Cube.WIA"},
         {System::gamecube, "Cube.ciso"}, {System::gamecube, "Cube.GCZ"}, {System::gamecube, "Compressed Cube.gcz"},
-        {System::gamecube, "Unprobed.gcz"},
+        {System::gamecube, "Unprobed.gcz"}, {System::gamecube, "Homebrew.DOL"},
         {System::wii, "Wii.iso"}, {System::wii, "Wii.rvz"}, {System::wii, "Wii.gcz"},
         {System::wii, "Compressed Wii.gcz"}, {System::wii, "Wii.WBFS"}, {System::wii, "Unprobed.gcz"}};
     std::set<RoutedDisc> actual;
@@ -547,6 +559,10 @@ static void AdditionalCatalogFormats(const fs::path& base) {
         assert(Resolve(game.key, discs));
     }
     assert(actual == expected);
+    assert(Resolve(Key({System::gamecube, "usb", "Homebrew.DOL"}), discs)->format == "DOL");
+    assert(!Resolve(Key({System::wii, "usb", "Homebrew.DOL"}), discs));
+    assert(!Resolve(Key({System::gamecube, "usb", "Truncated.dol"}), discs));
+    assert(!Resolve(Key({System::gamecube, "usb", "Overlapping.dol"}), discs));
     assert(!Resolve(Key({System::wii, "usb", "Cube.ISO"}), discs));
     assert(!Resolve(Key({System::gamecube, "usb", "Wii.rvz"}), discs));
     assert(!Resolve(Key({System::wii, "usb", "Cube.GCZ"}), discs));
