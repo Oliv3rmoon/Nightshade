@@ -15,6 +15,7 @@
 #include "pe/gfx/system_fonts.hpp"
 #include "pe/ui/launcher.hpp"
 #include "pe/ui/compatibility_prompt.hpp"
+#include "pe/ui/runtime_launcher.hpp"
 #include "pe/ui/video_profiles.hpp"
 #include "../../cover_art.h"
 #include "../../game_collections_store.h"
@@ -1898,8 +1899,21 @@ void check_continue(Stage& stage) {
     if (!open()) return;
     stage.press({Key::square});
     stage.wait(0.8f);
-    if (expect(stage.launcher->selected_game().empty(), "there was no saved frame to resume"))
-        std::puts("PASS: Continue renders both choices, resumes only on request, offers Play after failure, and preserves Switch and disconnected history");
+    if (!expect(stage.launcher->selected_game().empty(), "there was no saved frame to resume")) return;
+    services.recent_frame_resumable = true;
+    for (const auto key : {Key::cross, Key::square}) {
+        pe::ui::RuntimeLauncher runtime(services, stage.textures, stage.fonts, stage.batch, false,
+                                        stage.output + "/continue-runtime");
+        for (int frame = 0; frame < 60; ++frame) runtime.update(1.0f / 60.0f);
+        runtime.press(Key::l1);
+        for (int frame = 0; frame < 48; ++frame) runtime.update(1.0f / 60.0f);
+        runtime.press(key);
+        for (int frame = 0; frame < 60; ++frame) runtime.update(1.0f / 60.0f);
+        if (!expect(runtime.done() && runtime.selected_game() == classic.file &&
+                        runtime.frame_resume_requested() == (key == Key::square),
+                    "the native runtime launcher did not forward the built-in launch choice")) return;
+    }
+    std::puts("PASS: Continue renders Play and Resume, forwards native launch intent, offers Play after failure, and preserves Switch and disconnected history");
 }
 
 void check_collections(Stage& stage) {

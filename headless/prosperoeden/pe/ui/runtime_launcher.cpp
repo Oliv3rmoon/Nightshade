@@ -819,6 +819,9 @@ bool RuntimeLauncher::done()const{
 }
 const std::string& RuntimeLauncher::selected_game()const{return impl_->builtin?impl_->builtin->selected_game():impl_->selected;}
 bool RuntimeLauncher::system_settings_requested()const{return impl_->builtin && impl_->builtin->system_settings_requested();}
+bool RuntimeLauncher::frame_resume_requested() const {
+    return impl_->builtin && impl_->builtin->frame_resume_requested();
+}
 void RuntimeLauncher::set_font_texture(std::uint32_t t){impl_->fonts.texture=t;if(impl_->builtin)impl_->builtin->set_font_texture(t);}
 void RuntimeLauncher::release_pack_textures(){if(impl_->retained_update_view)impl_->abandon_update_view("Display resources changed during update");impl_->release_textures();}
 bool RuntimeLauncher::reload_pack_textures(){try{if(impl_->pack)impl_->load_textures(*impl_->pack);return true;}catch(const std::exception& e){impl_->last_error=e.what();impl_->fallback();return false;}}
