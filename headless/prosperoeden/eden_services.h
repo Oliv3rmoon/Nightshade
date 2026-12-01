@@ -24,6 +24,7 @@
 #include <vector>
 
 namespace Nightshade::AutomaticCovers { class Worker; }
+namespace Nightshade::PhoneTransfer { class Server; }
 
 class EdenServices final : public pe::ui::Services {
 public:
@@ -100,6 +101,9 @@ public:
     std::string games_folder() override;
     int filesystem_access() override;
     pe::ui::SystemSetup system_setup(Nightshade::Systems::System system) override;
+    bool phone_transfer_available() override { return phone_transfer_configured_; }
+    pe::ui::PhoneTransferSession start_phone_transfer(Nightshade::Systems::System, const std::string&) override;
+    void stop_phone_transfer() override;
     std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System system) override;
     Nightshade::Systems::DiscoveryResult discover_game_folders(
         Nightshade::Systems::System system, const std::string& directory, const std::atomic<bool>& stop) override;
@@ -194,6 +198,10 @@ private:
     std::string CoverFor(const std::string& file, const std::string& local,
                          Nightshade::Systems::System system, const std::string& path, std::uint64_t title_id = 0);
     std::unique_ptr<Nightshade::AutomaticCovers::Worker> automatic_covers_;
+    bool phone_transfer_configured_ = false;
+    std::atomic<bool> phone_transfer_finished_ = true;
+    std::shared_ptr<Nightshade::PhoneTransfer::Server> phone_receiver_;
+    std::thread phone_transfer_thread_;
     std::mutex bridge_; // Eden's metadata reader keeps state between calls: one caller at a time
     Nightshade::Systems::ProbeCache library_probes_; // under bridge_
     bool library_probes_loaded_ = false;

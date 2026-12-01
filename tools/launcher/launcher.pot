@@ -394,7 +394,7 @@ msgstr ""
 msgid "Circle"
 msgstr ""
 
-#: pe/ui/community.cpp, pe/ui/launcher.cpp, pe/ui/remote.cpp, pe/ui/update.cpp
+#: pe/ui/community.cpp, pe/ui/game_folders.cpp, pe/ui/launcher.cpp, pe/ui/remote.cpp, pe/ui/update.cpp
 msgid "Close"
 msgstr ""
 
@@ -452,7 +452,7 @@ msgstr ""
 msgid "Connecting..."
 msgstr ""
 
-#: pe/ui/compatibility_prompt.cpp, pe/ui/multiplayer.cpp, pe/ui/showcase.cpp
+#: eden_services.cpp, pe/ui/compatibility_prompt.cpp, pe/ui/game_folders.cpp, pe/ui/multiplayer.cpp, pe/ui/showcase.cpp
 msgid "Connection failed"
 msgstr ""
 
@@ -1638,7 +1638,7 @@ msgstr ""
 msgid "Not reachable"
 msgstr ""
 
-#: pe/ui/settings.cpp
+#: eden_services.cpp, pe/ui/settings.cpp
 msgid "Not set up"
 msgstr ""
 
@@ -1773,6 +1773,10 @@ msgstr ""
 #. A settings category: options that make games run faster, at some cost in accuracy.
 #: pe/ui/library.cpp, pe/ui/settings.cpp
 msgid "Performance"
+msgstr ""
+
+#: pe/ui/game_folders.cpp
+msgid "Phone transfer"
 msgstr ""
 
 #: pe/ui/settings.cpp
@@ -2211,7 +2215,7 @@ msgstr ""
 msgid "Scan limit reached. Results may be incomplete."
 msgstr ""
 
-#: pe/ui/browse.cpp, pe/ui/community.cpp, pe/ui/pairing.cpp
+#: pe/ui/browse.cpp, pe/ui/community.cpp, pe/ui/game_folders.cpp, pe/ui/pairing.cpp
 msgid "Scan the code with your phone, or open the address below."
 msgstr ""
 
@@ -2622,7 +2626,7 @@ msgstr ""
 msgid "THIS FOLDER"
 msgstr ""
 
-#: pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/systems.cpp
+#: eden_services.cpp, pe/ui/browse.cpp, pe/ui/game_folders.cpp, pe/ui/systems.cpp
 msgid "This folder cannot be opened."
 msgstr ""
 
@@ -2689,7 +2693,7 @@ msgstr ""
 msgid "Tropical dusk, dark green glass and lime."
 msgstr ""
 
-#: pe/ui/pairing.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/update.cpp
+#: eden_services.cpp, pe/ui/pairing.cpp, pe/ui/remote.cpp, pe/ui/save_sync.cpp, pe/ui/update.cpp
 msgid "Try again"
 msgstr ""
 

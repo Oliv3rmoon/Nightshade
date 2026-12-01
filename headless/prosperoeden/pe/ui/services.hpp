@@ -213,6 +213,10 @@ struct Game
     std::string launch_problem;
 };
 
+struct PhoneTransferSession {
+    std::string url, directory, error;
+};
+
 struct CoverEntry { std::string name, path; bool directory = false; };
 struct CoverFolder { std::vector<CoverEntry> entries; std::string error; bool limited = false; };
 struct CoverChange { bool ok = false; std::string path, error; bool custom = false; };
@@ -758,6 +762,9 @@ class Services
     virtual std::string games_folder() { return files_folder(); }
     virtual int filesystem_access() = 0; // 0: the whole filesystem
     virtual SystemSetup system_setup(Nightshade::Systems::System) { return {}; }
+    virtual bool phone_transfer_available() { return false; }
+    virtual PhoneTransferSession start_phone_transfer(Nightshade::Systems::System, const std::string&) { return {}; }
+    virtual void stop_phone_transfer() {}
     virtual std::vector<Nightshade::Systems::Root> managed_game_folders(Nightshade::Systems::System) { return {}; }
     virtual Nightshade::Systems::DiscoveryResult discover_game_folders(
         Nightshade::Systems::System, const std::string&, const std::atomic<bool>&) {

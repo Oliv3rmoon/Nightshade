@@ -1,0 +1,40 @@
+// SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "../systems/catalog.h"
+
+#include <memory>
+
+namespace Nightshade::PhoneTransfer {
+
+inline constexpr std::uint64_t kMaxGame = 128ull << 30;
+inline constexpr std::uint64_t kChunkBytes = 1u << 20;
+
+struct ServerConfig {
+    Systems::System system = Systems::System::switch1;
+    std::string game_directory;
+    std::string page_directory;
+    std::string address = "127.0.0.1";
+    std::uint16_t port = 0;
+    std::string hostname;
+    std::string certificate;
+    std::string private_key;
+};
+
+class Server {
+public:
+    explicit Server(const ServerConfig&);
+    ~Server();
+
+    // Binding is finished before the URL is returned. Serve owns the request loop.
+    std::string Url() const;
+    bool Serve();
+    void Stop();
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace Nightshade::PhoneTransfer

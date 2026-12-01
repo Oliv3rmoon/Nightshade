@@ -154,6 +154,7 @@ Launcher::Launcher(Services &services, Textures &textures, const Fonts &fonts, b
 
 Launcher::~Launcher()
 {
+    if (!folder_phone_.url.empty()) services_.stop_phone_transfer();
     folder_stop_ = true;
     if (folder_scan_.valid()) folder_scan_.wait();
     cover_stop_ = true;
@@ -249,6 +250,12 @@ std::array<bool, 8> Launcher::switch_states(Modal modal) const
 
 void Launcher::close_modal()
 {
+    if (!folder_phone_.url.empty()) {
+        services_.stop_phone_transfer();
+        folder_phone_ = {};
+        folder_phone_qr_ = {};
+        library_refresh_pending_ = true;
+    }
     modal_ = Modal::none;
     message_.clear();
     popup_.clear();

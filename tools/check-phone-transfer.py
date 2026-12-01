@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright 2026 Oliv3rmoon
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Exercise the Nightshade game receiver over localhost sockets."""
+import argparse
+from contextlib import contextmanager
+from hashlib import sha256
+from http.client import HTTPConnection, HTTPSConnection
+import json
+import os
+from pathlib import Path
+import select
+import socket
+import ssl
+import subprocess
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
+
+CHUNK = 1 << 20
+
+
+@contextmanager
+def receiver(executable, game_directory, page, tls=()):
+    command = [executable, "nes", game_directory, page, "127.0.0.1", "0", *tls]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as server:
+        try:
+            if not select.select([server.stdout], [], [], 10)[0]:
+                raise AssertionError("The receiver did not start.")
+            line = server.stdout.readline().strip()
+            if not line:
+                raise AssertionError(server.stderr.read())
+            address = urlsplit(line)
+            assert address.hostname == "127.0.0.1" and address.port and len(address.fragment) == 64
+            yield address
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+
+
+def client(address, trust=None):
+    def request(method, path, body=None, headers=None, authenticated=True, raw=False):
+        headers = {} if headers is None else dict(headers)
+        if authenticated:
+            headers["Authorization"] = f"Bearer {address.fragment}"
+        if address.scheme == "https":
+            connection = HTTPSConnection(address.hostname, address.port, timeout=10, context=trust)
+        else:
+            connection = HTTPConnection(address.hostname, address.port, timeout=10)
+        try:
+            connection.request(method, path, body, headers)
+            result = connection.getresponse()
+            received = result.read()
+            if raw:
+                return result.status, received, dict(result.getheaders())
+            parsed = json.loads(received) if received else {}
+            return result.status, parsed
+        finally:
+            connection.close()
+
+    return request
+
+
+def metadata(name, data, digest=None):
+    return json.dumps({"name": name, "size": len(data), "sha256": digest or sha256(data).hexdigest()})
+
+
+def begin(request, path, name, data, digest=None):
+    return request("POST", path + "/begin", metadata(name, data, digest),
+                   {"Content-Type": "application/json"})
+
+
+def append(request, path, offset, data):
+    return request("POST", path + "/append", data,
+                   {"Content-Type": "application/octet-stream", "Upload-Offset": str(offset)})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("receiver", type=Path)
+    args = parser.parse_args()
+    page = Path(__file__).resolve().parents[1] / "headless/prosperoeden/ui/phone"
+    original = bytes(range(256)) * 9219 + b"Original Nightshade transfer fixture"
+    path = "/v1/transfer/" + "a" * 32
+    with TemporaryDirectory(prefix="nightshade-phone-check-") as temporary:
+        work = Path(temporary)
+        games = work / "games"
+        games.mkdir()
+        destination = games / "Original Fixture.nes"
+        with receiver(args.receiver.resolve(), games, page) as address:
+            request = client(address)
+            status, page_body, headers = request("GET", "/", raw=True, authenticated=False)
+            assert status == 200 and b"Send a game" in page_body
+            assert headers["Referrer-Policy"] == "no-referrer" and "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+            assert request("GET", "/transfer.js", raw=True, authenticated=False)[0] == 200
+            assert request("GET", "/v1/session", authenticated=False)[0] == 401
+            assert request("GET", "/v1/session", headers={"Host": "example.invalid"})[0] == 403
+            assert request("GET", "/v1/session", headers={"Origin": "https://example.invalid"})[0] == 403
+            assert request("GET", "/v1/session")[1]["chunk_bytes"] == CHUNK
+            assert begin(request, path, "bad.bin", original)[0] == 422
+            assert begin(request, path, "../bad.nes", original)[0] in {400, 422}
+            assert begin(request, path, destination.name, original)[1]["offset"] == 0
+            assert append(request, path, 0, original[:CHUNK])[1]["offset"] == CHUNK
+            assert append(request, path, 0, b"x")[0] == 409
+            assert append(request, path, CHUNK, b"x" * (CHUNK + 1))[0] == 413
+            assert not destination.exists()
+
+            # Drop a real in-flight chunk before its promised Content-Length arrives.
+            with socket.create_connection((address.hostname, address.port), timeout=5) as partial:
+                headers = (f"POST {path}/append HTTP/1.1\r\nHost: {address.netloc}\r\n"
+                           f"Authorization: Bearer {address.fragment}\r\nUpload-Offset: {CHUNK}\r\n"
+                           "Content-Type: application/octet-stream\r\nContent-Length: 200\r\n"
+                           "Connection: close\r\n\r\n")
+                partial.sendall(headers.encode() + original[CHUNK:CHUNK + 17])
+            assert request("GET", path)[1]["offset"] == CHUNK
+
+        with receiver(args.receiver.resolve(), games, page) as address:
+            request = client(address)
+            assert begin(request, path, destination.name, original)[1]["offset"] == CHUNK
+            offset = CHUNK
+            while offset < len(original):
+                chunk = original[offset:offset + CHUNK]
+                offset += len(chunk)
+                assert append(request, path, offset - len(chunk), chunk)[1]["offset"] == offset
+            assert request("POST", path + "/finish")[1]["complete"]
+            assert destination.read_bytes() == original
+            assert request("POST", path + "/finish")[1]["complete"]
+
+            other = "/v1/transfer/" + "b" * 32
+            bad_name = "Unverified.nes"
+            assert begin(request, other, bad_name, b"wrong checksum", "0" * 64)[0] == 200
+            assert append(request, other, 0, b"wrong checksum")[0] == 200
+            assert request("POST", other + "/finish")[0] == 422
+            assert not (games / bad_name).exists()
+            conflict = "/v1/transfer/" + "c" * 32
+            status, _ = begin(request, conflict, destination.name, b"could never overwrite")
+            if status == 200:
+                assert append(request, conflict, 0, b"could never overwrite")[0] == 200
+                assert request("POST", conflict + "/finish")[0] == 409
+            else:
+                assert status == 409
+            assert destination.read_bytes() == original
+
+        cert, key = work / "certificate.pem", work / "test.key"
+        subprocess.run([os.environ.get("OPENSSL", "openssl"), "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                        "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+                        "-keyout", key, "-out", cert], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with receiver(args.receiver.resolve(), games, page, ("127.0.0.1", cert, key)) as address:
+            assert address.scheme == "https"
+            try:
+                client(address)("GET", "/v1/session")
+            except ssl.SSLCertVerificationError:
+                pass
+            else:
+                raise AssertionError("A connection without trust in the test certificate was accepted.")
+            request = client(address, ssl.create_default_context(cafile=str(cert)))
+            assert request("GET", "/v1/session")[0] == 200
+            assert request("GET", path)[1]["complete"]
+        print("PASS: real HTTP/TLS, pairing and origin, chunk bounds, dropped connection and restarted receiver, "
+              "verified delivery, duplicate finish, and existing-file preservation.")
+
+
+if __name__ == "__main__":
+    main()

@@ -2702,7 +2702,18 @@ int main(int argc, char **argv)
         stage.wait(.4f);
         stage.shoot("F04-discovered-games-in-library");
         open_system_picker();
-        stage.press({Key::triangle, Key::down, Key::cross});
+        stage.press({Key::triangle, Key::down, Key::triangle});
+        expect(services.phone_test_starts == 0, "phone transfer is not off by default");
+        services.phone_test_enabled = true;
+        stage.press({Key::triangle});
+        expect(services.phone_test_starts == 1 && services.phone_test_system == nes &&
+                   services.phone_test_directory == nes_folder, "phone transfer lost the selected game folder");
+        stage.wait(.4f);
+        stage.shoot("F07-phone-transfer");
+        stage.press({Key::circle});
+        expect(services.phone_test_stops == 1, "closing the QR screen left an open transfer");
+        services.phone_test_enabled = false;
+        stage.press({Key::cross});
         expect(services.managed_game_folders(nes).size() == 1, "first remove press changed the saved folders");
         stage.wait(.4f);
         stage.shoot("F05-confirm-folder-removal");
