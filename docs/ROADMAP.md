@@ -40,7 +40,7 @@ while their engines are being integrated.
 ### Setup and settings
 
 - **A setup check for every system** - highlight a system in the Library picker and press Square. See whether the engine is included, which game folders are readable, and the key or firmware requirements the build can check. Switch startup checks apply to Switch. *Built and host-tested.*
-- **Folders and defaults for every system** - choose each system's games folder in Settings, and set defaults per system with per-game changes on top that can always be reset. *Planned.* Per-game core settings before launch. *Built.*
+- **Folders and defaults for every system** - a games-folder setting for every system is planned. Classic Game settings supports defaults per system and player profile, with resettable per-game overrides. Press Triangle within Game settings to open System defaults. The shortcut follows Menu keybinds. *Built and host-tested for classic defaults.*
 
 ### Playing
 
@@ -50,9 +50,9 @@ while their engines are being integrated.
 - **Additional game folders** - use Game folders in the system picker or Settings to scan a directory for one console, review the results, and keep or forget each folder individually. The library refreshes as choices change. *Built and host-tested.*
 - **Automatic library refresh** - check registered folders about every 20 seconds while the launcher is idle. Seen Game Boy ZIP and Wii/GameCube disc headers are read again only when their files change. The Switch library reuses successfully read title and cover metadata during the session. *Built and host-tested.*
 - **Classic ROM archives** - ZIP and 7z files for GB, GBC, GBA, NES and SNES open through their existing cores. The archive stays in place and the ROM is decoded in memory. One matching ROM per archive. *Built and host-tested.*
-- **Core options** - every option a core offers, stored per game. *Built.* Defaults per system, and changes that take effect without restarting the game where the core allows it. *Planned.*
+- **Core options** - choose defaults per classic system and player profile, then override them for an individual game. Reset a game's options to the system defaults or reset the system to factory values. Changes take effect at the next launch. *Built and host-tested.* Live changes where the core allows them are planned.
 - **Achievements** - RetroAchievements on the classic systems. Progress is kept inside save states instead of being reset by loading one, the sign-in is stored safely, and hardcore mode switches off save states and cheats. *Planned.*
-- **Picture for the classics** - choose Integer under Picture scaling in Game Settings to scale source pixels by a whole number. Fit is the default and is used when a frame is too large for integer scaling. Changes apply at the next launch and are saved per game and player profile. *Built and host-tested.* Per-system defaults, CRT and handheld LCD filters are planned.
+- **Picture for the classics** - choose Integer under Picture scaling in Game Settings to scale source pixels by a whole number. Fit is the default and is used when a frame is too large for integer scaling. Set the default per system and player profile, or override it for an individual game. Changes apply at the next launch. *Built and host-tested.* CRT and handheld LCD filters are planned.
 - **NES HD packs** - high-resolution graphics packs for NES games, loaded from a folder beside the game. *Planned.*
 - **Game Boy, Game Boy Color and Game Boy Advance** - a fault that could stop these games at start-up on a PS5 is fixed, and the engine no longer looks for files outside its own folders. *Built.* These systems stay switched off in release builds until a console confirms them, and will be labelled in development once systems carry a status in the app.
 - **Super Game Boy** - the optional mGBA core opens compatible Game Boy cartridges with Super Game Boy palettes, borders and independent profile saves. Physical PS5 gameplay remains to be verified. *In progress.*

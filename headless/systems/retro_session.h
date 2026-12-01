@@ -101,7 +101,9 @@ struct CoreOption {
     std::string key, label, description, category, default_value, selected, next_launch;
     std::vector<CoreOptionValue> values;
     bool visible = true;
+    bool inherits_system_default = false;
 };
+enum class OptionScope { game, system };
 enum class SaveReadiness { unavailable, current, pending, failed };
 class Session {
 public:
@@ -127,9 +129,11 @@ public:
     bool CanUndoLoadState() const { return loaded_ && !shutdown_ && undo_load_state_.has_value(); }
     bool UndoLoadState();
     bool SetOption(const std::string& key, const std::string& value);
-    std::vector<CoreOption> Options() const;
-    bool SaveOption(const std::string& key, const std::string& value);
-    bool ResetOptions();
+    std::vector<CoreOption> Options(OptionScope scope = OptionScope::game) const;
+    bool SaveOption(const std::string& key, const std::string& value, OptionScope scope = OptionScope::game);
+    bool ResetOptions(OptionScope scope = OptionScope::game);
+    bool HasSystemDefaults() const { return !system_options_name_.empty(); }
+    const std::string& SystemOptionsWarning() const { return system_options_warning_; }
     const std::optional<Eden::ButtonMapping>& PlayerOneMapping() const { return player_one_mapping_; }
     const std::string& PlayerOneMappingWarning() const { return player_one_mapping_warning_; }
     bool SavePlayerOneMapping(std::optional<Eden::ButtonMapping> mapping);
@@ -145,9 +149,13 @@ private:
     bool Prepare(const Api& api, const Launch& launch, PrepareMode mode);
     BatterySnapshot::Identity SnapshotIdentity() const;
     bool RegisterOptions(std::vector<CoreOption> options);
-    std::string DefaultOption(const CoreOption& option) const;
-    bool SavedIntegerScaling() const;
+    std::string FactoryOption(const CoreOption& option) const;
+    std::string SystemOption(const CoreOption& option) const;
+    CoreOption ConfiguredOption(CoreOption option, OptionScope scope) const;
     void LoadOptions();
+    void LoadSystemOptions();
+    std::optional<std::map<std::string, std::string>> ReadSystemOptions(int directory) const;
+    bool WriteSystemOptions(const std::map<std::string, std::string>& values);
     bool WriteOptions(const std::map<std::string, std::string>& values, std::optional<Eden::ButtonMapping> mapping);
     static bool Environment(unsigned command, void* data);
     static void Video(const void*, unsigned, unsigned, std::size_t);
@@ -187,10 +195,11 @@ private:
     std::array<std::uint8_t, 32> game_digest_{}, core_digest_{};
     std::map<std::string, CoreOption> options_;
     std::vector<std::string> option_order_;
-    std::map<std::string, std::string> saved_options_;
+    std::map<std::string, std::string> saved_options_, system_options_;
     std::optional<Eden::ButtonMapping> player_one_mapping_;
     std::string player_one_mapping_warning_;
     std::string options_file_, options_warning_;
+    std::string system_options_name_, system_options_id_, system_options_warning_;
     bool integer_scaling_ = false;
     bool (*update_option_display_)() = nullptr;
     bool updating_option_display_ = false;

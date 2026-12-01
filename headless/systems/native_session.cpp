@@ -851,23 +851,29 @@ public:
         } else if (paused && settings) {
             list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.88f)));
             panel({300, 95, 1320, 900}, 24);
-            text("GAME SETTINGS", 360, 155, 22, 0xef5275);
-            text(name, 360, 205, 30, 0xffffff, 1190);
-            text("Saved for this game and player. Changes apply next launch.", 360, 249, 21, 0xc9c3d1, 1190);
+            const bool defaults = option_scope == Retro::OptionScope::system;
+            text(defaults ? "SYSTEM DEFAULTS" : "GAME SETTINGS", 360, 155, 22, 0xef5275);
+            text(defaults ? Describe(system).name : std::string_view(name), 360, 205, 30, 0xffffff, 1190);
+            text(defaults ? "Used for this system and player. Changes apply next launch." :
+                 "Saved for this game and player. Changes apply next launch.", 360, 249, 21, 0xc9c3d1, 1190);
             const unsigned count = static_cast<unsigned>(settings->size()) + 2;
             const unsigned first = selection > 3 ? std::min(selection - 3, count > 6 ? count - 6 : 0) : 0;
             for (unsigned row = first; row < std::min(first + 6, count); ++row) {
                 const float y = 282 + (row - first) * 68;
                 if (row == selection) focus({350, y, 1220, 60}, 10);
                 if (!row || row == count - 1) {
-                    text(row ? "Reset game settings to Nightshade defaults" : settings_only ? "Back to Library" : launch_failed ?
-                         "Back to launch recovery" : "Back to pause menu", 375, y + 39, 25, 0xffffff, 1160);
+                    const char* reset = defaults ? "Reset system defaults to factory values" :
+                        session.HasSystemDefaults() ? "Reset game settings to system defaults" : "Reset game settings to Nightshade defaults";
+                    const char* back = defaults ? "Back to Game settings" : settings_only ? "Back to Library" :
+                        launch_failed ? "Back to launch recovery" : "Back to pause menu";
+                    text(row ? reset : back, 375, y + 39, 25, 0xffffff, 1160);
                 } else {
                     const auto& option = (*settings)[row - 1];
                     const auto choice = std::find_if(option.values.begin(), option.values.end(), [&](const auto& value) { return value.value == option.next_launch; });
                     text(option.label, 375, y + 39, 25, 0xffffff, 620);
                     const auto label = choice == option.values.end() ? option.next_launch : choice->label;
-                    text(label, 1050, y + 39, 23, 0xa4e1c8, 485);
+                    text(option.inherits_system_default ? "System default (" + label + ")" : label,
+                         1050, y + 39, 23, 0xa4e1c8, 485);
                 }
             }
             if (selection && selection <= settings->size()) {
@@ -879,11 +885,15 @@ public:
                 if (detail.empty()) detail = "Choose the value to use when this game starts again.";
                 paragraph(detail, 360, 762, 1190, 25, 0xc9c3d1);
             }
-            text(settings_only ? "Left / Right: change    L1 / R1: category    Back: Library" :
-                 launch_failed ? "Left / Right: change    L1 / R1: category    Back: launch recovery" :
-                 "Left / Right: change    L1 / R1: category    Back: pause menu", 360, 880, 21, 0xc9c3d1, 1190);
-            if (snapshots_available)
-                text(std::string(menu_undo_name) + " opens Save snapshots", 360, 842, 21, 0xc9c3d1, 1190);
+            const char* back = defaults ? "Game settings" : settings_only ? "Library" : launch_failed ? "launch recovery" : "pause menu";
+            text(std::string("Left / Right: change    L1 / R1: category    Back: ") + back, 360, 880, 21, 0xc9c3d1, 1190);
+            std::string shortcuts;
+            if (snapshots_available) shortcuts = std::string(menu_undo_name) + " opens Save snapshots";
+            if (session.HasSystemDefaults()) {
+                if (!shortcuts.empty()) shortcuts += "    ";
+                shortcuts += std::string(menu_mapping_name) + (defaults ? " opens Game settings" : " opens System defaults");
+            }
+            if (!shortcuts.empty()) text(shortcuts, 360, 842, 21, 0xc9c3d1, 1190);
             if (!notice.empty()) text(notice, 360, 934, 20, 0xffb46c, 1190);
         } else if (paused) {
             list.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x08080e, menu_access.PanelAlpha(.82f)));
@@ -997,6 +1007,7 @@ public:
     unsigned width = 0, height = 0, vibration_percent = 100;
     std::uint64_t dropped_audio = 0;
     bool paused = false, owns_pad = false, owns_users = false, vibration_enabled = true;
+    Retro::OptionScope option_scope = Retro::OptionScope::game;
     System system = System::gb;
     unsigned pulse_buttons = 0;
     unsigned joypad_ports = 1;
@@ -1073,6 +1084,13 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
     const bool snapshot_shortcut = settings_only && !launch.save_profile_key.empty();
     bool options_open = settings_only, reset_confirmation = false;
     auto options = session.Options();
+    const auto scope_settings = [&](Retro::OptionScope scope) {
+        host.option_scope = scope;
+        options = session.Options(scope);
+        option_selection = 0;
+        reset_confirmation = false;
+        notice = scope == Retro::OptionScope::system ? session.SystemOptionsWarning() : session.OptionsWarning();
+    };
     bool history_saved = false;
     auto next_frame = Clock::now();
     auto autosave = next_frame + std::chrono::seconds(30);
@@ -1085,7 +1103,10 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                                    (host.previous_buttons & pause_chord) != pause_chord;
         host.previous_buttons = host.pad.buttons;
         if (!host.pad.connected) host.Pause(true);
-        if (pause_pressed && running) { options_open = false; mapping_row.reset(); host.Pause(!host.paused); }
+        if (pause_pressed && running) {
+            if (host.option_scope == Retro::OptionScope::system) scope_settings(Retro::OptionScope::game);
+            options_open = false; mapping_row.reset(); host.Pause(!host.paused);
+        }
         if (host.paused && snapshot_menu) {
             auto& menu = *snapshot_menu;
             using namespace Retro::BatterySnapshot;
@@ -1141,7 +1162,11 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
         } else if (host.paused && options_open && snapshot_shortcut && (pressed & host.menu_undo)) {
             snapshot_menu = ReadSnapshotMenu(session.SaveBase());
             reset_confirmation = false;
+        } else if (host.paused && options_open && session.HasSystemDefaults() && (pressed & host.menu_mapping)) {
+            scope_settings(host.option_scope == Retro::OptionScope::game ? Retro::OptionScope::system : Retro::OptionScope::game);
         } else if (host.paused && options_open) {
+            const auto scope = host.option_scope;
+            const bool defaults = scope == Retro::OptionScope::system;
             const auto count = static_cast<unsigned>(options.size()) + 2;
             if (pressed & kButtonUp) option_selection = (option_selection + count - 1) % count;
             if (pressed & kButtonDown) option_selection = (option_selection + 1) % count;
@@ -1160,22 +1185,32 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
             }
             if (pressed & (kButtonUp | kButtonDown | kButtonL1 | kButtonR1)) reset_confirmation = false;
             if ((pressed & host.menu_back) || (!option_selection && (pressed & host.menu_select))) {
-                if (settings_only) break;
-                options_open = false; reset_confirmation = false; notice.clear();
-            }
-            else if (option_selection == count - 1 && (pressed & host.menu_select)) {
-                if (!reset_confirmation) { reset_confirmation = true; notice = "Select Reset again to save Nightshade defaults for the next launch."; }
+                if (defaults) scope_settings(Retro::OptionScope::game);
                 else {
-                    notice = session.ResetOptions() ? "Nightshade defaults saved for next launch." : session.Error();
-                    options = session.Options(); reset_confirmation = false;
+                    if (settings_only) break;
+                    options_open = false; reset_confirmation = false; notice.clear();
+                }
+            } else if (option_selection == count - 1 && (pressed & host.menu_select)) {
+                if (!reset_confirmation) {
+                    reset_confirmation = true;
+                    notice = defaults ? "Select Reset again to restore the factory values." :
+                        session.HasSystemDefaults() ? "Select Reset again to use this system's defaults." :
+                        "Select Reset again to save Nightshade defaults for the next launch.";
+                } else {
+                    notice = session.ResetOptions(scope) ?
+                        (defaults ? "Factory defaults saved for next launch." :
+                        session.HasSystemDefaults() ? "This game will use system defaults at next launch." :
+                        "Nightshade defaults saved for next launch.") : session.Error();
+                    options = session.Options(scope); reset_confirmation = false;
                 }
             } else if (option_selection && option_selection <= options.size() && (pressed & (kButtonLeft | kButtonRight | host.menu_select))) {
                 const auto& option = options[option_selection - 1];
                 const auto current = std::find_if(option.values.begin(), option.values.end(), [&](const auto& value) { return value.value == option.next_launch; });
                 const auto index = static_cast<std::size_t>(current - option.values.begin());
                 const auto next = pressed & kButtonLeft ? (index + option.values.size() - 1) % option.values.size() : (index + 1) % option.values.size();
-                notice = session.SaveOption(option.key, option.values[next].value) ? "Saved. This choice takes effect next launch." : session.Error();
-                options = session.Options(); reset_confirmation = false;
+                notice = session.SaveOption(option.key, option.values[next].value, scope) ?
+                    "Saved. This choice takes effect next launch." : session.Error();
+                options = session.Options(scope); reset_confirmation = false;
             }
         } else if (!running) {
             if (pressed & kButtonUp) selection = (selection + 2) % 3;

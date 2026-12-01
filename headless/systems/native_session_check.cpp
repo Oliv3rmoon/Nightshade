@@ -1613,6 +1613,46 @@ int main(int argc, char** argv) {
         assert(picture_history == 2);
         std::cout << "PASS: picture scaling prelaunch and pause menus, integer pixel readback, and next-launch Fit\n";
 
+        const auto before_defaults_history = picture_history;
+        picture_launch.settings_directory = output_path + "/system-default-profile/config";
+        picture_launch.save_directory = output_path + "/system-default-profile/saves";
+        picture_launch.save_profile_key = "system-default-profile";
+        const auto first_picture_game = picture_launch;
+        begin_picture_script();
+        tap(kButtonTriangle); // Mapped Settings opens the system scope.
+        choose_scaling();
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "PX04-system-defaults";
+        tap(kButtonCircle); tap(kButtonCircle);
+        show_picture(true);
+        assert(picture_history == before_defaults_history && !std::filesystem::exists(picture_launch.save_directory));
+
+        auto second_identity = Nightshade::Systems::ParseKey(picture_launch.game_key).value();
+        second_identity.relative = "sibling" + std::filesystem::path(picture_launch.game_path).extension().string();
+        picture_launch.game_key = Nightshade::Systems::Key(second_identity);
+        picture_launch.game_path = output_path + "/" + second_identity.relative;
+        std::filesystem::copy_file(first_picture_game.game_path, picture_launch.game_path);
+        begin_picture_script();
+        next([&] { check_pixels(true); });
+        tap(kButtonTouchPad | kButtonL1);
+        tap(kButtonDown); tap(kButtonDown); tap(kButtonDown); tap(kButtonCross);
+        show_picture();
+        assert(picture_history == before_defaults_history + 1);
+
+        begin_picture_script();
+        choose_scaling(); // Override the inherited Integer setting for this game.
+        tap(kButtonTriangle); tap(kButtonUp); // Reset only the system scope.
+        tap(kButtonCross); tap(kButtonCross);
+        tap(kButtonCircle); tap(kButtonCircle);
+        show_picture(true);
+        assert(picture_history == before_defaults_history + 1);
+        Nightshade::Systems::NativeHost inspect_host;
+        Nightshade::Retro::Session inspect(inspect_host);
+        assert(inspect.InspectOptions(api, first_picture_game));
+        assert(!inspect.IntegerScaling() && inspect.Options().back().inherits_system_default);
+        assert(inspect.InspectOptions(api, picture_launch));
+        assert(!inspect.IntegerScaling() && !inspect.Options().back().inherits_system_default);
+        std::cout << "PASS: System defaults menu, inherited integer pixels on a second game, and factory reset preserving the override\n";
+
         auto controls_launch = launch;
         controls_launch.settings_directory = output_path + "/controls-profile/config";
         controls_launch.save_directory = output_path + "/controls-profile/saves";
