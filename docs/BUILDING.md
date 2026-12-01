@@ -491,15 +491,28 @@ unsupported instructions. The current standalone upstream still constructs the
 same backend. [Pinned CPU backend](https://github.com/WizzardSK/vita3k-libretro/blob/5ca83a84d636d7f35ea5091763d18e11af914d4d/vita3k/cpu/src/dynarmic_cpu.cpp),
 [upstream CPU selection](https://github.com/Vita3K/Vita3K/blob/7e6959e42ff02081bf865ff8f2b151ffe67e73c5/vita3k/cpu/src/cpu.cpp).
 
-The next portability milestone is a portable ARMv7 interpreter that can run
-Ripple Lights on a host. The same core can then be assessed with the native PS5
-SDK, including a reproducible link and import audit. VitaSDK builds the ARM guest
-fixture used for both checks.
-
 ```sh
 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-session.py \
   /path/to/vita3k_libretro.so --core-id vita3k --vita-vpk build/vita-diagnostic/ripple-lights.vpk
 ```
+
+#### Portable CPU evaluation
+
+The standalone evaluation uses a pinned ARMv7 software interpreter on macOS
+arm64. It checks ARM and Thumb interworking, guest reads and writes, supervisor
+calls, instruction budgets, floating-point state, and two vector memory
+instructions from Ripple Lights.
+
+```sh
+cargo test --locked --release --manifest-path tools/vita-interpreter-probe/Cargo.toml
+```
+
+The current interpreter reports an undefined instruction for the Thumb-2
+`VDUP.32` and `VMULL.U32` forms emitted by the original Ripple Lights build.
+Integrating it requires additional instruction coverage, shared Vita3K guest
+memory, and CPU thread and exclusive-access semantics. The full diagnostic
+then needs to run through that backend. The native PS5 build needs a
+reproducible SDK link and import audit followed by a console playback test.
 
 ### Wii U homebrew host assessment
 
