@@ -32,6 +32,12 @@ builds on the following projects, each under its own license.
 
 ## Emulator
 
+- **[PokeMini](https://github.com/libretro/PokeMini)** by JustBurn and
+  contributors, GPL-3.0-or-later. The optional Pokémon Mini adapter uses the
+  revision and Nightshade patches pinned in `tools/retro-cores.json`.
+  Preserve `LICENSE`, source notices, the bundled libretro-common notices,
+  and Team Pokeme's FreeBIOS source and notices. Corresponding Source includes
+  the exact upstream archive, patches and build inputs.
 - **[Beetle VB](https://github.com/libretro/beetle-vb-libretro)**, based on
   Mednafen, GPL-2.0-or-later. The optional Virtual Boy adapter builds the
   revision pinned in `tools/retro-cores.json`. Preserve `COPYING`, the Mednafen

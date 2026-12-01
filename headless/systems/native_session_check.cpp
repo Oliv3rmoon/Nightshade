@@ -8,6 +8,7 @@
 #include "diagnostic_snes.h"
 #include "diagnostic_ds.h"
 #include "diagnostic_n64.h"
+#include "diagnostic_pokemini.h"
 #ifdef NIGHTSHADE_CORE_MEDNAFEN_VB
 #include "diagnostic_vb.h"
 #endif
@@ -28,10 +29,23 @@ bool snes_mode = false;
 bool ds_mode = false;
 bool vb_mode = false;
 std::uint8_t vb_saved_frame = 0;
+bool pokemini_mode = false;
+std::uint8_t pokemini_saved_frame = 0;
 unsigned initial_disk_status = 0;
 std::vector<std::uint32_t> scripted_buttons;
 std::map<unsigned, std::function<void()>> scripted_actions;
 std::map<unsigned, std::string> scripted_captures;
+void CheckPokeMiniSave(const std::string& directory, int expected) {
+    bool found = false;
+    for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+        assert(entry.path().extension() != ".eep");
+        if (entry.path().extension() != ".srm") continue;
+        assert(!found && std::filesystem::file_size(entry.path()) == 8192);
+        assert(std::ifstream(entry.path(), std::ios::binary).get() == expected);
+        found = true;
+    }
+    assert(found);
+}
 void Capture(const std::string& name) {
     std::vector<unsigned char> pixels(1280 * 720 * 4);
     glReadPixels(0, 0, 1280, 720, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
@@ -43,6 +57,18 @@ void Capture(const std::string& name) {
         const auto red = [&](unsigned x) { return pixels[(360 * 1280 + x) * 4]; };
         const auto first = red(190), second = red(490), third = red(790);
         assert(first > 0 && second > first && third > second && red(1090) == 0);
+    }
+    if (name == "PM01-gameplay") {
+        // Check real LCD content in the central portion of the game viewport.
+        unsigned low = 255, high = 0;
+        for (unsigned y = 200; y < 520; y += 4) {
+            for (unsigned x = 240; x < 1040; x += 4) {
+                const unsigned green = pixels[(y * 1280 + x) * 4 + 1];
+                low = std::min(low, green);
+                high = std::max(high, green);
+            }
+        }
+        assert(high > low + 24);
     }
     stbi_flip_vertically_on_write(1);
     assert(stbi_write_png((output_path + "/" + name + ".png").c_str(), 1280, 720, 4, pixels.data(), 1280*4));
@@ -87,6 +113,28 @@ std::int32_t scePadReadState(std::int32_t, ps5::pad::Data* pad) {
         if (poll_count == 38) ram[4] ^= 0x80;
         if (poll_count == 40) assert(ram[4] == vb_saved_frame);
     }
+    if (pokemini_mode && poll_count >= 13 && poll_count <= 45) {
+        using namespace Nightshade::Retro::Test;
+        const auto api = Nightshade::Systems::CoreApi("pokemini");
+        auto* ram = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+        auto* eeprom = static_cast<std::uint8_t*>(api.get_memory_data(RETRO_MEMORY_SAVE_RAM));
+        assert(ram && api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 8192);
+        assert(eeprom && api.get_memory_size(RETRO_MEMORY_SAVE_RAM) == 8192);
+        assert(std::equal(kPokeMiniMarker.begin(), kPokeMiniMarker.end(), ram + kPokeMiniMarkerOffset));
+        assert(ram[kPokeMiniPowerOffset] == 0);
+        if (poll_count == 13) assert(eeprom[0] == (saving_blocked ? 0xa7 : 0xff));
+        if (poll_count >= 14 && poll_count <= 18) pad->buttons = kButtonCircle;
+        if (poll_count == 19) assert((ram[kPokeMiniKeyOffset] & kPokeMiniKeyA) == 0);
+        if (poll_count == 23) assert((ram[kPokeMiniKeyOffset] & kPokeMiniKeyA) == kPokeMiniKeyA);
+        if (poll_count == 25) eeprom[0] = saving_blocked ? 0xb8 : 0xa7;
+        if (poll_count == 36) pokemini_saved_frame = ram[kPokeMiniFrameOffset];
+        if (poll_count == 38) ram[kPokeMiniFrameOffset] ^= 0x80;
+        if (poll_count == 40) assert(ram[kPokeMiniFrameOffset] == pokemini_saved_frame);
+        if (poll_count == 45) {
+            assert(ram[kPokeMiniFrameOffset] == pokemini_saved_frame && eeprom[0] == 0xb8);
+            CheckPokeMiniSave(output_path + "/saves", 0xa7);
+        }
+    }
     if (ds_mode && poll_count >= 5 && poll_count <= 28) {
         const auto api = Nightshade::Systems::CoreApi("melondsds");
         const auto* ram = static_cast<const std::uint32_t*>(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
@@ -125,7 +173,7 @@ std::int32_t scePadReadState(std::int32_t, ps5::pad::Data* pad) {
     }
     // In the failure case, the save-and-return action must retain the session.
     if (saving_blocked && poll_count == (disk_mode ? 78 : 45)) {
-        Capture(vb_mode ? "VB04-save-error-preserves-session" : ds_mode ? "DS04-save-error-preserves-session" :
+        Capture(pokemini_mode ? "PM04-save-error-preserves-session" : vb_mode ? "VB04-save-error-preserves-session" : ds_mode ? "DS04-save-error-preserves-session" :
             snes_mode ? "SN04-save-error-preserves-session" : "S04-save-error-preserves-session");
         for (const auto& entry : std::filesystem::directory_iterator(output_path + "/saves"))
             if (entry.path().extension() == ".pending") std::filesystem::remove(entry.path());
@@ -176,6 +224,12 @@ bool Display::swap() {
         if (poll_count == 40) Capture("VB03-restored-state");
         return true;
     }
+    if (pokemini_mode) {
+        if (poll_count == 25) Capture("PM01-gameplay");
+        if (poll_count == 32) Capture("PM02-pause");
+        if (poll_count == 40) Capture("PM03-restored-state");
+        return true;
+    }
     if (poll_count == 25) Capture(ds_mode ? "DS01-gameplay" : snes_mode ? "SN01-gameplay" : "S01-gameplay");
     if (poll_count == 32) Capture(ds_mode ? "DS02-pause" : snes_mode ? "SN02-pause" : "S02-pause");
     if (poll_count == 40) Capture(ds_mode ? "DS03-restored-state" : snes_mode ? "SN03-restored-state" : "S03-restored-state");
@@ -222,21 +276,32 @@ int main(int argc, char** argv) {
     vb_mode = true;
     const auto rom = Nightshade::Retro::Test::DiagnosticVB();
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::virtualboy));
+#elif defined(NIGHTSHADE_CORE_POKEMINI)
+    const std::string system = "pokemini", core = "pokemini";
+    pokemini_mode = true;
+    const auto rom = Nightshade::Retro::Test::DiagnosticPokeMini();
+    assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::pokemini));
 #else
     const std::string system = "gb", core = "mgba";
     const auto rom = Nightshade::Retro::Test::DiagnosticGB();
     assert(Nightshade::Systems::NativeCoreIncluded(Nightshade::Systems::System::gb));
 #endif
-    const auto filename = "diagnostic." + (vb_mode ? "vb" : ds_mode ? "nds" : snes_mode ? "sfc" : system);
+    const auto filename = "diagnostic." + (pokemini_mode ? "min" : vb_mode ? "vb" : ds_mode ? "nds" : snes_mode ? "sfc" : system);
     const auto rom_path = output_path + "/" + filename;
     { std::ofstream file(rom_path, std::ios::binary); file.write(reinterpret_cast<const char*>(rom.data()), rom.size()); }
     Nightshade::Systems::Game game;
     game.system = Nightshade::Systems::Find(system)->system;
     game.name = "Nightshade diagnostic cartridge";
-    Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:diagnostic." + (vb_mode ? "vb" : system), core, "host-check",
+    const auto key_filename = pokemini_mode || vb_mode ? filename : "diagnostic." + system;
+    Nightshade::Retro::Launch launch{rom_path, "nightshade-system:" + system + ":test:" + key_filename, core, "host-check",
         output_path + "/bios", output_path + "/saves", {{"mgba_use_bios", "OFF"}, {"mgba_gb_model", "Game Boy"}}};
     if (system == "n64") launch.options = {{"mupen64plus-cpucore", "cached_interpreter"}};
     if (vb_mode) launch.options.clear(); // exercise the production right-stick default
+    if (pokemini_mode) {
+        launch.options.clear();
+        assert(Nightshade::Systems::NativeSetupProblem(game.system, output_path).empty());
+        assert(!std::filesystem::exists(launch.system_directory));
+    }
     if (ds_mode) {
         std::filesystem::create_directories(launch.system_directory);
         launch.options={{"melonds_console_mode","ds"}, {"melonds_sysfile_mode","builtin"},
@@ -328,6 +393,17 @@ int main(int argc, char** argv) {
     saving_blocked = true;
     run();
     assert(poll_count == (disk_mode ? 80 : 47) && remembered == 2);
+    if (pokemini_mode) {
+        const auto first_save_directory = launch.save_directory;
+        CheckPokeMiniSave(first_save_directory, 0xb8);
+        saving_blocked = false;
+        launch.save_directory = output_path + "/separate-profile/saves";
+        run();
+        assert(poll_count == 43 && remembered == 3);
+        CheckPokeMiniSave(launch.save_directory, 0xa7);
+        CheckPokeMiniSave(first_save_directory, 0xb8);
+        std::cout << "PASS: Pokémon Mini FreeBIOS, LCD content, A input, restored work RAM, and profile-isolated EEPROM without core sidecars\n";
+    }
     if (ds_mode) {
         using namespace ps5::pad;
         using namespace Nightshade::Retro;

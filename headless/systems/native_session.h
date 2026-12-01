@@ -14,6 +14,9 @@ namespace Nightshade::Systems {
 #endif
 
 inline bool NativeCoreIncluded(System system) {
+#ifdef NIGHTSHADE_CORE_POKEMINI
+    if (system == System::pokemini) return true;
+#endif
 #ifdef NIGHTSHADE_CORE_MEDNAFEN_VB
     if (system == System::virtualboy) return true;
 #endif

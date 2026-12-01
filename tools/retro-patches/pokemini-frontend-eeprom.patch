@@ -1,0 +1,466 @@
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 1f8b3c2..552cc8b 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -44,6 +44,7 @@ void linearFree(void* mem);
+ 
+ // Save state size
+ #define PM_SS_SIZE 44014
++#define PM_EEPROM_SIZE 8192
+ 
+ // Screen parameters
+ #define PM_SCEEN_WIDTH     96
+@@ -62,10 +63,7 @@ static uint16_t *video_buffer = NULL;
+ //   so divide by 2 and we get the screen width in pixels...
+ static int pix_pitch = PM_SCEEN_WIDTH;
+ 
+-// File path utils
+-static char g_basename[PMTMPV];
+-static char *g_system_dir;
+-static char *g_save_dir;
++static bool game_loaded;
+ 
+ retro_log_printf_t log_cb                        = NULL;
+ static retro_video_refresh_t video_cb            = NULL;
+@@ -191,28 +189,6 @@ static void DeactivateControllerRumble(void)
+ 
+ ///////////////////////////////////////////////////////////
+ 
+-static void extract_basename(char *buf, const char *path, size_t size)
+-{
+-   char *ext        = NULL;
+-	const char *base = strrchr(path, '/');
+-	if (!base)
+-		base = strrchr(path, '\\');
+-	if (!base)
+-		base = path;
+-	
+-	if (*base == '\\' || *base == '/')
+-		base++;
+-	
+-	strncpy(buf, base, size - 1);
+-	buf[size - 1] = '\0';
+-	
+-	ext = strrchr(buf, '.');
+-	if (ext)
+-		*ext = '\0';
+-}
+-
+-///////////////////////////////////////////////////////////
+-
+ static void DeinitialiseAudio(void)
+ {
+ 	if (retro_audio.samples_mono)
+@@ -229,11 +205,19 @@ static void DeinitialiseAudio(void)
+ 
+ ///////////////////////////////////////////////////////////
+ 
+-static void InitialiseAudio(void)
++static bool InitialiseAudio(void)
+ {
+-	uint16_t samples_size;
+-
+-	DeinitialiseAudio();
++	// Keep both modes' buffers large enough for a transition without an allocation.
++	const size_t samples_size = AUDIO_SAMPLES_PER_FRAME_MAX + AUDIO_SAMPLES_PER_FRAME_MIN;
++
++	if (!retro_audio.samples_mono)
++		retro_audio.samples_mono = (int16_t*)malloc(samples_size * sizeof(int16_t));
++	if (!retro_audio.samples_stereo)
++		retro_audio.samples_stereo = (int16_t*)malloc(2 * samples_size * sizeof(int16_t));
++	if (!retro_audio.samples_mono || !retro_audio.samples_stereo)
++		return false;
++	retro_audio.samples_pos = 0;
++	retro_audio.per_frame_72hz_index = 0;
+ 
+ 	// Native refresh rate: 72Hz
+ 	// Audio sample rate: 44100Hz
+@@ -250,21 +234,7 @@ static void InitialiseAudio(void)
+ 	retro_audio.samples_per_frame_60hz = ((uint16_t)(MINX_AUDIOFREQ /
+ 			RETRO_60HZ_FPS));
+ 
+-	// - At native 72Hz, mono buffer must be large enough
+-	//   to hold AUDIO_SAMPLES_PER_FRAME_MAX samples
+-	// - At 60Hz, mono buffer must be large enough to
+-	//   cache two frames worth of data:
+-	//   AUDIO_SAMPLES_PER_FRAME_MAX + AUDIO_SAMPLES_PER_FRAME_MIN
+-	samples_size = retro_60hz_enabled ?
+-			(AUDIO_SAMPLES_PER_FRAME_MAX + AUDIO_SAMPLES_PER_FRAME_MIN) :
+-			AUDIO_SAMPLES_PER_FRAME_MAX;
+-
+-	// Allocate buffers
+-	// > Stereo must be twice the size of mono
+-	retro_audio.samples_mono   = (int16_t*)malloc(
+-			samples_size * sizeof(int16_t));
+-	retro_audio.samples_stereo = (int16_t*)malloc(
+-			(samples_size << 1) * sizeof(int16_t));
++	return true;
+ }
+ 
+ ///////////////////////////////////////////////////////////
+@@ -485,8 +455,9 @@ static void SyncCoreOptionsWithCommandLine(bool startup)
+ // Want this code to be 'minimally invasive'
+ // -> Will make use of existing PokeMini command line interface
+ //    wherever possible
+-static void InitialiseCommandLine(const struct retro_game_info *game)
++static void InitialiseCommandLine(void)
+ {
++	const char *system_dir = NULL;
+ 	char slash;
+ #if defined(_3DS)
+ 	uint8_t device_model = 0xFF;
+@@ -497,8 +468,6 @@ static void InitialiseCommandLine(const struct retro_game_info *game)
+ 	
+ 	// Set fixed overrides (i.e. these values will never change...)
+ 	CommandLine.forcefreebios = 0; // OFF
+-	CommandLine.eeprom_share = 0;  // OFF (there is no practical benefit to a shared eeprom save
+-	                               //      - it just gets full and becomes a nuisance...)
+ 	CommandLine.updatertc = 2;	    // Update RTC (0=Off, 1=State, 2=Host)
+ 	
+ #if defined(_3DS)
+@@ -542,27 +511,14 @@ static void InitialiseCommandLine(const struct retro_game_info *game)
+ #else
+ 	slash = '/';
+ #endif
+-   // > Prep. work
+-	if (!environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &g_system_dir))
++	CommandLine.bios_file[0] = '\0';
++	if (environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_dir) && system_dir && *system_dir)
+ 	{
+-		if (log_cb)
+-			log_cb(RETRO_LOG_ERROR, "Could not find system directory.\n");
++		const int length = snprintf(CommandLine.bios_file, sizeof(CommandLine.bios_file),
++				"%s%cbios.min", system_dir, slash);
++		if (length < 0 || (size_t)length >= sizeof(CommandLine.bios_file))
++			CommandLine.bios_file[0] = '\0';
+ 	}
+-	if (!environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &g_save_dir))
+-	{
+-		if (log_cb)
+-			log_cb(RETRO_LOG_ERROR, "Could not find save directory.\n");
+-	}
+-   // > ROM path
+-	if (game->path != NULL)
+-	{
+-		// >> Set CommandLine.eeprom_file
+-		extract_basename(g_basename, game->path, sizeof(g_basename));
+-		sprintf(CommandLine.eeprom_file, "%s%c%s.eep", g_save_dir, slash, g_basename);
+-	}
+-	// > BIOS path
+-	// >> Set CommandLine.bios_file
+-	sprintf(CommandLine.bios_file, "%s%cbios.min", g_system_dir, slash);
+ }
+ 
+ ///////////////////////////////////////////////////////////
+@@ -680,7 +636,7 @@ static void handlekeyevents(void)
+ 
+ ///////////////////////////////////////////////////////////
+ 
+-static void InitialiseVideo(void)
++static bool InitialiseVideo(void)
+ {
+ 	struct retro_variable variables = {0};
+ 	TPokeMini_VideoSpec *video_spec = NULL;
+@@ -753,6 +709,8 @@ static void InitialiseVideo(void)
+ 		video_buffer = (uint16_t*)calloc(video_width * video_height, sizeof(uint16_t));
+ #endif
+ 	}
++	if (!video_buffer)
++		return false;
+ 	
+ 	// Determine video spec
+ 	switch (video_scale)
+@@ -785,8 +743,9 @@ static void InitialiseVideo(void)
+ 	{
+ 		if (log_cb)
+ 			log_cb(RETRO_LOG_ERROR, "Couldn't set video spec.\n");
+-		abort();
++		return false;
+ 	}
++	return true;
+ }
+ 
+ ///////////////////////////////////////////////////////////
+@@ -894,6 +853,8 @@ static void AudioUpmix(int16_t *buf_in, int16_t *buf_out, int32_t length)
+ 
+ void *retro_get_memory_data(unsigned type)
+ {
++	if (type == RETRO_MEMORY_SAVE_RAM && game_loaded)
++		return EEPROM;
+ 	if (type == RETRO_MEMORY_SYSTEM_RAM)
+ 		return PM_RAM;
+    return NULL;
+@@ -903,6 +864,8 @@ void *retro_get_memory_data(unsigned type)
+ 
+ size_t retro_get_memory_size(unsigned type)
+ {
++	if (type == RETRO_MEMORY_SAVE_RAM && game_loaded)
++		return PM_EEPROM_SIZE;
+ 	if (type == RETRO_MEMORY_SYSTEM_RAM)
+ 		return 0x2000;
+    return 0;
+@@ -1248,22 +1211,37 @@ void retro_cheat_set(unsigned index, bool enabled, const char *code)
+ 
+ ///////////////////////////////////////////////////////////
+ 
++static void ReleaseGame(void)
++{
++	PokeMini_VideoPalette_Free();
++	PokeMini_Destroy();
++
++#ifdef _3DS
++	if (video_buffer)
++		linearFree(video_buffer);
++#else
++	free(video_buffer);
++#endif
++	video_buffer = NULL;
++	DeinitialiseAudio();
++	game_loaded = false;
++}
++
+ bool retro_load_game(const struct retro_game_info *game)
+ {
+-	int passed;
+-	
+-	if (!game)
++	if (game_loaded || !game || !game->data || game->size <= 0x2100 || game->size > 0x200000)
+ 		return false;
+ 	
+ 	InitialiseInputDescriptors();
+ 	InitialiseRumbleInterface();
+-	InitialiseCommandLine(game);
+-	InitialiseVideo();
+-	InitialiseAudio();
++	InitialiseCommandLine();
+ 
+-	passed = PokeMini_Create(0/*flags*/, PMSOUNDBUFF); // returns 1 on completion,0 on error
+-	if (!passed)
+-		abort();
++	if (!InitialiseVideo() || !InitialiseAudio() || !PokeMini_Create(0, PMSOUNDBUFF) ||
++			!PokeMini_LoadMINFileXPLATFORM(game->size, (uint8_t*)game->data))
++	{
++		ReleaseGame();
++		return false;
++	}
+ 	
+ #if (defined(_3DS) || defined(DINGUX))
+    PokeMini_VideoPalette_Init(PokeMini_BGR16, 0/* disable high colour*/);
+@@ -1276,20 +1254,10 @@ bool retro_load_game(const struct retro_game_info *game)
+ 	
+ 	MinxAudio_ChangeEngine(CommandLine.sound); // enable sound
+ 	
+-	if (!(passed = PokeMini_LoadMINFileXPLATFORM(game->size, (uint8_t*)game->data))) // returns 1 on completion,0 on error
+-		abort();
+-	
+-	// Load EEPROM
+-	MinxIO_FormatEEPROM();
+-	if (FileExist(CommandLine.eeprom_file))
+-	{
+-		PokeMini_LoadEEPROMFile(CommandLine.eeprom_file);
+-		if (log_cb)
+-			log_cb(RETRO_LOG_INFO, "Read EEPROM file: %s\n", CommandLine.eeprom_file);
+-	}
+-	
+ 	// Soft reset
+ 	PokeMini_Reset(0);
++	PokeMini_EEPROMWritten = 0;
++	game_loaded = true;
+ 	
+ 	return true;
+ }
+@@ -1336,37 +1304,63 @@ static void SimulatePowerOff(void)
+ 
+ ///////////////////////////////////////////////////////////
+ 
+-void retro_unload_game(void)
++bool retro_nightshade_exit_save_ram(void *data, size_t size)
+ {
+-	// Power off console
+-	SimulatePowerOff();
+-	
+-	// Save EEPROM
+-	if (PokeMini_EEPROMWritten && StringIsSet(CommandLine.eeprom_file))
++	// An exit save runs the game's power handler. Restore the live machine so the
++	// frontend can retry a failed disk write without committing the power event.
++	// Public savestates omit transient LCD state and refresh the RTC when restored.
++#define PM_STATE_FIELD(field) { &(field), sizeof(field) }
++	const struct { void *memory; size_t size; } state[] = {
++		PM_STATE_FIELD(MinxCPU), PM_STATE_FIELD(MinxTimers), PM_STATE_FIELD(MinxIRQ_MasterIRQ),
++		PM_STATE_FIELD(MinxIO), PM_STATE_FIELD(MinxPRC), PM_STATE_FIELD(MinxColorPRC),
++		PM_STATE_FIELD(MinxLCD), PM_STATE_FIELD(MinxAudio), PM_STATE_FIELD(PokeHWCycles),
++		PM_STATE_FIELD(PokeMini_Rumbling), PM_STATE_FIELD(PokeMini_RumblingLatch),
++		PM_STATE_FIELD(PokeMini_EEPROMWritten), PM_STATE_FIELD(StallCPU), PM_STATE_FIELD(LCDDirty),
++		PM_STATE_FIELD(PRCColorPixels), PM_STATE_FIELD(RequireSoundSync),
++		{ PM_RAM, 8192 }, { EEPROM, PM_EEPROM_SIZE }, { LCDData, 256 * 9 },
++		{ LCDPixelsD, 96 * 64 }, { LCDPixelsA, 96 * 64 * 2 },
++		{ PRCColorVMem, 8192 * 2 }, { PRCColorPixelsOld, 96 * 64 }
++	};
++#undef PM_STATE_FIELD
++	const size_t count = sizeof(state) / sizeof(state[0]);
++	size_t total = 0;
++	size_t offset = 0;
++	size_t index;
++	uint8_t *snapshot;
++
++	if (!game_loaded || !data || data == EEPROM || size != PM_EEPROM_SIZE)
++		return false;
++	for (index = 0; index < count; ++index)
++		total += state[index].size;
++	snapshot = malloc(total);
++	if (!snapshot)
++		return false;
++	for (index = 0; index < count; ++index)
+ 	{
+-		PokeMini_EEPROMWritten = 0;
+-		PokeMini_SaveEEPROMFile(CommandLine.eeprom_file);
+-		if (log_cb)
+-			log_cb(RETRO_LOG_INFO, "Wrote EEPROM file: %s\n", CommandLine.eeprom_file);
++		memcpy(snapshot + offset, state[index].memory, state[index].size);
++		offset += state[index].size;
+ 	}
+-	
+-	// Terminate emulator
+-	PokeMini_VideoPalette_Free();
+-	PokeMini_Destroy();
+-	
+-	// Deallocate video buffer
+-	if (video_buffer)
++
++	// Skip only sample production. CPU, timers, and rendering advance normally.
++	// The audio queue and filter history must stay intact for a resumed session.
++	RequireSoundSync = 0;
++	SimulatePowerOff();
++	memcpy(data, EEPROM, size);
++
++	offset = 0;
++	for (index = 0; index < count; ++index)
+ 	{
+-#ifdef _3DS
+-		linearFree(video_buffer);
+-#else
+-		free(video_buffer);
+-#endif
++		memcpy(state[index].memory, snapshot + offset, state[index].size);
++		offset += state[index].size;
+ 	}
+-	video_buffer = NULL;
++	free(snapshot);
++	return true;
++}
+ 
+-	// Deallocate audio buffers
+-	DeinitialiseAudio();
++void retro_unload_game(void)
++{
++	if (game_loaded)
++		ReleaseGame();
+ }
+ 
+ // Useless (?) callbacks
+diff --git a/source/MinxColorPRC.h b/source/MinxColorPRC.h
+index e847592..435d629 100644
+--- a/source/MinxColorPRC.h
++++ b/source/MinxColorPRC.h
+@@ -40,6 +40,7 @@ extern TMinxColorPRC MinxColorPRC;
+ 
+ // For Unofficial Color Pokemon-Mini
+ extern int PRCColorEnable;
++extern uint8_t *PRCColorVMem;
+ extern uint8_t *PRCColorPixels;
+ extern uint8_t *PRCColorPixelsOld;
+ extern uint8_t *PRCColorMap;
+diff --git a/source/MinxLCD.c b/source/MinxLCD.c
+index 15a3dc2..882544f 100644
+--- a/source/MinxLCD.c
++++ b/source/MinxLCD.c
+@@ -82,6 +82,7 @@ void MinxLCD_Reset(int hardreset)
+ 
+ 	// Initialize variables
+ 	MinxLCD_SetContrast(0x1F);
++	MinxLCD.ReadLatch = 0x40;
+ }
+ 
+ int MinxLCD_LoadStateStream(memstream_t *stream, uint32_t bsize)
+@@ -267,21 +268,20 @@ uint8_t MinxLCD_LCDReadCtrl(int cpu)
+ 
+ uint8_t MinxLCD_LCDRead(int cpu)
+ {
+-	static uint8_t data = 0x40;
+ 	if (MinxLCD.SetContrast) {
+ 		MinxLCD.SetContrast = 0;
+ 		// Contrast query, cause incorrect value?
+ 		MinxLCD_SetContrast(0x3F);
+-		data = 0;
++		MinxLCD.ReadLatch = 0;
+ 	} else {
+ 		// Get pixel
+ 		if (!MinxLCD.RequireDummyR && cpu) {
+ 			if (MinxLCD.SegmentDir) {
+-				data = LCDData[131 - MinxLCD.Column + (MinxLCD.Page << 8)];
++				MinxLCD.ReadLatch = LCDData[131 - MinxLCD.Column + (MinxLCD.Page << 8)];
+ 			} else {
+-				data = LCDData[MinxLCD.Column + (MinxLCD.Page << 8)];
++				MinxLCD.ReadLatch = LCDData[MinxLCD.Column + (MinxLCD.Page << 8)];
+ 			}
+-			if (MinxLCD.Page >= 8) data &= 0x01;
++			if (MinxLCD.Page >= 8) MinxLCD.ReadLatch &= 0x01;
+ 			if (!MinxLCD.ReadModifyMode) {
+ 				MinxLCD.Column++;
+ 				if (MinxLCD.Column > 131) MinxLCD.Column = 131;
+@@ -289,7 +289,7 @@ uint8_t MinxLCD_LCDRead(int cpu)
+ 			}
+ 		} else MinxLCD.RequireDummyR = 0;
+ 	}
+-	return data;
++	return MinxLCD.ReadLatch;
+ }
+ 
+ void MinxLCD_LCDWriteCtrl(uint8_t data)
+diff --git a/source/MinxLCD.h b/source/MinxLCD.h
+index 6510e57..1a66a81 100644
+--- a/source/MinxLCD.h
++++ b/source/MinxLCD.h
+@@ -40,6 +40,7 @@ typedef struct {
+ 	uint8_t ReadModifyMode;	// Read Modify Write mode
+ 	uint8_t RequireDummyR;	// Require Dummy Read
+ 	uint8_t RMWColumn;	// Column when Read Modify Write started
++	uint8_t ReadLatch;	// Previous LCD data read
+ } TMinxLCD;
+ 
+ #ifndef MINX_DIRTYPIX
+diff --git a/source/PokeMini.c b/source/PokeMini.c
+index 78fb4b8..9a94b94 100644
+--- a/source/PokeMini.c
++++ b/source/PokeMini.c
+@@ -188,7 +188,8 @@ int PokeMini_GenRumbleOffset(int pitch)
+ // Load BIOS from file
+ int PokeMini_LoadBIOSFile(const char *filename)
+ {
+-	int64_t readbytes;
++	uint8_t bios[sizeof(PM_BIOS)];
++	int64_t readbytes = 0;
+ 	// Open file
+ 	RFILE *fbios = filestream_open(filename,
+ 			RETRO_VFS_FILE_ACCESS_READ,
+@@ -197,13 +198,17 @@ int PokeMini_LoadBIOSFile(const char *filename)
+ 		return 0;
+ 
+ 	// Read content
+-	readbytes = filestream_read(fbios, PM_BIOS, 4096);
+-	PokeMini_FreeBIOS = 0;
++	if (filestream_get_size(fbios) == sizeof(bios))
++		readbytes = filestream_read(fbios, bios, sizeof(bios));
+ 
+ 	// Close file
+ 	filestream_close(fbios);
+ 
+-	return (readbytes == 4096);
++	if (readbytes != sizeof(bios))
++		return 0;
++	memcpy(PM_BIOS, bios, sizeof(bios));
++	PokeMini_FreeBIOS = 0;
++	return 1;
+ }
+ 
+ // Load FreeBIOS

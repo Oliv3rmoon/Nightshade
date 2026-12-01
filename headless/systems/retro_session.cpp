@@ -149,6 +149,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     if (initialized_ || loaded_) return Fail("A game is already running in this session.");
     if (!api.Complete() || api.api_version() != RETRO_API_VERSION) return Fail("The emulator has an unsupported core API.");
     if (launch.core_id == "bsnes" && !api.save_files) return Fail("The SNES core is missing its protected save interface.");
+    if (launch.core_id == "pokemini" && !api.exit_save_ram) return Fail("The Pokemon Mini core is missing its save interface.");
     if (!Systems::ValidRootId(launch.core_id) || launch.core_revision.empty() || launch.game_key.empty() || launch.save_directory.empty() ||
         launch.system_directory.empty()) return Fail("The emulator's game, save or BIOS configuration is incomplete.");
     Session* empty = nullptr;
@@ -159,7 +160,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     option_order_.clear(); saved_options_.clear(); options_file_.clear(); options_warning_.clear();
     update_option_display_ = nullptr; updating_option_display_ = false;
     save_allowed_ = false;
-    loaded_battery_bytes_ = 0; has_run_ = false;
+    loaded_battery_bytes_ = 0; has_run_ = false; battery_saved_for_exit_ = false;
     pixel_format_ = RETRO_PIXEL_FORMAT_0RGB1555;
     av_ = {};
     hardware_ = {}; hardware_requested_ = hardware_open_ = false;
@@ -265,6 +266,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     const retro_game_info game{path.c_str(), use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
     if (!api_.load_game(&game)) { Fail("The emulator could not load this game."); return failed(); }
     loaded_ = true;
+    if (launch.core_id == "pokemini" && api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) != 8192) {
+        Fail("The Pokemon Mini core returned invalid save memory."); return failed();
+    }
     // melonDS DS reports a successful load when it has only created a setup
     // error screen. Require an actual console before enabling game saves/history.
     if (launch.core_id == "melondsds" && (!api_.get_memory_data(RETRO_MEMORY_SYSTEM_RAM) ||
@@ -299,6 +303,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
 }
 bool Session::Run() {
     if (!loaded_ || active_.load() != this || shutdown_) return false;
+    battery_saved_for_exit_ = false;
     if (hardware_open_ && !host_.EnterHardware()) {
         shutdown_ = true; return Fail("The emulator's graphics context could not resume.");
     }
@@ -311,7 +316,7 @@ bool Session::Run() {
 }
 bool Session::Close() {
     if (active_.load() != this) return true;
-    const bool saved = !loaded_ || !save_allowed_ || SaveRam();
+    const bool saved = !loaded_ || !save_allowed_ || SaveRamForExit();
     const bool context_current = !hardware_open_ || host_.EnterHardware();
     if (loaded_) api_.unload_game();
     if (initialized_) api_.deinit();
@@ -358,6 +363,16 @@ bool Session::LoadRam() {
     return true;
 }
 bool Session::SaveRam() {
+    battery_saved_for_exit_ = false;
+    return WriteRam(false);
+}
+bool Session::SaveRamForExit() {
+    if (!api_.exit_save_ram) return SaveRam();
+    if (battery_saved_for_exit_) return true;
+    battery_saved_for_exit_ = WriteRam(true);
+    return battery_saved_for_exit_;
+}
+bool Session::WriteRam(bool exiting) {
     if (!loaded_ || !save_allowed_) return false;
     if (api_.save_files && !SaveFileCollection()) return false;
     for (const auto& [kind, extension] : {std::pair{RETRO_MEMORY_SAVE_RAM, ".srm"}, {RETRO_MEMORY_RTC, ".rtc"}}) {
@@ -368,8 +383,17 @@ bool Session::SaveRam() {
         if (kind == RETRO_MEMORY_SAVE_RAM && !has_run_ && loaded_battery_bytes_ && loaded_battery_bytes_ < size)
             size = loaded_battery_bytes_;
         const auto* data = static_cast<const std::uint8_t*>(api_.get_memory_data(kind));
-        if (size > kMaxState || !data || !Write(save_base_ + extension, {data, size}))
-            return Fail("Could not save the game. The previous save was preserved; check free space and the save folder.");
+        const auto failure = "Could not save the game. The previous save was preserved; check free space and the save folder.";
+        if (size > kMaxState || !data) return Fail(failure);
+        std::vector<std::uint8_t> final_ram;
+        if (exiting && has_run_ && kind == RETRO_MEMORY_SAVE_RAM && api_.exit_save_ram) {
+            try { final_ram.resize(size); }
+            catch (const std::bad_alloc&) { return Fail(failure); }
+            if (!api_.exit_save_ram(final_ram.data(), final_ram.size()))
+                return Fail("The emulator could not collect the final save. The previous save was preserved.");
+            data = final_ram.data();
+        }
+        if (!Write(save_base_ + extension, {data, size})) return Fail(failure);
     }
     error_.clear();
     return true;
@@ -455,6 +479,7 @@ bool Session::LoadState(unsigned slot) {
         if (!Unserialize(previous.data(), previous.size())) shutdown_ = true;
         return Fail("The emulator rejected this save state.");
     }
+    battery_saved_for_exit_ = false;
     error_.clear();
     return true;
 }
