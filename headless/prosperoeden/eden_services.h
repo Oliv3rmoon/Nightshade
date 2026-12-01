@@ -23,6 +23,8 @@
 #include <thread>
 #include <vector>
 
+namespace Nightshade::AutomaticCovers { class Worker; }
+
 class EdenServices final : public pe::ui::Services {
 public:
     // launch_error: why the game chosen last time did not start (empty: nothing to report).
@@ -151,6 +153,7 @@ public:
     void cancel_pairing() override;
     bool unlink_profile(int profile) override;
 
+    std::string ready_cover(const std::string& reference) override;
     bool load_image(const std::string& path, pe::gfx::Image* image) override;
 
     Eden::Multiplayer::Snapshot room_status() override;
@@ -188,6 +191,9 @@ private:
     int user_ = -1; // the PS5 user in front when the menu opened (negative: unknown)
     std::string launch_error_;
     std::string setup_; // what is missing from keys and firmware; empty when ready
+    std::string CoverFor(const std::string& file, const std::string& local,
+                         Nightshade::Systems::System system, const std::string& path, std::uint64_t title_id = 0);
+    std::unique_ptr<Nightshade::AutomaticCovers::Worker> automatic_covers_;
     std::mutex bridge_; // Eden's metadata reader keeps state between calls: one caller at a time
     Nightshade::Systems::ProbeCache library_probes_; // under bridge_
     bool library_probes_loaded_ = false;

@@ -18,7 +18,12 @@ struct FileStamp {
     static std::optional<FileStamp> Read(const std::string& path, bool follow_links = false) {
         struct stat status{};
         const auto result = follow_links ? ::stat(path.c_str(), &status) : ::lstat(path.c_str(), &status);
-        if (result != 0 || !S_ISREG(status.st_mode) || status.st_size < 0) return {};
+        if (result != 0) return {};
+        return FromStat(status);
+    }
+
+    static std::optional<FileStamp> FromStat(const struct stat& status) {
+        if (!S_ISREG(status.st_mode) || status.st_size < 0) return {};
 #if defined(__APPLE__)
         const auto modified = status.st_mtimespec;
         const auto changed = status.st_ctimespec;

@@ -39,7 +39,7 @@ void Launcher::poll_cover_art() {
         cover_custom_ = result.custom;
         textures_.invalidate_cover(result.path);
         cover_game_.cover = result.path;
-        cover_changes_[cover_game_.file] = result.path;
+        if (scan_.valid()) cover_changes_[cover_game_.file] = result.path;
         for (auto& game : games_) if (game.file == cover_game_.file) game.cover = result.path;
         name_home_games();
         cover_preview_.clear();

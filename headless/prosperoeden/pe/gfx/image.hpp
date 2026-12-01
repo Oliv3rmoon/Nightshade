@@ -6,7 +6,9 @@
 
 #include <cstdint>
 #include <atomic>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace pe::gfx
@@ -34,6 +36,8 @@ bool load_image(const std::string &path, Image *image);
 // Local cover/import images: regular PNG, JPEG or TGA, at most 16 MiB encoded,
 // 16 megapixels and 8192 pixels per side. Decode only after checking dimensions.
 bool load_cover_image(const std::string &path, Image *image, const std::atomic<bool>* stop = nullptr);
+bool decode_cover_image(std::span<const std::uint8_t> bytes, std::string_view extension,
+                        Image* image, const std::atomic<bool>* stop = nullptr);
 
 // A picture kept compressed, as the graphics card reads it: BC7 blocks, top row first.
 struct Blocks
