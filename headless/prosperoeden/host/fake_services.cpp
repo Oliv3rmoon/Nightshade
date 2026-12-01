@@ -4,6 +4,7 @@
 
 #include "fake_services.hpp"
 #include "../../cover_art.h"
+#include "../../game_collections_store.h"
 
 #include "pe/core/strings.hpp"
 
@@ -16,6 +17,22 @@
 
 namespace pe::host
 {
+
+std::optional<std::vector<Nightshade::Collections::Group>> FakeServices::collections() {
+    if (collection_settings.empty()) return std::vector<Nightshade::Collections::Group>{};
+    return Eden::GameCollections::Load(collection_settings);
+}
+
+Nightshade::Collections::Result FakeServices::create_collection(const std::string& name, const std::string& key) {
+    if (collection_settings.empty()) return Nightshade::Collections::Result::unavailable;
+    return Eden::GameCollections::Create(name, key, collection_settings);
+}
+
+Nightshade::Collections::Result FakeServices::set_collection_membership(const std::string& name, const std::string& key, bool included) {
+    if (collection_settings.empty()) return Nightshade::Collections::Result::unavailable;
+    return Eden::GameCollections::SetMembership(name, key, included, collection_settings);
+}
+
 
 namespace
 {

@@ -3053,3 +3053,24 @@ msgstr "Jocul folosește deja coperta automată."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Folosește imaginea"
+
+msgid "Enter a collection name."
+msgstr "Introdu un nume pentru colecție."
+
+msgid "You already have a collection with that name."
+msgstr "Ai deja o colecție cu acest nume."
+
+msgid "Collection limit reached."
+msgstr "A fost atinsă limita de colecții."
+
+msgid "Collections"
+msgstr "Colecții"
+
+msgid "New collection"
+msgstr "Colecție nouă"
+
+msgid "Collections could not be read."
+msgstr "Colecțiile nu au putut fi citite."
+
+msgid "No available games in this collection."
+msgstr "Niciun joc disponibil în această colecție."

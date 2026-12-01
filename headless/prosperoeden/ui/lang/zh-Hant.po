@@ -3053,3 +3053,24 @@ msgstr "搜尋此資料夾"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "停止使用此資料夾？"
+
+msgid "Enter a collection name."
+msgstr "輸入收藏夾名稱。"
+
+msgid "You already have a collection with that name."
+msgstr "已有同名收藏夾。"
+
+msgid "Collection limit reached."
+msgstr "已達收藏夾上限。"
+
+msgid "Collections"
+msgstr "收藏夾"
+
+msgid "New collection"
+msgstr "新增收藏夾"
+
+msgid "Collections could not be read."
+msgstr "無法讀取收藏夾。"
+
+msgid "No available games in this collection."
+msgstr "此收藏夾中沒有可用遊戲。"

@@ -3053,3 +3053,24 @@ msgstr "이 폴더 검색"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "이 폴더를 더 이상 사용하지 않으시겠습니까?"
+
+msgid "Enter a collection name."
+msgstr "컬렉션 이름을 입력하세요."
+
+msgid "You already have a collection with that name."
+msgstr "이미 같은 이름의 컬렉션이 있습니다."
+
+msgid "Collection limit reached."
+msgstr "컬렉션 한도에 도달했습니다."
+
+msgid "Collections"
+msgstr "컬렉션"
+
+msgid "New collection"
+msgstr "새 컬렉션"
+
+msgid "Collections could not be read."
+msgstr "컬렉션을 읽을 수 없습니다."
+
+msgid "No available games in this collection."
+msgstr "이 컬렉션에 이용 가능한 게임이 없습니다."

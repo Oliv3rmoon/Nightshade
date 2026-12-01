@@ -119,9 +119,12 @@ void Launcher::press_profiles(Key key)
         }
         read_profiles();
         // Its settings, its game on the home screen and its recently played games are its own.
+        library_collection_.clear();
+        collections_.reset();
         prefs_ = services_.preferences();
         apply_look();
         read_home();
+        if (th().showcase) filter_library();
         say(fill(tr("Playing as {0}"), {playing_}));
         cue(Cue::toggle);
         return;

@@ -3053,3 +3053,24 @@ msgstr "Tìm trong thư mục này"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Ngừng sử dụng thư mục này?"
+
+msgid "Enter a collection name."
+msgstr "Nhập tên bộ sưu tập."
+
+msgid "You already have a collection with that name."
+msgstr "Bạn đã có một bộ sưu tập mang tên đó."
+
+msgid "Collection limit reached."
+msgstr "Đã đạt giới hạn bộ sưu tập."
+
+msgid "Collections"
+msgstr "Bộ sưu tập"
+
+msgid "New collection"
+msgstr "Bộ sưu tập mới"
+
+msgid "Collections could not be read."
+msgstr "Không thể đọc các bộ sưu tập."
+
+msgid "No available games in this collection."
+msgstr "Bộ sưu tập này không có trò chơi nào khả dụng."

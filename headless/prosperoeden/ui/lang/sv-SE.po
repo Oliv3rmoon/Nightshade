@@ -3053,3 +3053,24 @@ msgstr "Spelet använder redan sitt automatiska omslag."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Använd bild"
+
+msgid "Enter a collection name."
+msgstr "Ange ett namn på samlingen."
+
+msgid "You already have a collection with that name."
+msgstr "Du har redan en samling med det namnet."
+
+msgid "Collection limit reached."
+msgstr "Gränsen för samlingar har nåtts."
+
+msgid "Collections"
+msgstr "Samlingar"
+
+msgid "New collection"
+msgstr "Ny samling"
+
+msgid "Collections could not be read."
+msgstr "Det gick inte att läsa samlingarna."
+
+msgid "No available games in this collection."
+msgstr "Det finns inga tillgängliga spel i den här samlingen."

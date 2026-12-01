@@ -3053,3 +3053,24 @@ msgstr "A játék már az automatikus borítót használja."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Kép használata"
+
+msgid "Enter a collection name."
+msgstr "Adj nevet a gyűjteménynek."
+
+msgid "You already have a collection with that name."
+msgstr "Már van ilyen nevű gyűjteményed."
+
+msgid "Collection limit reached."
+msgstr "Elérted a gyűjtemények korlátját."
+
+msgid "Collections"
+msgstr "Gyűjtemények"
+
+msgid "New collection"
+msgstr "Új gyűjtemény"
+
+msgid "Collections could not be read."
+msgstr "A gyűjtemények nem olvashatók."
+
+msgid "No available games in this collection."
+msgstr "Ebben a gyűjteményben nincs elérhető játék."

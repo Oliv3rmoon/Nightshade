@@ -38,6 +38,7 @@ enum QuickRow : int
     // own after the overlay's (before frame generation).
     quick_favorite = kQuickRows,
     quick_cover,
+    quick_collections,
 };
 constexpr int kFavoriteRow = quick_frame_gen;
 
@@ -69,13 +70,14 @@ int cycle(int value, int count, int step)
 int Launcher::quick_rows() const
 {
     return (services_.frame_gen_state() == 0 && services_.mihawkgen_state() == 0 ? kQuickRows - 1 : kQuickRows) +
-           (th().showcase ? 1 : 0) + 1;
+           (th().showcase ? 1 : 0) + 2;
 }
 
 // What a row of Quick settings is: its place, with Nightshade's Favorite row before frame generation.
 static int quick_kind(int row, int rows)
 {
-    if (row == rows-1) return quick_cover;
+    if (row == rows - 1) return quick_collections;
+    if (row == rows - 2) return quick_cover;
     if (!th().showcase || row < kFavoriteRow)
         return row;
     return row == kFavoriteRow ? quick_favorite : row - 1;
@@ -192,6 +194,7 @@ void Launcher::press_quick(Key key)
     }
     const int row = quick_kind(std::clamp(quick_rows_.selected, 0, quick_rows() - 1), quick_rows());
     if (row == quick_cover) { if (key == Key::cross || key == Key::right) open_cover_art(game); return; }
+    if (row == quick_collections) { if (key == Key::cross || key == Key::right) open_collections(game.file); return; }
     if (row == quick_favorite)
     {
         message_.clear();
@@ -310,6 +313,7 @@ void Launcher::draw_quick(Canvas &c, float open)
     {
         switch (focused)
         {
+        case quick_collections: break;
         case quick_cover:
             about = tr("Choose a local image for this game, preview it, or restore its automatic cover.");
             break;
@@ -399,6 +403,8 @@ void Launcher::draw_quick(Canvas &c, float open)
         bool locked = false;
         switch (row)
         {
+        case quick_collections:
+            name = tr("Collections"); value = tr("Open"); break;
         case quick_cover:
             name = tr("Cover art"); value = tr("Choose image"); break;
         case quick_profile:

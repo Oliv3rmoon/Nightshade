@@ -16,6 +16,7 @@
 #include "pe/ui/launcher.hpp"
 #include "pe/ui/video_profiles.hpp"
 #include "../../cover_art.h"
+#include "../../game_collections_store.h"
 
 #include <array>
 #include <EGL/egl.h>
@@ -1728,6 +1729,135 @@ void showcase_pictures(Stage &s)
 }
 
 // The first seconds after the app is started, one frame per call of frame().
+void check_collections(Stage& stage) {
+    namespace fs = std::filesystem;
+    using Nightshade::Collections::Result;
+    using Nightshade::Systems::System;
+    auto& services = stage.services;
+    const auto expect = [&](bool success, const char* message) {
+        if (!success) { std::fprintf(stderr, "error: collections: %s\n", message); stage.ok = false; }
+        return success;
+    };
+    const auto wait_for = [&](const auto& condition) {
+        for (int i = 0; i < 400 && !condition(); ++i) {
+            stage.frame();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return condition();
+    };
+    const auto scratch = fs::path(stage.output) / "collection-check";
+    if (!expect(fs::create_directory(scratch), "test directory must be fresh")) return;
+    services.collection_settings = (scratch / "settings.json").string();
+    const auto& file = services.collection_settings;
+    constexpr auto first_profile = "11111111111111111111111111111111";
+    constexpr auto second_profile = "22222222222222222222222222222222";
+    if (!expect(Eden::Settings::WriteWhole({{"profiles", {{"first", first_profile}, {"current", first_profile}}}}, file),
+                "profile fixture could not be saved")) return;
+    services.has_server = false;
+    const auto nearby = services.games();
+    if (!expect(!nearby.empty(), "Switch game fixture missing")) return;
+    const auto switch_game = nearby.front();
+    auto classic = switch_game;
+    classic.system = System::nes;
+    classic.name = "Original Orchard NES";
+    classic.file = Nightshade::Systems::Key({System::nes, "test-usb", "Original Orchard.nes"});
+    classic.title_id = 0;
+    classic.format = "NES";
+    services.extra_games = {classic};
+    if (!expect(Eden::SaveRecentGame(switch_game.file, file), "recent game fixture could not be saved")) return;
+    const auto start = [&] {
+        stage.restart();
+        stage.wait(1.0f);
+        stage.press({Key::r1});
+        return wait_for([&] { return stage.launcher->library_shown() > 1; });
+    };
+    const auto toolbar = [&] {
+        for (int i = 0; i < 12; ++i) stage.press({Key::up});
+    };
+    const auto browse = [&] {
+        toolbar();
+        for (int i = 0; i < 6; ++i) stage.press({Key::right});
+        stage.press({Key::cross});
+        stage.wait(0.3f);
+        stage.render();
+        return expect(glGetError() == GL_NO_ERROR, "collections view did not render cleanly");
+    };
+    const auto search = [&](const std::string& name) {
+        toolbar();
+        for (int i = 0; i < 6; ++i) stage.press({Key::left});
+        services.typed_search = name;
+        const auto heard_before = stage.heard.size();
+        stage.press({Key::cross});
+        return wait_for([&] {
+            const auto first = stage.heard.begin() + heard_before;
+            return stage.launcher->library_shown() == 1 &&
+                std::find(first, stage.heard.end(), pe::audio::Cue::saved) != stage.heard.end();
+        });
+    };
+    const auto members = [&] {
+        const auto groups = services.collections();
+        if (!groups || groups->size() != 1 || groups->front().name != "Weekend group") return std::vector<std::string>{};
+        return groups->front().games;
+    };
+    if (!expect(start(), "library did not load") || !browse()) return;
+    services.typed_collection_name = "  Weekend group  ";
+    stage.press({Key::down, Key::cross});
+    if (!expect(wait_for([&] { const auto groups = services.collections(); return groups && groups->size() == 1; }),
+                "keyboard did not create the named collection")) return;
+    stage.press({Key::cross});
+    if (!expect(stage.launcher->library_shown() == 0, "new collection did not start empty") || !browse()) return;
+    stage.press({Key::up, Key::cross}); // Clear the collection filter.
+    if (!expect(search(classic.name), "search did not isolate the NES game")) return;
+    stage.press({Key::options, Key::up, Key::cross, Key::cross});
+    if (!expect(members() == std::vector<std::string>{classic.file}, "classic Game details did not add the stable key")) return;
+    stage.press({Key::circle, Key::circle});
+    if (!expect(search(switch_game.name), "search did not isolate the Switch game")) return;
+    stage.press({Key::options});
+    const int collections_row = services.frame_gen_state() == 0 && services.mihawkgen_state() == 0 ? 9 : 10;
+    for (int i = 0; i < collections_row; ++i) stage.press({Key::down});
+    stage.press({Key::cross, Key::cross});
+    if (!expect(members() == std::vector<std::string>{classic.file, switch_game.file}, "Switch Quick settings did not add the second game")) return;
+    stage.press({Key::circle, Key::circle});
+    if (!browse()) return;
+    stage.press({Key::down, Key::cross});
+    if (!expect(stage.launcher->library_shown() == 2, "collection browse did not display both console types")) return;
+
+    services.removed.push_back(classic.file);
+    if (!expect(start(), "repeat launch did not load the library") || !browse()) return;
+    stage.press({Key::down, Key::cross});
+    if (!expect(stage.launcher->library_shown() == 1 && members().size() == 2,
+                "an offline drive should hide its game without dropping its collection key")) return;
+    stage.press({Key::options});
+    for (int i = 0; i < collections_row; ++i) stage.press({Key::down});
+    stage.press({Key::cross, Key::cross});
+    if (!expect(stage.launcher->library_shown() == 0 && members() == std::vector<std::string>{classic.file},
+                "removing a game did not update both the filtered Library and settings")) return;
+    expect(Eden::LoadRecentGames(file) == std::vector<std::string>{switch_game.file} && services.favorite_files.empty(),
+           "collection writes changed an existing Library list");
+    expect(services.create_collection("weekend GROUP", {}) == Result::duplicate &&
+           services.create_collection("", {}) == Result::invalid_name &&
+           services.set_collection_membership("Weekend group", "../other.nes", true) == Result::unavailable,
+           "collection validation accepted invalid membership or a duplicate name");
+    auto whole = Eden::Settings::LoadWhole(file);
+    whole["profiles"]["current"] = second_profile;
+    if (!expect(Eden::Settings::WriteWhole(whole, file), "second profile could not be selected")) return;
+    const auto second_group = services.collections();
+    expect(second_group && second_group->empty(), "collections leaked between profiles");
+    expect(services.create_collection("Another group", {}) == Result::saved, "second profile could not save its own collection");
+    whole = Eden::Settings::LoadWhole(file);
+    whole["profiles"]["current"] = first_profile;
+    expect(Eden::Settings::WriteWhole(whole, file) && members() == std::vector<std::string>{classic.file},
+           "writing a second profile changed the first one");
+    expect(fs::create_directory(file + ".tmp") && services.create_collection("Write check", {}) == Result::unavailable &&
+           members() == std::vector<std::string>{classic.file} && fs::remove(file + ".tmp"),
+           "failed publication did not preserve the previous collection");
+    whole["library"]["collections"] = false;
+    expect(Eden::Settings::WriteWhole(whole, file) && !services.collections() &&
+           services.create_collection("Repair check", {}) == Result::unavailable && Eden::Settings::LoadWhole(file) == whole,
+           "corruption guard overwrote the settings");
+    if (stage.ok) std::fprintf(stderr, "PASS: collection creation, two console types, removal, restart, drive absence, profile isolation and corruption guard\n");
+}
+
 void opening_tour(Stage &s)
 {
     s.services.connected_controllers = 0b0001;
@@ -1955,7 +2085,7 @@ int main(int argc, char **argv)
     // PE_THEME=slate: the tour in another of the build's themes. Without it, Canopy: the tour's
     // walks and checks follow Canopy's layout, whichever theme a new install starts with.
     {
-        const char *theme = std::getenv("PE_THEME");
+        const char *theme = std::getenv("PE_CHECK_COLLECTIONS") ? "nightly" : std::getenv("PE_THEME");
         pe::ui::Preferences preferences = services.preferences();
         preferences.theme = theme != nullptr && theme[0] != 0 ? theme : "canopy";
         // The card naming the community shows once, at a first start: only where the screens ask
@@ -2049,6 +2179,10 @@ int main(int argc, char **argv)
                 output, nullptr, {}, {}, make_tour, true, {}};
     stage.pixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4);
     stbi_flip_vertically_on_write(1);
+    if (std::getenv("PE_CHECK_COLLECTIONS")) {
+        check_collections(stage);
+        return stage.ok ? 0 : 1;
+    }
     const char *which_tour = std::getenv("PE_TOUR");
     if (make_tour && which_tour && std::strcmp(which_tour, "update") == 0)
         update_tour(stage);

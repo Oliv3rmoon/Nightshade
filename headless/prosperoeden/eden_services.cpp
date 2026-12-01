@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "eden_services.h"
+#include "../game_collections_store.h"
 #include "systems/native_session.h"
 #include "pe/core/file.hpp"
 
@@ -720,6 +721,29 @@ bool EdenServices::set_favorite(const std::string& file, bool favorite) {
     document["games"] = files;
     return Eden::Settings::WriteFile(FavoritesFile(),
         document.dump(2, ' ', false, Eden::Settings::Json::error_handler_t::replace) + "\n");
+}
+
+std::optional<std::vector<Nightshade::Collections::Group>> EdenServices::collections() {
+    return Eden::GameCollections::Load();
+}
+
+Nightshade::Collections::Result EdenServices::create_collection(const std::string& name, const std::string& first_game) {
+    return Eden::GameCollections::Create(name, first_game);
+}
+
+Nightshade::Collections::Result EdenServices::set_collection_membership(const std::string& name, const std::string& game, bool included) {
+    return Eden::GameCollections::SetMembership(name, game, included);
+}
+
+std::optional<std::string> EdenServices::ask_collection_name(const std::atomic<bool>& stop) {
+    Eden::TextRequest request;
+    request.title = u"Collection name";
+    request.max_length = 32;
+    const auto answer = Eden::AskSystemKeyboard(request, stop);
+    if (answer.outcome == Eden::TextOutcome::unavailable)
+        throw std::runtime_error("The system keyboard is unavailable");
+    if (answer.outcome != Eden::TextOutcome::accepted) return std::nullopt;
+    return Common::UTF16ToUTF8(answer.text);
 }
 
 EdenServices::EdenServices(std::string launch_error, Eden::Multiplayer::RoomClient& rooms)

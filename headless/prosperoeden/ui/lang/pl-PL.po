@@ -3053,3 +3053,24 @@ msgstr "Ta gra korzysta już z automatycznej okładki."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Użyj obrazu"
+
+msgid "Enter a collection name."
+msgstr "Wpisz nazwę kolekcji."
+
+msgid "You already have a collection with that name."
+msgstr "Masz już kolekcję o tej nazwie."
+
+msgid "Collection limit reached."
+msgstr "Osiągnięto limit kolekcji."
+
+msgid "Collections"
+msgstr "Kolekcje"
+
+msgid "New collection"
+msgstr "Nowa kolekcja"
+
+msgid "Collections could not be read."
+msgstr "Nie udało się odczytać kolekcji."
+
+msgid "No available games in this collection."
+msgstr "W tej kolekcji nie ma dostępnych gier."

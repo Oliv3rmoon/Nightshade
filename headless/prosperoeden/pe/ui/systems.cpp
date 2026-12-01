@@ -60,7 +60,7 @@ void Launcher::press_systems(Key key) {
         library_system_ = system_choice_;
         filter_library();
         close_modal();
-        library_header_ = library_view_.empty() ? 4 : -1;
+        library_header_ = library_view_.empty() ? kLibrarySystems : -1;
         cue(Cue::toggle);
         return;
     default: return;
@@ -180,7 +180,7 @@ void Launcher::open_system_game(int index) {
 void Launcher::press_system_game(Key key) {
     if (system_game_ < 0 || system_game_ >= static_cast<int>(games_.size())) { close_modal(); return; }
     const Game game = games_[static_cast<std::size_t>(system_game_)];
-    const int actions = game.system == Nightshade::Systems::System::switch1 ? 3 : 4;
+    const int actions = game.system == Nightshade::Systems::System::switch1 ? 4 : 5;
     switch (key) {
     case Key::circle: close_modal(); return;
     case Key::up: case Key::down:
@@ -188,7 +188,8 @@ void Launcher::press_system_game(Key key) {
         cue(Cue::focus); return;
     case Key::cross:
         if (system_game_action_ == 1) { set_favorite(game.file, !is_favorite(game.file)); return; }
-        if (system_game_action_ == actions-1) { open_cover_art(game); return; }
+        if (system_game_action_ == actions - 1) { open_collections(game.file); return; }
+        if (system_game_action_ == actions - 2) { open_cover_art(game); return; }
         if (system_game_action_ == 2) {
             const auto problem = services_.system_settings_problem(game.file);
             if (!problem.empty()) { say(problem, true); cue(Cue::error); return; }
@@ -219,12 +220,14 @@ void Launcher::draw_system_game(Canvas& c, float opened) {
     if (!game.size.empty()) text_fit(c, game.size, 700.0f, 362.0f, 24.0f, t.meta, 850.0f);
     const std::string problem = services_.game_launch_problem(game.file);
     if (!problem.empty()) notice_block(c, problem, 700.0f, 412.0f, 26.0f, 36.0f, t.warning, 830.0f, 3, true);
-    const int actions = game.system == Nightshade::Systems::System::switch1 ? 3 : 4;
+    const int actions = game.system == Nightshade::Systems::System::switch1 ? 4 : 5;
     for (int i = 0; i < actions; ++i) {
-        const Rect row{700.0f, 540.0f + i * 65.0f, 830.0f, 58.0f};
+        const Rect row{700.0f, 515.0f + i * 58.0f, 830.0f, 51.0f};
         c.list.rounded_rect(row, 14.0f, i == system_game_action_ ? t.row_focus : t.panel);
         focus_ring(c, row, 14.0f, i == system_game_action_ ? 1.0f : 0.0f);
-        const char* label = i == 0 ? tr("Play") : i == actions-1 ? tr("Cover art") : i == 2 ? tr("Game settings") : is_favorite(game.file) ? tr("Remove from favorites") : tr("Add to favorites");
+        const char* label = i == 0 ? tr("Play") : i == actions - 1 ? tr("Collections") :
+            i == actions - 2 ? tr("Cover art") : i == 2 ? tr("Game settings") :
+            is_favorite(game.file) ? tr("Remove from favorites") : tr("Add to favorites");
         text_fit(c, label, row.x + 28.0f, baseline(row.y, row.h, 30.0f), 30.0f, t.title, row.w - 56.0f);
     }
     static constexpr Hint hints[] = {{Pad::cross, TR("Select")}, {Pad::circle, TR("Back")}};

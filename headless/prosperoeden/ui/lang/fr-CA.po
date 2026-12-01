@@ -3053,3 +3053,24 @@ msgstr "Ce jeu utilise déjà sa pochette automatique."
 #: pe/ui/cover_art.cpp
 msgid "Use image"
 msgstr "Utiliser l’image"
+
+msgid "Enter a collection name."
+msgstr "Entrez un nom de collection."
+
+msgid "You already have a collection with that name."
+msgstr "Vous avez déjà une collection portant ce nom."
+
+msgid "Collection limit reached."
+msgstr "La limite de collections est atteinte."
+
+msgid "Collections"
+msgstr "Collections"
+
+msgid "New collection"
+msgstr "Nouvelle collection"
+
+msgid "Collections could not be read."
+msgstr "Impossible de lire les collections."
+
+msgid "No available games in this collection."
+msgstr "Aucun jeu disponible dans cette collection."

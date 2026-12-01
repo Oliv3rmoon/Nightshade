@@ -3053,3 +3053,24 @@ msgstr "Αναζήτηση σε αυτόν τον φάκελο"
 #: pe/ui/game_folders.cpp
 msgid "Stop using this folder?"
 msgstr "Διακοπή χρήσης του φακέλου;"
+
+msgid "Enter a collection name."
+msgstr "Πληκτρολόγησε ένα όνομα συλλογής."
+
+msgid "You already have a collection with that name."
+msgstr "Έχεις ήδη μια συλλογή με αυτό το όνομα."
+
+msgid "Collection limit reached."
+msgstr "Έφτασες στο όριο συλλογών."
+
+msgid "Collections"
+msgstr "Συλλογές"
+
+msgid "New collection"
+msgstr "Νέα συλλογή"
+
+msgid "Collections could not be read."
+msgstr "Δεν ήταν δυνατή η ανάγνωση των συλλογών."
+
+msgid "No available games in this collection."
+msgstr "Δεν υπάρχουν διαθέσιμα παιχνίδια σε αυτή τη συλλογή."

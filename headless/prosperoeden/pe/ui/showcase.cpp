@@ -950,10 +950,20 @@ void Launcher::filter_library()
     const int count = static_cast<int>(games_.size());
     const std::string keep = library_file_; // by file: the indexes may be of a list that changed
     const std::string wanted = lower(library_search_);
+    const Nightshade::Collections::Group* group = nullptr;
+    if (!library_collection_.empty() && collections_) {
+        const auto at = std::find_if(collections_->begin(), collections_->end(), [&](const auto& item) {
+            return item.name == library_collection_;
+        });
+        if (at != collections_->end()) group = &*at;
+    }
     const auto passes = [&](int index)
     {
         const Game &game = games_[static_cast<std::size_t>(index)];
         if (library_system_ > 0 && game.system != Nightshade::Systems::kSystems[static_cast<std::size_t>(library_system_ - 1)].system)
+            return false;
+        if (!library_collection_.empty() && (!group || game.remote ||
+            std::find(group->games.begin(), group->games.end(), game.file) == group->games.end()))
             return false;
         if (library_filter_ == 2 && !is_favorite(game.file))
             return false;
@@ -986,7 +996,7 @@ void Launcher::filter_library()
         if (games_[static_cast<std::size_t>(library_view_[static_cast<std::size_t>(p)])].file == keep)
             library_pos_ = p;
     if (shown == 0 && library_header_ < 0)
-        library_header_ = library_filter_ + 1; // nothing to focus in the grid: the filters
+        library_header_ = library_collection_.empty() ? library_filter_ + 1 : kLibraryCollections;
     sync_showcase_grid(true);
     library_file_ = shown > 0 ? games_[static_cast<std::size_t>(library_view_[static_cast<std::size_t>(library_pos_)])].file :
                                 std::string{};
@@ -1081,7 +1091,7 @@ void Launcher::press_showcase_library(Key key)
         case Key::left:
         case Key::right:
         {
-            const int next = std::clamp(library_header_ + (key == Key::right ? 1 : -1), 0, kFilters + 1);
+            const int next = std::clamp(library_header_ + (key == Key::right ? 1 : -1), 0, kLibraryCollections);
             if (next != library_header_)
             {
                 library_header_ = next;
@@ -1098,8 +1108,12 @@ void Launcher::press_showcase_library(Key key)
             return;
         case Key::cross:
             press_ = 1.0f;
-            if (library_header_ == kFilters + 1) {
+            if (library_header_ == kLibrarySystems) {
                 open_systems();
+                return;
+            }
+            if (library_header_ == kLibraryCollections) {
+                open_collections();
                 return;
             }
             if (library_header_ == 0)
@@ -1120,8 +1134,9 @@ void Launcher::press_showcase_library(Key key)
                 }
                 return;
             }
-            if (library_header_ - 1 != library_filter_)
+            if (library_header_ - 1 != library_filter_ || !library_collection_.empty())
             {
+                library_collection_.clear();
                 library_filter_ = library_header_ - 1;
                 filter_library();
                 // The first game of the new list takes the focus.
@@ -1154,7 +1169,7 @@ void Launcher::press_showcase_library(Key key)
     case Key::up:
         if (library_pos_ < kColumns)
         {
-            library_header_ = library_filter_ + 1;
+            library_header_ = library_collection_.empty() ? library_filter_ + 1 : kLibraryCollections;
             cue(Cue::focus);
         }
         else
@@ -1240,9 +1255,9 @@ void Launcher::draw_showcase_library(Canvas &c)
         for (int i = 0; i < kFilters; ++i)
         {
             const char *name = tr(kFilterNames[i]);
-            const float w = text_width(c, name, kFilterText) + 72.0f;
+            const float w = std::min(232.0f, text_width(c, name, kFilterText) + 55.0f);
             const Rect r{x, kHeaderTop, w, kHeaderHeight};
-            const bool chosen = library_filter_ == i;
+            const bool chosen = library_collection_.empty() && library_filter_ == i;
             const float focused = active && library_header_ == i + 1 ? 1.0f : 0.0f;
             if (chosen)
                 accent_pill(c, r, 1.0f);
@@ -1252,20 +1267,32 @@ void Launcher::draw_showcase_library(Canvas &c)
             focus_ring(c, r, r.h * 0.5f, focused);
             {
                 const Heavy heavy(c, chosen ? 0.6f : 0.0f);
-                text(c, name, r.x + r.w * 0.5f, baseline(r.y, r.h, kFilterText), kFilterText,
-                     chosen ? t.on_accent : t.title, Align::center);
+                text_fit(c, name, r.x + r.w * 0.5f, baseline(r.y, r.h, kFilterText), kFilterText,
+                         chosen ? t.on_accent : t.title, r.w - 36.0f, Align::center);
             }
             x += w + 22.0f;
         }
         {
-            const Rect r{x, kHeaderTop, std::max(180.0f, std::min(280.0f, kRight - x - 190.0f)), kHeaderHeight};
-            const float focused = active && library_header_ == kFilters + 1 ? 1.0f : 0.0f;
+            const Rect r{x, kHeaderTop, 182.0f, kHeaderHeight};
+            const float focused = active && library_header_ == kLibrarySystems ? 1.0f : 0.0f;
             pill(c, r, gfx::mix(t.panel, t.row_focus, focused).with_alpha(0.75f), t.accent.with_alpha(0.7f));
             focus_ring(c, r, r.h * 0.5f, focused);
             const std::string name = library_system_ == 0 ? tr("All systems") :
                 std::string(Nightshade::Systems::kSystems[static_cast<std::size_t>(library_system_ - 1)].short_name);
             text_fit(c, name, r.x + r.w * 0.5f, baseline(r.y, r.h, kFilterText), kFilterText,
                      t.title, r.w - 32.0f, Align::center);
+            x += r.w + 22.0f;
+        }
+        {
+            const Rect r{x, kHeaderTop, 198.0f, kHeaderHeight};
+            const bool chosen = !library_collection_.empty();
+            const float focused = active && library_header_ == kLibraryCollections ? 1.0f : 0.0f;
+            if (chosen) accent_pill(c, r, 1.0f);
+            else pill(c, r, gfx::mix(t.panel, t.row_focus, focused).with_alpha(0.75f), t.accent.with_alpha(0.7f));
+            focus_ring(c, r, r.h * 0.5f, focused);
+            const std::string_view title = chosen ? std::string_view(library_collection_) : tr("Collections");
+            text_fit(c, title, r.x + r.w * 0.5f, baseline(r.y, r.h, kFilterText), kFilterText,
+                     chosen ? t.on_accent : t.title, r.w - 32.0f, Align::center);
             x += r.w + 22.0f;
         }
         const std::string many = fill(shown == 1 ? tr("{0} game") : tr("{0} games"), {std::to_string(shown)});
@@ -1281,6 +1308,8 @@ void Launcher::draw_showcase_library(Canvas &c)
     if (shown == 0)
     {
         const char *why = count == 0 ? (games_loaded_ || !home_.setup_ready ? tr("No ROM files found.") : tr("Reading...")) :
+                          !library_collection_.empty() && library_search_.empty() && library_system_ == 0 ?
+                                           tr("No available games in this collection.") :
                           library_filter_ == 2 && library_search_.empty() ?
                                            tr("No favorites yet. Add one from Quick settings.") :
                                            tr("No games match your search.");

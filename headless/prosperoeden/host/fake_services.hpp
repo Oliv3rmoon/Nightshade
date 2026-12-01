@@ -472,6 +472,13 @@ class FakeServices : public ui::Services
     {
         return typed_search;
     }
+    // The collections check uses the normal settings store with temporary data.
+    std::string collection_settings;
+    std::optional<std::string> typed_collection_name;
+    std::optional<std::vector<Nightshade::Collections::Group>> collections() override;
+    Nightshade::Collections::Result create_collection(const std::string&, const std::string&) override;
+    Nightshade::Collections::Result set_collection_membership(const std::string&, const std::string&, bool) override;
+    std::optional<std::string> ask_collection_name(const std::atomic<bool>&) override { return typed_collection_name; }
     // The Library's favorites, kept in memory.
     std::vector<std::string> favorite_files;
     std::vector<std::string> favorites() override
