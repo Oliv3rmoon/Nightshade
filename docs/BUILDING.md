@@ -485,6 +485,17 @@ from November 30, 2026, built from [core commit `5ca83a84`](https://github.com/W
 The check verifies the binary digest. It opens the diagnostic from a temporary
 copy, uses temporary emulator storage, and removes the working directory on exit.
 
+The host assessment disables CPU optimizations. The pinned core constructs an
+ARMv7 Dynarmic JIT under either setting, and the interpreter fallback only logs
+unsupported instructions. The current standalone upstream still constructs the
+same backend. [Pinned CPU backend](https://github.com/WizzardSK/vita3k-libretro/blob/5ca83a84d636d7f35ea5091763d18e11af914d4d/vita3k/cpu/src/dynarmic_cpu.cpp),
+[upstream CPU selection](https://github.com/Vita3K/Vita3K/blob/7e6959e42ff02081bf865ff8f2b151ffe67e73c5/vita3k/cpu/src/cpu.cpp).
+
+The next portability milestone is a portable ARMv7 interpreter that can run
+Ripple Lights on a host. The same core can then be assessed with the native PS5
+SDK, including a reproducible link and import audit. VitaSDK builds the ARM guest
+fixture used for both checks.
+
 ```sh
 EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 python3 -B tools/check-retro-session.py \
   /path/to/vita3k_libretro.so --core-id vita3k --vita-vpk build/vita-diagnostic/ripple-lights.vpk
