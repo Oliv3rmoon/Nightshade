@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "retro_session.h"
 #include "retro_inspect_check.h"
+#include "retro_archive_check.h"
 #include "diagnostic_snes.h"
 #include "../update_check/self_update_sha256.h"
 #include <cassert>
@@ -77,7 +78,13 @@ static void FilesCheck() {
     assert(vfs->write(h,"x",1)==-1 && vfs->close(h)==0 && files.Failed());
 }
 int main(int argc, char** argv) {
-    assert(argc==3); FilesCheck();
+    if (argc == 3 && std::string_view(argv[1]) == "--write-archive-fixtures") {
+        const fs::path directory = argv[2];
+        fs::create_directories(directory);
+        Write((directory / "diagnostic.sfc").string(), Test::DiagnosticSNES());
+        return 0;
+    }
+    assert(argc == 3 || argc == 4); FilesCheck();
     void* library=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
     if (!library) { std::cerr<<dlerror()<<'\n'; return 1; }
     Api api;
@@ -151,6 +158,11 @@ int main(int argc, char** argv) {
         assert(session.Close() && Read(path)==std::vector<std::uint8_t>({7,8}));
     }
     assert(Read(launch.game_path)==Test::DiagnosticSNES());
+    {
+        TestHost zip_host;
+        Test::CheckZip(api, zip_host, launch, "diagnostic.sfc", Test::DiagnosticSNES());
+        if (argc == 4) Test::Check7z(api, zip_host, launch, fs::path(argv[3]) / "diagnostic.sfc.7z");
+    }
     dlclose(library);
     std::cout<<"PASS: bsnes original 65816/SPC700 video/audio/input, state restore, atomic file saves, battery reload, failed-save recovery, damaged-save preservation, profile isolation and repeat launch\n";
 }

@@ -12,6 +12,8 @@ import os
 import subprocess
 import tempfile
 
+from retro_host_archive import archive_objects
+
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", type=Path)
@@ -40,7 +42,8 @@ with tempfile.TemporaryDirectory(prefix="nightshade-native-host-") as temp:
     command += [str(root/p) for p in ["headless/systems/native_session_check.cpp", "headless/systems/catalog.cpp",
         "headless/systems/retro_session.cpp", "headless/prosperoeden/pe/audio/mixer.cpp",
         "headless/prosperoeden/pe/platform/audio_out.cpp", "headless/update_check/self_update_sha256.c"]]
-    command += ["-x", "none", *map(str, objects), str(args.core.resolve()),
+    command += [str(root / "headless/systems/rom_zip.cpp"), str(root / "headless/systems/rom_7z.cpp"), "-x", "none", *archive_objects(root, temp)]
+    command += [*map(str, objects), str(args.core.resolve()),
                 "-Wl,-rpath," + str(args.core.resolve().parent), "-lGL", "-lEGL", "-pthread", "-o", str(binary)]
     subprocess.run(command, check=True)
     args.output.mkdir(parents=True, exist_ok=True)

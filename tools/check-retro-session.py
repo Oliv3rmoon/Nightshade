@@ -9,12 +9,16 @@ import subprocess
 import sys
 import tempfile
 
+from retro_host_archive import archive_objects
+
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", type=Path, help="path to the built libretro shared library")
 parser.add_argument("--core-id", choices=["mgba", "fceumm", "bsnes", "melondsds"], default="mgba")
 parser.add_argument("--host-architecture", choices=["arm64", "x86_64"],
                     help="Compile the macOS session check for this core architecture")
+parser.add_argument("--seven-zip", type=Path,
+                    help="7zz/7z executable for also testing original diagnostics in solid 7z archives")
 parser.add_argument("--ds-jit", choices=["enabled", "disabled"],
                     help="Require the DS core's JIT option and run in the selected mode")
 args = parser.parse_args()
@@ -22,6 +26,8 @@ if args.host_architecture and sys.platform != "darwin":
     parser.error("--host-architecture is only supported on macOS")
 if args.ds_jit and args.core_id != "melondsds":
     parser.error("--ds-jit requires --core-id melondsds")
+if args.seven_zip and (args.core_id == "melondsds" or not args.seven_zip.is_file()):
+    parser.error("--seven-zip needs an existing archiver executable and a GB, NES or SNES core")
 if not args.core.is_file():
     parser.error("build the host core with tools/build-retro-core.py first")
 includes = [os.environ.get("JSON_INCLUDE", ""), "/usr/include", "/usr/local/include", "/opt/homebrew/include"]
@@ -36,6 +42,8 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
                "headless/update_check/self_update_sha256.c"]
     command = [os.environ.get("CXX", "c++"), "-x", "c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-g",
                "-I" + str(root / "third_party"), *[str(root / p) for p in sources], "-o", str(binary)]
+    command += [str(root / "headless/systems/rom_zip.cpp"), str(root / "headless/systems/rom_7z.cpp"), "-x", "none",
+                *archive_objects(root, temp, args.host_architecture)]
     if sys.platform != "darwin":
         command += ["-ldl"]
     if include != "/usr/include":
@@ -48,4 +56,16 @@ with tempfile.TemporaryDirectory(prefix="nightshade-retro-") as temp:
     run = [str(binary), str(args.core.resolve()), str(Path(temp) / "fixtures")]
     if args.ds_jit:
         run.append(args.ds_jit)
+    if args.seven_zip:
+        fixtures = Path(temp) / "archive-input"
+        cartridges = fixtures / "cartridges"
+        packed = Path(temp) / "archives"
+        packed.mkdir()
+        subprocess.run([binary, "--write-archive-fixtures", cartridges], check=True)
+        (fixtures / "readme.txt").write_text("synthetic cartridge fixture", encoding="utf-8")
+        for cartridge in sorted(cartridges.iterdir()):
+            subprocess.run([args.seven_zip.resolve(), "a", "-t7z", "-m0=LZMA2", "-ms=on", "-bso0",
+                            packed / (cartridge.name + ".7z"), Path("cartridges") / cartridge.name, "readme.txt"],
+                           cwd=fixtures, check=True)
+        run.append(str(packed))
     subprocess.run(run, check=True)

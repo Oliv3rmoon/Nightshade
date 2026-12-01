@@ -17,6 +17,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <sys/stat.h>
 
 namespace fs = std::filesystem;
 using namespace Nightshade::Systems;
@@ -292,6 +293,126 @@ static void AdditionalCatalogFormats(const fs::path& base) {
     assert(scanned.issues.empty() && scanned.games.size() == 1);
 }
 
+// Small ZIP fixture with stored bytes and matching directory entries.
+static std::string StoredZip(std::initializer_list<std::string_view> members) {
+    const auto put16 = [](std::string& bytes, std::size_t at, std::size_t value) {
+        bytes[at] = static_cast<char>(value & 0xff);
+        bytes[at + 1] = static_cast<char>((value >> 8) & 0xff);
+    };
+    const std::string crc("\x83\x16\xdc\x8c", 4); // one byte: x
+    std::string files, directory;
+    for (const auto member : members) {
+        std::string local(30, '\0');
+        local.replace(0, 4, "PK\x03\x04", 4);
+        local[4] = 20;
+        local.replace(14, 4, crc);
+        local[18] = local[22] = 1;
+        put16(local, 26, member.size());
+        std::string entry(46, '\0');
+        entry.replace(0, 4, "PK\x01\x02", 4);
+        entry[4] = entry[6] = 20;
+        entry.replace(16, 4, crc);
+        entry[20] = entry[24] = 1;
+        put16(entry, 28, member.size());
+        put16(entry, 42, files.size());
+        files += local;
+        files += member;
+        files += 'x';
+        directory += entry;
+        directory += member;
+    }
+    std::string end(22, '\0');
+    end.replace(0, 4, "PK\x05\x06", 4);
+    put16(end, 8, members.size());
+    put16(end, 10, members.size());
+    put16(end, 12, directory.size());
+    put16(end, 16, files.size());
+    return files + directory + end;
+}
+
+static void ArchiveCatalogFormats(const fs::path& base) {
+    const std::set<System> supported{System::gb, System::gbc, System::gba, System::nes, System::snes};
+    for (const auto& descriptor : kSystems) {
+        assert(Accepts(descriptor.system, "Collection.ZiP") == supported.contains(descriptor.system));
+        assert(Accepts(descriptor.system, "Collection.7Z") == supported.contains(descriptor.system));
+        assert(!AcceptsArchiveMember(descriptor.system, "Nested.zip"));
+        assert(!AcceptsArchiveMember(descriptor.system, "Nested.7z"));
+    }
+    assert(AcceptsArchiveMember(System::gb, "folder/Original.GB"));
+    assert(!AcceptsArchiveMember(System::gb, "Color.gbc"));
+    assert(AcceptsArchiveMember(System::gbc, "Color.GBC") && AcceptsArchiveMember(System::gbc, "Color.CGB"));
+    assert(!AcceptsArchiveMember(System::gbc, "Mono.gb") && Accepts(System::gbc, "Mono.gb"));
+    assert(AcceptsArchiveMember(System::gba, "Advance.gba"));
+    assert(AcceptsArchiveMember(System::nes, "Game.nes") && AcceptsArchiveMember(System::nes, "Game.unf"));
+    assert(AcceptsArchiveMember(System::nes, "Game.unif") && !AcceptsArchiveMember(System::nes, "Game.fds"));
+    assert(!AcceptsArchiveMember(System::nes, "Game.nes|unf"));
+    assert(AcceptsArchiveMember(System::snes, "Game.sfc") && AcceptsArchiveMember(System::snes, "Game.smc"));
+    assert(!AcceptsArchiveMember(System::snes, "Game.bs") && !AcceptsArchiveMember(System::snes, "Game.st"));
+    for (const char* invalid : {"../Outside.gb", "/Outside.gb", "Nested\\Game.gb", "Folder.gb/", "x/.hidden.gb",
+                               "__MACOSX/._Game.gb", "x/__MACOSX/Game.gb"})
+        assert(!AcceptsArchiveMember(System::gb, invalid));
+
+    const auto folder = base / "classic-archives";
+    const std::vector<Root> roots{{System::gb, "usb", folder.string()}, {System::gbc, "usb", folder.string()}};
+    Put(folder / "Mono.ZIP", StoredZip({"Collection/Game.GB"}));
+    Put(folder / "Color.zip", StoredZip({"Color.gbc"}));
+    Put(folder / "Alt.zip", StoredZip({"Color.CGB"}));
+    Put(folder / "Mixed.zip", StoredZip({"Original.gb", "Color.gbc"}));
+    Put(folder / "Mismatch.zip", [] {
+        auto bytes = StoredZip({"Color.gbc"});
+        const auto offset = bytes.find("Color.gbc", 30 + std::string_view("Color.gbc").size());
+        assert(offset != bytes.npos);
+        bytes.replace(offset, 9, "Other.gba");
+        return bytes;
+    }());
+    Put(folder / "Ancillary.zip", StoredZip({"README.txt"}));
+    Put(folder / "Helper.zip", StoredZip({"__MACOSX/Game.gbc"}));
+    Put(folder / "FolderFirst.zip", StoredZip({"Content.gbc/"}));
+    Put(folder / "Unreadable.zip", "Not a ZIP file");
+    Put(folder / "Truncated.zip", StoredZip({"Color.gbc"}).substr(0, 40));
+    Put(folder / "Encrypted.zip", [] {
+        auto bytes = StoredZip({"Color.gbc"});
+        bytes[6] = 1;
+        return bytes;
+    }());
+    Put(folder / "Loose.gb");
+    // A 7z signature alone, or even a damaged header, stays visible so the
+    // launch-time decoder can give an actionable error.
+    Put(folder / "Packed.7Z", "\x37\x7a\xbc\xaf\x27\x1c");
+    Put(folder / "Damaged.7z", "Not a 7z file");
+    fs::create_symlink(folder / "Mono.ZIP", folder / "Linked.zip");
+    fs::create_symlink(folder / "Packed.7Z", folder / "Linked.7z");
+    assert(::mkfifo((folder / "Pipe.zip").c_str(), 0600) == 0);
+    assert(::mkfifo((folder / "Pipe.7z").c_str(), 0600) == 0);
+
+    const auto listed = Scan(roots);
+    std::set<std::string> expected;
+    for (const System system : {System::gb, System::gbc}) {
+        for (const char* name : {"Ancillary.zip", "Helper.zip", "FolderFirst.zip", "Unreadable.zip", "Truncated.zip",
+                                 "Encrypted.zip", "Mixed.zip", "Mismatch.zip", "Loose.gb", "Packed.7Z", "Damaged.7z"})
+            expected.insert(Key({system, "usb", name}));
+    }
+    expected.insert(Key({System::gb, "usb", "Mono.ZIP"}));
+    expected.insert(Key({System::gbc, "usb", "Color.zip"}));
+    expected.insert(Key({System::gbc, "usb", "Alt.zip"}));
+    assert(listed.issues.empty() && listed.games.size() == expected.size());
+    for (const auto& game : listed.games) {
+        assert(expected.erase(game.key) == 1);
+        assert(Resolve(game.key, roots)->path == game.path);
+    }
+    assert(expected.empty());
+    assert(!Resolve(Key({System::gb, "usb", "Color.zip"}), {roots[0]}));
+    assert(!Resolve(Key({System::gbc, "usb", "Mono.ZIP"}), {roots[1]}));
+    assert(!Resolve(Key({System::gb, "usb", "Linked.zip"}), roots));
+    assert(!Resolve(Key({System::gb, "usb", "Pipe.zip"}), roots));
+    assert(!Resolve(Key({System::gbc, "usb", "Linked.7z"}), roots));
+    assert(!Resolve(Key({System::gbc, "usb", "Pipe.7z"}), roots));
+    const auto mono = Resolve(Key({System::gb, "usb", "Mono.ZIP"}), roots);
+    assert(mono && mono->format == "ZIP" && mono->name == "Mono");
+    const auto packed = Resolve(Key({System::gbc, "usb", "Packed.7Z"}), roots);
+    assert(packed && packed->format == "7Z" && packed->name == "Packed");
+}
+
 int main(int argc, char** argv) {
     assert(argc == 2);
     const fs::path base = argv[1];
@@ -304,7 +425,6 @@ int main(int argc, char** argv) {
     assert(ids.size() == 23 && DefaultRoots(base.string()).size() == 22);
     assert(!Accepts(System::nes, "Game.nes.backup"));
     assert(Accepts(System::nes, "GAME.NES"));
-    assert(!Accepts(System::nes, "Game.zip")); // archive import is a separate feature
     assert(!Accepts(System::switch2, "Game.nsp"));
     assert(!Accepts(System::nds, "game.cia"));
 
@@ -398,5 +518,6 @@ int main(int argc, char** argv) {
     assert(!ParseConfiguration(twice, base.string()).error.empty());
     PlannedSystems(base);
     AdditionalCatalogFormats(base);
-    std::cout << "PASS: 23-system catalog, mixed library, folder dumps, stable identities, media removal, symlink replacement, limits, cancellation, strict configuration, planned PS2/PS3 listing, disc classification, Wii U casing, Switch 2 NUP listing, media pruning and launch refusal\n";
+    ArchiveCatalogFormats(base);
+    std::cout << "PASS: 23-system catalog, mixed library, folder dumps, stable identities, media removal, symlink replacement, limits, cancellation, strict configuration, planned PS2/PS3 listing, disc classification, Wii U casing, Switch 2 NUP listing, classic ZIP and 7z routing, media pruning and launch refusal\n";
 }

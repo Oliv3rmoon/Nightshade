@@ -3,6 +3,7 @@
 #include "retro_session.h"
 #include "ds_prelaunch_options.h"
 #include "catalog.h"
+#include "rom_archive.h"
 #include "../update_check/self_update_sha256.h"
 #include <nlohmann/json.hpp>
 
@@ -13,13 +14,16 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace Nightshade::Retro {
 namespace {
 constexpr std::size_t kMaxRom = 128u << 20, kMaxState = 64u << 20;
 constexpr std::size_t kStateHeader = 112;
+constexpr auto kMaxArchive = Systems::kMaxRomArchiveBytes;
 using Digest = std::array<std::uint8_t, 32>;
 Digest Hash(const void* bytes, std::size_t size) {
     self_update_sha256 hash;
@@ -34,20 +38,49 @@ std::string Hex(const Digest& digest) {
     self_update_sha256_hex(digest.data(), text);
     return text;
 }
+bool ReadContents(FILE* file, std::size_t limit, std::vector<std::uint8_t>& data) {
+    std::uint8_t buffer[16384];
+    for (std::size_t n; (n = std::fread(buffer, 1, sizeof(buffer), file)) != 0;) {
+        if (n > limit - data.size()) return false;
+        data.insert(data.end(), buffer, buffer + n);
+    }
+    return !std::ferror(file);
+}
 // A capped whole-file read. Missing and malformed saves are deliberately different.
 bool Read(const std::string& path, std::size_t limit, std::vector<std::uint8_t>& data, bool missing_ok = false) {
     data.clear();
     FILE* file = std::fopen(path.c_str(), "rb");
     if (!file) return missing_ok && errno == ENOENT;
-    std::uint8_t buffer[16384];
-    bool ok = true;
-    for (std::size_t n; (n = std::fread(buffer, 1, sizeof(buffer), file)) != 0;) {
-        if (n > limit - data.size()) { ok = false; break; }
-        data.insert(data.end(), buffer, buffer + n);
-    }
-    ok = ok && !std::ferror(file);
+    const bool ok = ReadContents(file, limit, data);
     std::fclose(file);
     return ok;
+}
+bool ReadArchive(const std::string& path, std::vector<std::uint8_t>& bytes) {
+    // Recheck the file opened at launch, even if the drive changed after the scan.
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return false;
+    struct stat st{};
+    const auto valid = ::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0 &&
+                       static_cast<std::uintmax_t>(st.st_size) <= kMaxArchive;
+    FILE* stream = valid ? ::fdopen(fd, "rb") : nullptr;
+    if (!stream) { ::close(fd); return false; }
+    const std::unique_ptr<FILE, decltype(&std::fclose)> file(stream, std::fclose);
+    bytes.reserve(static_cast<std::size_t>(st.st_size));
+    return ReadContents(file.get(), kMaxArchive, bytes) && !bytes.empty();
+}
+std::string LowerExtension(const std::filesystem::path& path) {
+    auto extension = path.extension().string();
+    for (char& c : extension) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    return extension;
+}
+bool MatchesExtension(std::string_view list, std::string_view extension) {
+    while (!list.empty()) {
+        const auto delimiter = list.find('|');
+        if (list.substr(0, delimiter) == extension) return true;
+        if (delimiter == list.npos) break;
+        list.remove_prefix(delimiter + 1);
+    }
+    return false;
 }
 bool Write(const std::string& path, std::span<const std::uint8_t> data) {
     // Exclusive staging avoids following a stale/symlink temporary file. A failed save
@@ -132,8 +165,49 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     hardware_ = {}; hardware_requested_ = hardware_open_ = false;
     const auto failed = [&] { const auto reason = error_; Close(); error_ = reason; return false; };
     if (load_game) {
+        const std::filesystem::path game_path(launch.game_path);
         const std::size_t rom_limit = launch.core_id == "melondsds" ? 512u << 20 : kMaxRom;
-        if (!Read(launch.game_path, rom_limit, rom_) || rom_.empty()) {
+        const auto extension = LowerExtension(game_path);
+        if (extension == ".zip" || extension == ".7z") {
+            const auto identity = Systems::ParseKey(launch.game_key);
+            if (!identity || Systems::Describe(identity->system).core != launch.core_id ||
+                !Systems::Accepts(identity->system, game_path.filename().string())) {
+                Fail("This system cannot open this type of game archive.");
+                return failed();
+            }
+            try {
+                std::vector<std::uint8_t> bytes;
+                if (!ReadArchive(launch.game_path, bytes)) {
+                    Fail("The game archive is unreadable, empty or larger than 128 MiB.");
+                    return failed();
+                }
+                std::string error;
+                const auto accepts = [&](std::string_view name) {
+                    return Systems::AcceptsArchiveMember(identity->system, name);
+                };
+                auto game = extension == ".zip" ? Systems::ExtractZipRom(bytes, accepts, error)
+                                                 : Systems::Extract7zRom(bytes, accepts, error);
+                if (!game) { Fail(error); return failed(); }
+                if (api_.save_files && game->bytes.size() > SaveFiles::kLimit) {
+                    Fail("The game in the archive is too large for this emulator.");
+                    return failed();
+                }
+
+                auto& content = archived_.emplace();
+                content.member = std::move(game->member_path);
+                const std::filesystem::path filename(game->filename);
+                content.virtual_path = launch.game_path + "/" + game->filename;
+                content.directory = game_path.parent_path().string();
+                content.stem = filename.stem().string();
+                content.extension = LowerExtension(filename).substr(1);
+                rom_ = std::move(game->bytes);
+                content.info = {nullptr, launch_.game_path.c_str(), content.member.c_str(), content.directory.c_str(),
+                                content.stem.c_str(), content.extension.c_str(), nullptr, rom_.data(), rom_.size(), true, true};
+            } catch (const std::bad_alloc&) {
+                Fail("There is not enough memory to open this game archive.");
+                return failed();
+            }
+        } else if (!Read(launch.game_path, rom_limit, rom_) || rom_.empty()) {
             Fail("The game is unreadable, empty or larger than this core host supports (" + std::to_string(rom_limit >> 20) + " MiB).");
             return failed();
         }
@@ -158,7 +232,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     if (api_.save_files) {
         save_files_.Activate(save_files_directory_);
         if (load_game) {
-            save_files_.SetGame(launch.game_path, rom_);
+            save_files_.SetGame(archived_ ? archived_->virtual_path : launch_.game_path, rom_);
             if (!LoadFiles()) return failed();
         }
     }
@@ -180,8 +254,15 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     const std::string core_identity = launch.core_id + ":" + launch.core_revision + ":" +
                                       (info.library_version ? info.library_version : "unknown");
     core_digest_ = Hash(core_identity.data(), core_identity.size());
-    const retro_game_info game{launch_.game_path.c_str(), info.need_fullpath ? nullptr : rom_.data(),
-                               info.need_fullpath ? 0 : rom_.size(), nullptr};
+    if (archived_ && (info.block_extract || (info.need_fullpath && !archived_->memory_override && !api_.save_files))) {
+        Fail("This emulator cannot open a game directly from this archive.");
+        return failed();
+    }
+    // Full-path bsnes uses the existing read-only ROM in its protected VFS. FCEUmm
+    // requests in-memory content by extension through libretro's content override.
+    const bool use_memory = !info.need_fullpath || (archived_ && archived_->memory_override);
+    const auto& path = archived_ ? archived_->virtual_path : launch_.game_path;
+    const retro_game_info game{path.c_str(), use_memory ? rom_.data() : nullptr, use_memory ? rom_.size() : 0, nullptr};
     if (!api_.load_game(&game)) { Fail("The emulator could not load this game."); return failed(); }
     loaded_ = true;
     // melonDS DS reports a successful load when it has only created a setup
@@ -242,6 +323,7 @@ bool Session::Close() {
     loaded_ = initialized_ = save_allowed_ = false;
     update_option_display_ = nullptr;
     save_files_.Reset();
+    archived_.reset();
     rom_.clear();
     active_ = nullptr;
     return saved && (context_current || Fail("The emulator's graphics context was lost during shutdown."));
@@ -476,6 +558,22 @@ bool Session::Environment(unsigned command, void* data) {
     case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY: *static_cast<const char**>(data) = self->launch_.system_directory.c_str(); return true;
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
         *static_cast<const char**>(data) = self->api_.save_files ? self->save_files_directory_.c_str() : self->launch_.save_directory.c_str(); return true;
+    case RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE: {
+        if (!self->archived_) return false;
+        const auto* options = static_cast<const retro_system_content_info_override*>(data);
+        for (std::size_t i = 0; i < 64 && options[i].extensions; ++i) {
+            if (!MatchesExtension(options[i].extensions, self->archived_->extension)) continue;
+            self->archived_->memory_override = !options[i].need_fullpath;
+            return self->archived_->memory_override;
+        }
+        return false;
+    }
+    case RETRO_ENVIRONMENT_GET_GAME_INFO_EXT: {
+        if (!self->archived_ || !self->archived_->memory_override) return false;
+        const auto* info = &self->archived_->info;
+        std::memcpy(data, &info, sizeof(info));
+        return true;
+    }
     case RETRO_ENVIRONMENT_GET_VFS_INTERFACE: {
         auto* info = static_cast<retro_vfs_interface_info*>(data);
         if (!self->api_.save_files || info->required_interface_version > 3) return false;

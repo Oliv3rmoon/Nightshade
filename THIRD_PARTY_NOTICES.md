@@ -11,6 +11,9 @@ builds on the following projects, each under its own license.
   - `port/app/media_folders.h` in `headless/systems/frontend_media.h`.
   - The disc header probe from `port/retro/library.cpp` in
     `headless/systems/optical_disc.h`.
+  - Classic archive extension rules and the bounded ZIP filename probe from
+    `port/retro/library.cpp` in `headless/systems/catalog.cpp`, originating in
+    [2c4c55126ffdc24f27f01ee66bb07d3b8adc91e8](https://github.com/premohq/PlayTendoh/commit/2c4c55126ffdc24f27f01ee66bb07d3b8adc91e8).
   - Case-insensitive Wii U folder lookup from
     `patches/cemu/0053-PS5-a-game-whose-Code-Content-and-Meta-have-capitals.patch`
     in `headless/systems/catalog.cpp`.
@@ -94,7 +97,11 @@ builds on the following projects, each under its own license.
   and `tools/validate-loader-elf.py`.
 - **[miniz](https://github.com/richgel999/miniz)** 3.0.2, MIT, unmodified in
   `third_party/miniz` with its `LICENSE`. The self-update helper reads release
-  ZIPs with it; the app packs and unpacks save data for the save sync with it.
+  ZIPs with it; the app uses it for save sync and classic ROM ZIPs.
+- **[LZMA SDK 26.06](https://www.7-zip.org/sdk.html)** by Igor Pavlov, public
+  domain. The 7z ROM reader links the unmodified C decoder subset in
+  `third_party/lzma_sdk`. The upstream notice and verified source archive
+  details are included in that directory.
 - **[QR Code generator library](https://github.com/nayuki/QR-Code-generator)** (C), MIT,
   unmodified in `third_party/qrcodegen` with its `LICENSE`. The launcher draws the QR code
   of a save sync's pairing with it.

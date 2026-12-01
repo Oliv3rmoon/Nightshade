@@ -1,0 +1,4 @@
+# Keep the upstream SDK's source bytes and whitespace.
+*.c -text -whitespace
+*.h -text -whitespace
+lzma-sdk.txt -text -whitespace

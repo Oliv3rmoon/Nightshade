@@ -3797,6 +3797,8 @@ endif()
                 "${launcher_dir}/eden_services.cpp"
                 "${EDEN_PORT_DIR}/systems/catalog.cpp"
                 "${EDEN_PORT_DIR}/systems/retro_session.cpp"
+                "${EDEN_PORT_DIR}/systems/rom_zip.cpp"
+                "${EDEN_PORT_DIR}/systems/rom_7z.cpp"
                 "${EDEN_PORT_DIR}/systems/native_session.cpp"
                 "${launcher_dir}/pe/audio/mixer.cpp"
                 "${launcher_dir}/pe/audio/sounds.cpp"
@@ -3872,7 +3874,7 @@ endif()
                 "${EDEN_PORT_DIR}/remote/romm/romm_client.cpp"
                 "${EDEN_PORT_DIR}/remote/romm/romm_saves.cpp"
                 "${EDEN_PORT_DIR}/remote/romm/romm_source.cpp")
-            # The save data's zips (remote/save_archive.h): miniz, as the self-update helper has it.
+            # Save archives and classic ROM ZIPs use the same miniz as the self-update helper.
             add_library(prosperoeden-miniz STATIC
                 "${PORT_ROOT}/third_party/miniz/miniz.c"
                 "${PORT_ROOT}/third_party/miniz/miniz_tdef.c"
@@ -3881,6 +3883,15 @@ endif()
             target_include_directories(prosperoeden-miniz PUBLIC "${PORT_ROOT}/third_party/miniz")
             target_compile_options(prosperoeden-miniz PRIVATE -w)
             target_link_libraries(eden-headless PRIVATE prosperoeden-miniz)
+            # Only the pinned 7z decoder is linked for classic ROM archives.
+            set(lzma_sdk_sources
+                Bcj2.c Bra.c Bra86.c BraIA64.c CpuArch.c Delta.c Lzma2Dec.c LzmaDec.c
+                Ppmd7.c Ppmd7Dec.c 7zCrc.c 7zCrcOpt.c 7zArcIn.c 7zBuf.c 7zBuf2.c 7zDec.c 7zStream.c)
+            list(TRANSFORM lzma_sdk_sources PREPEND "${PORT_ROOT}/third_party/lzma_sdk/")
+            add_library(nightshade-lzma-sdk STATIC ${lzma_sdk_sources})
+            target_compile_options(nightshade-lzma-sdk PRIVATE -w)
+            target_compile_definitions(nightshade-lzma-sdk PRIVATE Z7_EXTRACT_ONLY Z7_PPMD_SUPPORT)
+            target_link_libraries(eden-headless PRIVATE nightshade-lzma-sdk)
             # Their MD5 is OpenSSL's (linked below for the update check), as is the SHA-256 a
             # download's contents are checked with (remote/stream_check.h). Its include folder, for
             # these files only: the prefix it is in has older FFmpeg headers as well.

@@ -10,6 +10,8 @@ import os
 import subprocess
 import tempfile
 
+from retro_host_archive import archive_objects
+
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", type=Path)
@@ -29,6 +31,7 @@ with tempfile.TemporaryDirectory(prefix="nightshade-n64-") as temp:
         command += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-DNIGHTSHADE_SANITIZE=1"]
     command += [str(root/p) for p in ["headless/systems/retro_n64_check.cpp", "headless/systems/retro_session.cpp",
                 "headless/systems/catalog.cpp", "headless/update_check/self_update_sha256.c"]]
+    command += [str(root / "headless/systems/rom_zip.cpp"), str(root / "headless/systems/rom_7z.cpp"), "-x", "none", *archive_objects(root, temp)]
     subprocess.run([*command, "-lGL", "-lEGL", "-ldl", "-o", str(binary)], check=True)
     env = dict(os.environ, EGL_PLATFORM="surfaceless", LIBGL_ALWAYS_SOFTWARE="1", GALLIUM_DRIVER="llvmpipe")
     subprocess.run([str(binary), str(args.core.resolve()), str(Path(temp)/"fixtures"), str(args.output.resolve()), args.cpu, receipt["build_identity"]],
