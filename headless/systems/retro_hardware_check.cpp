@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Contract failures and lifecycle ordering; real rendering is checked separately.
 #include "retro_session.h"
+#include "battery_restore.h"
+#include "native_firmware.h"
+#include "miniz/miniz.h"
 #include <cassert>
 #include <cstring>
 #include <filesystem>
@@ -147,6 +150,476 @@ void FlushGuestCollection() {
     assert(vfs.iface->close(handle) == 0);
 }
 
+void BeginRestore(const std::string& save_base, BatterySnapshot::RestorePoint point,
+                  const BatterySnapshot::Identity& identity) {
+    using namespace BatterySnapshot;
+    const RestoreDetail::Storage storage(save_base);
+    assert(storage.snapshots.fd >= 0 && ::flock(storage.snapshots.fd, LOCK_EX | LOCK_NB) == 0);
+    assert(!RestoreDetail::Prepare(storage, point, identity));
+}
+
+void CheckRestoreTransactions(const fs::path& base) {
+    using namespace BatterySnapshot;
+    const auto save_base = (base / "restore-fixture" / "original").string();
+    fs::create_directories(fs::path(save_base).parent_path());
+    const fs::path dir = save_base + ".snapshots";
+    const Identity identity{DigestOf("standalone fixture"), ScopeDigest("game-key", "profile")};
+    const auto srm = save_base + ".srm", rtc = save_base + ".rtc", savefs = save_base + ".savefs";
+    assert(RecoverRestore(save_base, identity.scope) == RestoreResult::no_journal && !fs::exists(dir));
+
+    const std::string wanted_ram = "restored SRAM", wanted_fs = "restored save collection";
+    Put(srm, wanted_ram);
+    Put(savefs, wanted_fs);
+    const Members desired{{{wanted_ram.size(), DigestOf(wanted_ram)}, {},
+                             {wanted_fs.size(), DigestOf(wanted_fs)}}};
+    assert(Publish(save_base, Phase::before, identity, desired) == Result::published);
+    const auto chosen = Bytes(dir / "before");
+    Put(srm, "original SRAM");
+    Put(rtc, "");
+    fs::remove(savefs);
+
+    auto wrong = identity;
+    wrong.scope = ScopeDigest("game-key", "other-profile");
+    assert(Restore(save_base, Phase::before, wrong) == RestoreResult::invalid_snapshot);
+    wrong = identity;
+    wrong.content = DigestOf("another game");
+    assert(Restore(save_base, Phase::before, wrong) == RestoreResult::invalid_snapshot);
+    auto damaged = chosen;
+    damaged.back() ^= 1;
+    Put(dir / "before", damaged);
+    assert(Restore(save_base, Phase::before, identity) == RestoreResult::invalid_snapshot);
+    auto oversized = chosen;
+    oversized[79] = static_cast<char>(255);
+    Put(dir / "before", oversized);
+    assert(Restore(save_base, Phase::before, identity) == RestoreResult::invalid_snapshot);
+    Put(dir / "before", chosen.substr(0, chosen.size() - 1));
+    assert(Restore(save_base, Phase::before, identity) == RestoreResult::invalid_snapshot);
+    assert(Bytes(srm) == "original SRAM" && Bytes(rtc).empty() && !fs::exists(savefs));
+    assert(!fs::exists(dir / "restore-journal") && !fs::exists(dir / "recovery"));
+    Put(dir / "before", chosen);
+
+    assert(Restore(save_base, Phase::before, identity) == RestoreResult::restored);
+    assert(Bytes(srm) == wanted_ram && !fs::exists(rtc) && Bytes(savefs) == wanted_fs);
+    assert(RecoverRestore(save_base, identity.scope) == RestoreResult::no_journal);
+    assert(!fs::exists(dir / "restore-target") && Bytes(dir / "before") == chosen);
+    {
+        const Detail::File copy(::open((dir / "recovery").c_str(), Detail::kRead));
+        const auto recovery = RestoreDetail::ReadBundle(copy.fd, identity, true);
+        assert(recovery && recovery->members[0].hash == DigestOf("original SRAM"));
+        assert(recovery->members[1].Present() && recovery->members[1].bytes == 0);
+        assert(recovery->members[1].hash == DigestOf("") && !recovery->members[2].Present());
+        assert(!RestoreDetail::ReadBundle(copy.fd, identity));
+    }
+
+    Put(srm, "second current SRAM");
+    Put(rtc, "second current clock");
+    Put(savefs, "second current save collection");
+    const auto prior_recovery = Bytes(dir / "recovery");
+    BeginRestore(save_base, RestorePoint::before, identity);
+    const auto journal = Bytes(dir / "restore-journal");
+    const auto recovery = Bytes(dir / "restore-original");
+    assert(Bytes(dir / "recovery") == prior_recovery);
+    assert(Bytes(dir / "restore-target") == chosen);
+    assert(Bytes(srm) == "second current SRAM" && Bytes(rtc) == "second current clock");
+    // Simulate interruption after one installed member. Replay uses its
+    // private target even if the original chosen phase was replaced.
+    Put(srm, wanted_ram);
+    Put(dir / "before", "different bundle");
+    Put(dir / "restore-member.pending", "interrupted member write");
+    Put(rtc, "user changed this during interruption");
+    assert(RecoverRestore(save_base, identity.scope) == RestoreResult::live_conflict);
+    assert(Bytes(dir / "restore-journal") == journal && Bytes(dir / "recovery") == prior_recovery);
+    assert(Bytes(dir / "restore-original") == recovery);
+    assert(Bytes(savefs) == "second current save collection");
+    assert(Bytes(rtc) == "user changed this during interruption");
+    assert(RecoverRestore(save_base, ScopeDigest("game-key", "other-profile")) == RestoreResult::journal_pending);
+    Put(rtc, "second current clock");
+    assert(RecoverRestore(save_base, identity.scope) == RestoreResult::restored);
+    assert(Bytes(srm) == wanted_ram && !fs::exists(rtc) && Bytes(savefs) == wanted_fs);
+    assert(Bytes(dir / "recovery") == recovery && !fs::exists(dir / "restore-member.pending"));
+    assert(!fs::exists(dir / "restore-original"));
+    assert(Bytes(dir / "before") == "different bundle");
+    assert(RecoverRestore(save_base, identity.scope) == RestoreResult::no_journal);
+}
+
+void CheckRecoveryRestore(const fs::path& base) {
+    using namespace BatterySnapshot;
+    const auto save_base = (base / "recovery-fixture" / "original").string();
+    fs::create_directories(fs::path(save_base).parent_path());
+    const fs::path dir = save_base + ".snapshots";
+    const auto srm = save_base + ".srm", rtc = save_base + ".rtc";
+    const Identity identity{DigestOf("cartridge and firmware"), ScopeDigest("game-key", "profile")};
+    const auto recovery = RestorePoint::recovery;
+    assert(!ReadSnapshotToken(save_base, recovery, identity.scope));
+    Put(srm, "checkpoint");
+    const Members checkpoint{{{10, DigestOf("checkpoint")}, {}, {}}};
+    assert(Publish(save_base, Phase::before, identity, checkpoint) == Result::published);
+    Put(srm, "later progress");
+    Put(rtc, "");
+    assert(Restore(save_base, RestorePoint::before, identity) == RestoreResult::restored);
+    assert(Bytes(srm) == "checkpoint" && !fs::exists(rtc));
+    const auto selected = ReadSnapshotToken(save_base, recovery, identity.scope);
+    assert(selected);
+    const auto prior = Bytes(dir / "recovery");
+    assert(Publish(save_base, Phase::after, identity, checkpoint) == Result::published);
+    assert(Bytes(dir / "recovery") == prior);
+
+    fs::rename(dir / "recovery", dir / "retained-copy");
+    fs::create_symlink("retained-copy", dir / "recovery");
+    assert(!ReadSnapshotToken(save_base, recovery, identity.scope));
+    assert(Restore(save_base, RestorePoint::before, identity) == RestoreResult::storage_error);
+    assert(Bytes(dir / "retained-copy") == prior && Bytes(srm) == "checkpoint");
+    fs::remove(dir / "recovery");
+    fs::rename(dir / "retained-copy", dir / "recovery");
+
+    fs::create_directory(dir / "restore-original.pending");
+    assert(Restore(save_base, recovery, identity, selected) == RestoreResult::storage_error);
+    assert(Bytes(dir / "recovery") == prior && Bytes(srm) == "checkpoint");
+    assert(!fs::exists(dir / "restore-journal") && !fs::exists(dir / "restore-original"));
+    assert(ReadSnapshotToken(save_base, recovery, identity.scope) == selected);
+    fs::remove(dir / "restore-original.pending");
+
+    BeginRestore(save_base, recovery, identity);
+    assert(Bytes(dir / "recovery") == prior && Bytes(dir / "restore-target") == prior);
+    const auto rollback = Bytes(dir / "restore-original");
+    const auto journal = Bytes(dir / "restore-journal");
+    assert(!ReadSnapshotToken(save_base, recovery, identity.scope));
+    // If the staged original becomes unavailable, the previously published
+    // recovery does not match the journal's rollback copy.
+    fs::rename(dir / "restore-original", dir / "retained-copy");
+    assert(RecoverRestore(save_base, identity.scope) == RestoreResult::journal_pending);
+    assert(Bytes(dir / "restore-journal") == journal && Bytes(srm) == "checkpoint");
+    assert(Bytes(dir / "recovery") == prior && !fs::exists(rtc));
+    fs::rename(dir / "retained-copy", dir / "restore-original");
+    Put(srm, "later progress"); // Interruption after the first member was installed.
+    assert(RecoverRestore(save_base, identity.scope) == RestoreResult::restored);
+    assert(Bytes(srm) == "later progress" && fs::is_regular_file(rtc) && Bytes(rtc).empty());
+    assert(Bytes(dir / "recovery") == rollback && !fs::exists(dir / "restore-original"));
+
+    assert(Restore(save_base, recovery, identity, selected) == RestoreResult::snapshot_changed);
+    assert(Bytes(srm) == "later progress" && !fs::exists(dir / "restore-journal"));
+    BeginRestore(save_base, recovery, identity);
+    Put(srm, "checkpoint");
+    fs::remove(rtc);
+    // Interruption after the revised rollback was promoted, before journal removal.
+    fs::rename(dir / "restore-original", dir / "recovery");
+    Put(dir / "restore-original", rollback);
+    assert(RecoverRestore(save_base, identity.scope) == RestoreResult::journal_pending);
+    assert(Bytes(dir / "recovery") == prior && Bytes(srm) == "checkpoint");
+    fs::remove(dir / "restore-original");
+    assert(RecoverRestore(save_base, identity.scope) == RestoreResult::restored);
+    assert(Bytes(dir / "recovery") == prior && Bytes(srm) == "checkpoint" && !fs::exists(rtc));
+    assert(!fs::exists(dir / "restore-target") && !fs::exists(dir / "restore-journal"));
+    assert(ReadSnapshotToken(save_base, recovery, identity.scope) == selected);
+    assert(Restore(save_base, recovery, identity, selected) == RestoreResult::restored);
+    assert(Bytes(srm) == "later progress" && fs::is_regular_file(rtc) && Bytes(rtc).empty());
+    assert(Bytes(dir / "recovery") == rollback && Bytes(dir / "before") == Bytes(dir / "after"));
+}
+
+void CheckSnapshotTokens(const fs::path& base) {
+    using namespace BatterySnapshot;
+    const auto save_base = (base / "snapshot-token-fixture" / "original").string();
+    fs::create_directories(fs::path(save_base).parent_path());
+    const fs::path dir = save_base + ".snapshots";
+    const auto srm = save_base + ".srm";
+    const Identity identity{DigestOf("cartridge and firmware"), ScopeDigest("game-key", "profile")};
+    assert(!ReadSnapshotToken(save_base, Phase::before, identity.scope) && !fs::exists(dir));
+
+    const auto publish = [&](std::string_view ram) {
+        Put(srm, ram);
+        const Members members{{{ram.size(), DigestOf(ram)}, {}, {}}};
+        assert(Publish(save_base, Phase::before, identity, members) == Result::published);
+    };
+    publish("first snapshot");
+    const auto selected = ReadSnapshotToken(save_base, Phase::before, identity.scope);
+    assert(selected && !ReadSnapshotToken(save_base, Phase::after, identity.scope));
+    assert(!ReadSnapshotToken(save_base, Phase::before, ScopeDigest("game-key", "other-profile")));
+    publish("first snapshot");
+    assert(ReadSnapshotToken(save_base, Phase::before, identity.scope) == selected);
+
+    auto damaged = Bytes(dir / "before");
+    damaged.back() ^= 1;
+    Put(dir / "before", damaged);
+    assert(!ReadSnapshotToken(save_base, Phase::before, identity.scope));
+    publish("replacement snapshot");
+    const auto replacement = ReadSnapshotToken(save_base, Phase::before, identity.scope);
+    assert(replacement && replacement != selected);
+    Put(srm, "current progress");
+    assert(Restore(save_base, Phase::before, identity, selected) == RestoreResult::snapshot_changed);
+    const Identity wrong_firmware{DigestOf("same cartridge and different firmware"), identity.scope};
+    assert(Restore(save_base, Phase::before, wrong_firmware, replacement) == RestoreResult::invalid_snapshot);
+    assert(Bytes(srm) == "current progress" && !fs::exists(dir / "recovery"));
+    assert(!fs::exists(dir / "restore-journal") && !fs::exists(dir / "restore-target"));
+
+    assert(Restore(save_base, Phase::before, identity, replacement) == RestoreResult::restored);
+    assert(Bytes(srm) == "replacement snapshot");
+    const Detail::File recovery(::open((dir / "recovery").c_str(), Detail::kRead));
+    const auto original = RestoreDetail::ReadBundle(recovery.fd, identity, true);
+    assert(original && original->members[0].hash == DigestOf("current progress"));
+}
+
+void CheckSnapshotDirectoryAnchors(const fs::path& base) {
+    using namespace BatterySnapshot;
+    const auto fixtures = base / "directory-anchors";
+    const auto data = fixtures / "data" / "prosperoeden";
+    const auto profiles = data / "systems" / "gb" / "profiles";
+    const auto other_saves = profiles / "other" / "saves";
+    fs::create_directories(other_saves);
+    fs::create_directory_symlink(profiles / "other", profiles / "signed-in");
+    fs::create_directory_symlink(data / "systems", fixtures / "var");
+    const auto target = (other_saves / "fixture").string();
+    const auto aliased = (profiles / "signed-in" / "saves" / "fixture").string();
+    const auto nested = (fixtures / "var" / "gb" / "profiles" / "other" / "saves" / "fixture").string();
+    const auto traversal = (data / "missing" / ".." / "systems" / "gb" / "profiles" / "other" /
+                            "saves" / "fixture").string();
+    const fs::path snapshots = target + ".snapshots";
+    const Identity identity{DigestOf("directory fixture"), ScopeDigest("directory game", "signed-in")};
+    Put(target + ".srm", "original");
+    const Members original{{{8, DigestOf("original")}, {}, {}}};
+    assert(Publish(target, Phase::before, identity, original) == Result::published);
+    const auto original_bundle = Bytes(snapshots / "before");
+    Put(target + ".srm", "current");
+    const Members current{{{7, DigestOf("current")}, {}, {}}};
+    BeginRestore(target, RestorePoint::before, identity);
+    const auto journal = Bytes(snapshots / "restore-journal");
+
+    for (const auto& bad : {aliased, nested, traversal}) {
+        assert(Publish(bad, Phase::after, identity, current) == Result::failed);
+        assert(Restore(bad, Phase::before, identity) == RestoreResult::storage_error);
+        assert(RecoverRestore(bad, identity.scope) == RestoreResult::storage_error);
+        assert(Bytes(target + ".srm") == "current" && !fs::exists(snapshots / "after"));
+        assert(Bytes(snapshots / "before") == original_bundle && Bytes(snapshots / "restore-journal") == journal);
+    }
+
+    // A separate snapshot-directory link under a safely opened save parent
+    // cannot replay the target's journal either.
+    const auto linked = (other_saves / "linked").string();
+    fs::create_directory_symlink(snapshots, linked + ".snapshots");
+    assert(RecoverRestore(linked, identity.scope) == RestoreResult::no_journal);
+    assert(Bytes(snapshots / "restore-journal") == journal);
+
+    const auto media = fixtures / "original.rom";
+    Put(media, "original launch fixture");
+    Launch launch{media.string(), "directory-game", "testcore", "v1", (fixtures / "bios").string(),
+                  (profiles / "signed-in" / "saves").string(), {}, {}, "signed-in"};
+    TestHost host;
+    Session session(host);
+    const auto init_before = deinits;
+    assert(!session.Open(Core(), launch) && session.Error().find("save folder") != std::string::npos);
+    assert(deinits == init_before && Bytes(target + ".srm") == "current");
+    assert(RecoverRestore(target, identity.scope) == RestoreResult::restored);
+    assert(Bytes(target + ".srm") == "original" && !fs::exists(snapshots / "restore-journal"));
+}
+
+struct IdentityFixtureCore {
+    bool cold = false, fullpath = false, loaded = false;
+    unsigned memory_id = 0, inits = 0, deinits = 0, loads = 0, unloads = 0, firmware_reads = 0;
+    std::vector<std::uint8_t> firmware, ram;
+    std::string selected;
+    retro_video_refresh_t video = nullptr;
+    retro_audio_sample_t audio = nullptr;
+    retro_audio_sample_batch_t audio_batch = nullptr;
+    retro_input_poll_t poll = nullptr;
+    retro_input_state_t input = nullptr;
+};
+IdentityFixtureCore identity_fixture;
+
+Api IdentityCore() {
+    Api api = Core();
+    api.set_environment = [](retro_environment_t cb) {
+        environment = cb;
+        retro_variable options[]{{"fixture_region", "Region; default|alternate"}, {nullptr, nullptr}};
+        assert(environment(RETRO_ENVIRONMENT_SET_VARIABLES, options));
+    };
+    api.set_video_refresh = [](retro_video_refresh_t cb) { identity_fixture.video = cb; };
+    api.set_audio_sample = [](retro_audio_sample_t cb) { identity_fixture.audio = cb; };
+    api.set_audio_sample_batch = [](retro_audio_sample_batch_t cb) { identity_fixture.audio_batch = cb; };
+    api.set_input_poll = [](retro_input_poll_t cb) { identity_fixture.poll = cb; };
+    api.set_input_state = [](retro_input_state_t cb) { identity_fixture.input = cb; };
+    api.init = [] { ++identity_fixture.inits; };
+    api.deinit = [] { ++identity_fixture.deinits; assert(!identity_fixture.loaded); };
+    api.get_system_info = [](retro_system_info* info) {
+        *info = {"Original identity fixture", "1", "", identity_fixture.fullpath, false};
+    };
+    api.load_game = [](const retro_game_info* info) {
+        auto& fixture = identity_fixture;
+        ++fixture.loads;
+        assert(info && info->path && (info->data != nullptr) == !fixture.fullpath);
+        retro_variable region{"fixture_region", nullptr};
+        assert(environment(RETRO_ENVIRONMENT_GET_VARIABLE, &region) && region.value);
+        fixture.selected = region.value;
+        if (!fixture.firmware.empty()) fixture.firmware.front() = fixture.selected == "alternate" ? 0xb2 : 0xa1;
+        if (fixture.cold) {
+            const char* save = "sentinel";
+            assert(!environment(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &save) && !save);
+            retro_vfs_interface_info vfs{3, nullptr};
+            assert(!environment(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &vfs) && !vfs.iface);
+            retro_hw_render_callback hw{};
+            hw.context_reset = Reset;
+            assert(!environment(RETRO_ENVIRONMENT_SET_HW_RENDER, &hw));
+            retro_rumble_interface rumble{};
+            assert(!environment(RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE, &rumble));
+            retro_system_av_info av{{160, 144, 160, 144, 0}, {60, 44100}};
+            assert(environment(RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO, &av));
+            const std::int16_t pixel[]{1, 2};
+            fixture.video(pixel, 1, 1, sizeof(pixel));
+            fixture.audio(1, 2);
+            assert(fixture.audio_batch(pixel, 1) == 1);
+            fixture.poll();
+            assert(fixture.input(0, RETRO_DEVICE_JOYPAD, 0, 0) == 0);
+        }
+        fixture.loaded = true;
+        return true;
+    };
+    api.unload_game = [] { ++identity_fixture.unloads; identity_fixture.loaded = false; };
+    api.run = [] { assert(false && "identity fixture must not execute a frame"); };
+    api.get_memory_data = [](unsigned id) -> void* {
+        auto& fixture = identity_fixture;
+        if (id && id == fixture.memory_id && fixture.loaded) {
+            ++fixture.firmware_reads;
+            return fixture.firmware.data();
+        }
+        assert(!fixture.cold && "a cold probe queried live-save memory");
+        return id == RETRO_MEMORY_SAVE_RAM && !fixture.ram.empty() ? fixture.ram.data() : nullptr;
+    };
+    api.get_memory_size = [](unsigned id) -> std::size_t {
+        auto& fixture = identity_fixture;
+        if (id && id == fixture.memory_id && fixture.loaded) return fixture.firmware.size();
+        assert(!fixture.cold && "a cold probe queried live-save size");
+        return id == RETRO_MEMORY_SAVE_RAM ? fixture.ram.size() : 0;
+    };
+    return api;
+}
+
+struct IdentityTestHost : TestHost {
+    void Audio(std::span<const std::int16_t>, double) override { assert(false && "cold probe emitted audio"); }
+    void PollInput() override { assert(false && "cold probe polled input"); }
+    std::int16_t Input(unsigned, unsigned, unsigned, unsigned) override {
+        assert(false && "cold probe read host input");
+        return 0;
+    }
+};
+
+void WriteIdentityZip(const fs::path& path, const char* member, std::string_view bytes) {
+    mz_zip_archive zip{};
+    assert(mz_zip_writer_init_file(&zip, path.c_str(), 0));
+    assert(mz_zip_writer_add_mem(&zip, member, bytes.data(), bytes.size(), 6));
+    assert(mz_zip_writer_finalize_archive(&zip) && mz_zip_writer_end(&zip));
+}
+
+void CheckSnapshotIdentities(const fs::path& base) {
+    using namespace BatterySnapshot;
+    using Nightshade::Systems::Describe;
+    using Nightshade::Systems::Key;
+    using Nightshade::Systems::System;
+    struct TestMedia {
+        System system;
+        const char* filename;
+        bool streamed;
+        unsigned firmware_memory = 0;
+        std::size_t firmware_bytes = 0;
+        std::size_t save_bytes = 1;
+    };
+    constexpr TestMedia cases[]{
+        {System::gb, "original.gb", false}, {System::gb, "archive.zip", false},
+        {System::ps1, "optical.chd", true, 0, 0, 128u << 10},
+        {System::pcengine, "optical.chd", true},
+        {System::segacd, "optical.chd", true, 0x10000, Nightshade::Systems::kSegaCdBiosSize, 8192},
+        {System::neogeo, "original.neo", false, 0x10000, Nightshade::Systems::kNeoGeoFirmwareSize,
+         Nightshade::Systems::kNeoGeoCardSize},
+        {System::saturn, "optical.chd", true, 0x10001, Digest{}.size(), Nightshade::Systems::kSaturnBackupRamSize},
+    };
+    for (const auto& test : cases) {
+        const auto& system = Describe(test.system);
+        const auto folder = base / "identity" / system.id / test.filename;
+        fs::create_directories(folder);
+        const auto media = folder / test.filename;
+        if (media.extension() == ".zip") WriteIdentityZip(media, "folder/game.gb", "original media");
+        else Put(media, test.streamed ? "MComprHDsynthetic disc" : "original media");
+        Launch launch{media.string(), Key({test.system, "fixture", test.filename}), std::string(system.core),
+                      "fixture-core", (folder / "bios").string(), (folder / "saves").string(),
+                      {}, (folder / "config").string(), "fixture-profile"};
+        if (test.system == System::segacd) {
+            fs::create_directories(launch.system_directory);
+            Put(fs::path(launch.system_directory) / "bios_CD_U.bin", std::string(test.firmware_bytes, 0x11));
+        } else if (test.system == System::neogeo) {
+            fs::create_directories(launch.system_directory);
+            WriteIdentityZip(fs::path(launch.system_directory) / "aes.zip", "original.txt", "fixture firmware archive");
+        } else if (test.system == System::saturn) {
+            fs::create_directories(launch.system_directory);
+            Put(fs::path(launch.system_directory) / "mpr-17933.bin", std::string(Nightshade::Systems::kSaturnBiosSize, 0x11));
+        } else if (test.system == System::pcengine) {
+            fs::create_directories(launch.system_directory);
+            Put(fs::path(launch.system_directory) / "syscard3.pce", std::string(Nightshade::Systems::kPceSystemCardSize, 0x11));
+        }
+        identity_fixture = {};
+        identity_fixture.fullpath = test.streamed;
+        identity_fixture.memory_id = test.firmware_memory;
+        identity_fixture.firmware.resize(test.firmware_bytes);
+        identity_fixture.ram.resize(test.save_bytes, 0x33);
+        identity_fixture.cold = test.firmware_memory != 0;
+        const auto api = IdentityCore();
+        IdentityTestHost host;
+        Session session(host);
+        const auto with_bios = fs::exists(launch.system_directory);
+        const auto first = session.InspectSnapshotIdentity(test.firmware_memory ? api : Api{}, launch);
+        assert(first && first->scope == ScopeDigest(launch.game_key, launch.save_profile_key));
+        if (test.system == System::gb) assert(first->content == DigestOf("original media"));
+        assert(identity_fixture.inits == (test.firmware_memory ? 1u : 0u));
+        assert(identity_fixture.inits == identity_fixture.deinits && identity_fixture.loads == identity_fixture.unloads);
+        assert(identity_fixture.firmware_reads == (test.firmware_memory ? 1u : 0u));
+        assert(!session.Run() && !fs::exists(launch.save_directory) && !fs::exists(launch.settings_directory));
+        assert(fs::exists(launch.system_directory) == with_bios);
+
+        identity_fixture.cold = false;
+        auto expected = first;
+        if (test.firmware_memory) {
+            assert(session.InspectOptions(api, launch) && session.SaveOption("fixture_region", "alternate"));
+            identity_fixture.cold = true;
+            expected = session.InspectSnapshotIdentity(api, launch);
+            assert(expected && expected->scope == first->scope && expected->content != first->content);
+            assert(identity_fixture.selected == "alternate");
+            identity_fixture.cold = false;
+        } else if (test.system == System::pcengine) {
+            Put(fs::path(launch.system_directory) / "syscard3.pce",
+                std::string(Nightshade::Systems::kPceSystemCardSize, 0x22));
+            expected = session.InspectSnapshotIdentity({}, launch);
+            assert(expected && expected->scope == first->scope && expected->content != first->content);
+        }
+        assert(session.Open(api, launch));
+        const auto save_base = session.SaveBase();
+        const fs::path snapshots = save_base + ".snapshots";
+        {
+            const Detail::File before(::open((snapshots / "before").c_str(), Detail::kRead));
+            assert(RestoreDetail::ReadBundle(before.fd, *expected));
+        }
+        assert(session.Close());
+        Put(save_base + ".srm", "currently damaged SRAM");
+        Put(save_base + ".rtc", "existing clock");
+        Put(save_base + ".savefs", "existing save collection");
+        BeginRestore(save_base, RestorePoint::after, *expected);
+        const auto journal = Bytes(snapshots / "restore-journal");
+        const auto before = Bytes(snapshots / "before"), after = Bytes(snapshots / "after");
+        identity_fixture.cold = test.firmware_memory != 0;
+        const auto again = session.InspectSnapshotIdentity(test.firmware_memory ? api : Api{}, launch);
+        assert(again && again->content == expected->content && again->scope == expected->scope);
+        assert(Bytes(snapshots / "restore-journal") == journal);
+        assert(Bytes(snapshots / "before") == before && Bytes(snapshots / "after") == after);
+        assert(Bytes(save_base + ".srm") == "currently damaged SRAM" && Bytes(save_base + ".rtc") == "existing clock");
+        assert(Bytes(save_base + ".savefs") == "existing save collection");
+        assert(!fs::exists(folder / "folder"));
+
+        auto wrong = launch;
+        wrong.save_profile_key.clear();
+        assert(!session.InspectSnapshotIdentity(test.firmware_memory ? api : Api{}, wrong) && !session.Error().empty());
+        if (test.firmware_memory) {
+            identity_fixture.firmware.clear();
+            assert(!session.InspectSnapshotIdentity(api, launch) && !session.Error().empty());
+            assert(identity_fixture.inits == identity_fixture.deinits && identity_fixture.loads == identity_fixture.unloads);
+        }
+    }
+}
+
 void CheckSnapshots(Launch launch, Api api, TestHost& host) {
     using namespace BatterySnapshot;
     launch.game_key = "snapshot-test-game";
@@ -258,6 +731,22 @@ void CheckSnapshots(Launch launch, Api api, TestHost& host) {
     assert(Bytes(save_base + ".rtc") == "M");
     expose_rtc = true;
 
+    // An interrupted restore must be verified before normal .savefs loading.
+    const auto live_collection = save_base + ".savefs";
+    const auto good_collection = Bytes(live_collection);
+    Put(live_collection, "damaged existing save");
+    BeginRestore(save_base, RestorePoint::after, identity);
+    const auto immutable_target = Bytes(dir / "restore-target");
+    auto damaged_target = immutable_target;
+    damaged_target.back() ^= 1;
+    Put(dir / "restore-target", damaged_target);
+    assert(!session.Open(api, launch) && session.Error().find("interrupted save restore") != std::string::npos);
+    assert(Bytes(live_collection) == "damaged existing save" && fs::is_regular_file(dir / "restore-journal"));
+    Put(dir / "restore-target", immutable_target);
+    assert(session.Open(api, launch) && save_ram == 'L' && rtc == 'M');
+    assert(Bytes(live_collection) == good_collection && !fs::exists(dir / "restore-journal"));
+    assert(session.Close() && Bytes(dir / "after") == final);
+
     auto other = launch;
     other.save_directory += "-player-two";
     other.save_profile_key = "profile-two";
@@ -368,9 +857,18 @@ int main(int argc,char** argv) {
     assert(std::filesystem::is_regular_file(guard));
     assert(Bytes(updated_snapshot) != before_partial_write);
     CheckSnapshots(launch, api, host);
+    CheckRestoreTransactions(base);
+    CheckRecoveryRestore(base);
+    CheckSnapshotTokens(base);
+    CheckSnapshotIdentities(base);
+    CheckSnapshotDirectoryAnchors(base);
 
     std::cout<<"PASS: hardware negotiation, lifecycle, duplicate/invalid frames, fixed allocation, state context, failure cleanup and reopen\n";
     std::cout<<"PASS: single undo to exact pre-load state, replacement, recovered load/undo failures, session-local cleanup and durable save protection\n";
     std::cout<<"PASS: verified classic snapshots, exit-only publication, factual absence, collision recovery and game/profile scope\n";
+    std::cout<<"PASS: verified cold restore, recovery copy, interruption replay, conflict protection and launch recovery\n";
+    std::cout<<"PASS: snapshot confirmation, protected recovery, crash replay and repeated undo\n";
+    std::cout<<"PASS: cold launch identity for cartridge, archive, streamed media and selected firmware with no save or runtime side effects\n";
+    std::cout<<"PASS: snapshots and restore reject redirected save ancestors while regular paths still work\n";
     std::cout<<"PASS: game save readiness, restore/undo, partial writes, sticky failure, retry and single exit commit\n";
 }

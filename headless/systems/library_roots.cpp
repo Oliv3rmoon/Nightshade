@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "discovery.h"
+#include "directory_fd.h"
 #include "../update_check/self_update_sha256.h"
 
 #include <algorithm>
@@ -26,7 +27,6 @@ constexpr char kManagedFile[] = "library-roots.json";
 constexpr std::string_view kManagedIdPrefix = "managed-";
 constexpr std::size_t kMaxFolders = 64;
 constexpr std::size_t kMaxConfigBytes = 64u << 10;
-constexpr int kDirectoryFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
 
 class File {
 public:
@@ -54,31 +54,10 @@ bool KnownSystem(System system) {
     return system != System::switch1 && Describe(system).system == system;
 }
 
-// Open one directory component at a time. O_NOFOLLOW on only the final
-// component would leave aliases in the parents of an auxiliary folder.
 File OpenFolder(std::string_view path, int& failure) {
+    if (AbsoluteFolder(path)) return File(OpenDirectoryNoLinks(path, failure));
     failure = EINVAL;
-    if (!AbsoluteFolder(path)) return File{};
-    File directory(::open("/", kDirectoryFlags));
-    if (!directory) {
-        failure = errno;
-        return directory;
-    }
-    path.remove_prefix(1);
-    while (!path.empty()) {
-        const auto slash = path.find('/');
-        const std::string part(path.substr(0, slash));
-        File next(::openat(directory.get(), part.c_str(), kDirectoryFlags));
-        if (!next) {
-            failure = errno;
-            return next;
-        }
-        directory = std::move(next);
-        if (slash == path.npos) break;
-        path.remove_prefix(slash + 1);
-    }
-    failure = 0;
-    return directory;
+    return File{};
 }
 
 File OpenConfig(const std::string& data_directory, bool create, int& failure) {
