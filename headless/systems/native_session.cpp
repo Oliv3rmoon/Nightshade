@@ -593,23 +593,35 @@ public:
         for (auto& guest : guest_pads) guest.StopVibration();
         if (!paused && !audio.start(mixer)) Fail("The game audio output could not resume.");
     }
-    bool Present(double aspect, const std::string& name, const std::string& notice, unsigned selection, unsigned slot,
+    bool Present(const Retro::Session& session, const std::string& name, const std::string& notice, unsigned selection, unsigned slot,
                  const std::vector<Retro::CoreOption>* settings = nullptr, bool launch_failed = false,
-                 bool settings_only = false, bool can_undo_load = false) {
+                 bool settings_only = false) {
         glClearColor(0.012f, 0.012f, 0.018f, 1); glClear(GL_COLOR_BUFFER_BIT);
         pe::gfx::DrawList list;
+        const auto viewport = pe::gfx::fit_viewport(display.width(), display.height());
         const auto frame_texture = hardware_frame ? hardware.Texture() : texture;
         if (frame_texture) {
-            if (!std::isfinite(aspect) || aspect <= 0) aspect = static_cast<double>(width) / height;
-            float w = 1920, h = static_cast<float>(w / aspect);
-            if (h > 1080) { h = 1080; w = static_cast<float>(h * aspect); }
+            pe::gfx::Rect placement;
+            const auto integer = session.IntegerScaling() ?
+                Retro::IntegerFrameBounds(width, height, display.width(), display.height()) : std::nullopt;
+            if (integer) {
+                placement = {(integer->x - viewport.offset_x) / viewport.scale,
+                             (integer->y - viewport.offset_y) / viewport.scale,
+                             integer->width / viewport.scale, integer->height / viewport.scale};
+            } else {
+                double aspect = session.AV().geometry.aspect_ratio;
+                if (!std::isfinite(aspect) || aspect <= 0) aspect = static_cast<double>(width) / height;
+                float w = 1920, h = static_cast<float>(w / aspect);
+                if (h > 1080) { h = 1080; w = static_cast<float>(h * aspect); }
+                placement = {(1920 - w) / 2, (1080 - h) / 2, w, h};
+            }
             pe::gfx::Rect uv{0, 0, 1, 1};
             if (hardware_frame) {
                 uv.w = static_cast<float>(width) / hardware.Width();
                 uv.h = static_cast<float>(height) / hardware.Height();
                 if (hardware_bottom_left) { uv.y = uv.h; uv.h = -uv.h; }
             }
-            list.image(frame_texture, {(1920-w)/2, (1080-h)/2, w, h}, uv, pe::gfx::Color::rgb(0xffffff));
+            list.image(frame_texture, placement, uv, pe::gfx::Color::rgb(0xffffff));
         }
         using pe::gfx::Color;
         const auto text = [&](std::string_view s, float x, float y, float size, unsigned color, float width = 0) {
@@ -699,9 +711,11 @@ public:
             } else if (system == System::vs && !launch_failed) {
                 text(CoinHint(), 470, 750, 20, 0xc9c3d1, 980);
             }
-            if (!launch_failed)
+            if (!launch_failed) {
+                const bool can_undo_load = session.CanUndoLoadState();
                 text(can_undo_load ? std::string("Press ") + menu_undo_name + " to undo the last load." : "Load a save state to enable Undo.",
                      470, 817, 20, can_undo_load ? 0xffffff : 0xc9c3d1, 980);
+            }
             const float notice_y = launch_failed ? 835 : 855;
             if (!pad.connected)
                 text("Controller disconnected. Reconnect to continue.", 470, notice_y, 22, 0xffb46c, 980);
@@ -740,7 +754,7 @@ public:
             text(state, paused ? x - 70 : 185, paused ? y + 132 : 126, 17, tint, 160);
         }
         batch.sync_font_texture(font_texture, font);
-        batch.draw(list, pe::gfx::fit_viewport(display.width(), display.height()), display.width(), display.height());
+        batch.draw(list, viewport, display.width(), display.height());
         return display.swap() || Fail("The game display stopped presenting frames.");
     }
     bool Fail(const std::string& reason) { error = reason; return false; }
@@ -933,9 +947,8 @@ std::string RunPresentedSession(const Game& game, Retro::Launch launch,
                 autosave = Clock::now() + std::chrono::seconds(30);
             }
         }
-        if (!host.Present(session.AV().geometry.aspect_ratio, game.name, notice, options_open ? option_selection : selection,
-                          slot, options_open ? &options : nullptr, !running && !settings_only, settings_only,
-                          session.CanUndoLoadState())) break;
+        if (!host.Present(session, game.name, notice, options_open ? option_selection : selection,
+                          slot, options_open ? &options : nullptr, !running && !settings_only, settings_only)) break;
         const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / (host.paused ? 60 : session.AV().timing.fps)));
         next_frame += period;
         if (Clock::now() - next_frame > period * 3) next_frame = Clock::now();

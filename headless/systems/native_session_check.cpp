@@ -1032,6 +1032,83 @@ int main(int argc, char** argv) {
         if (!error.empty()) std::cerr << error << '\n';
         assert(error.empty() && undo_history == 1 && swaps > 30);
         std::cout << "PASS: rendered pause menu Undo, remapped shortcut, state slots and exact single-use restoration\n";
+
+        auto picture_launch = launch;
+        picture_launch.settings_directory = output_path + "/picture-profile/config";
+        picture_launch.save_directory = output_path + "/picture-profile/saves";
+        unsigned picture_history = 0;
+        const auto begin_picture_script = [&] {
+            scripted_buttons.assign(16, 0);
+            scripted_actions.clear();
+            scripted_captures.clear();
+        };
+        const auto show_picture = [&](bool settings_only = false) {
+            poll_count = swaps = 0;
+            const auto result = Nightshade::Systems::RunPresentedSession(game, picture_launch, argv[1], Eden::Preferences{},
+                [&] { ++picture_history; return true; }, settings_only);
+            if (!result.empty()) std::cerr << result << '\n';
+            assert(result.empty());
+        };
+        const auto choose_scaling = [&] { tap(kButtonUp); tap(kButtonUp); tap(kButtonRight); };
+        begin_picture_script();
+        choose_scaling(); // Back wraps to Reset, then the last option is Picture scaling.
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "PX01-picture-settings";
+        tap(kButtonCircle);
+        show_picture(true);
+        assert(picture_history == 0 && !std::filesystem::exists(picture_launch.save_directory));
+
+        const auto check_pixels = [&](bool integer) {
+            std::array<std::uint8_t, 1280 * 4> row{};
+            glReadPixels(0, 360, 1280, 1, GL_RGBA, GL_UNSIGNED_BYTE, row.data());
+            assert(glGetError() == GL_NO_ERROR);
+            const auto pixel = [&](unsigned x) { return row.data() + x * 4; };
+            const auto blank = [&](unsigned x) {
+                const auto* color = pixel(x);
+                return color[0] == 3 && color[1] == 3 && color[2] == 5;
+            };
+            unsigned left = 0, right = 1280;
+            while (left < right && blank(left)) ++left;
+            while (right > left && blank(right - 1)) --right;
+            retro_system_av_info av{};
+            api.get_system_av_info(&av);
+            const auto& geometry = av.geometry;
+            const auto bounds = Nightshade::Retro::IntegerFrameBounds(geometry.base_width, geometry.base_height, 1280, 720);
+            assert(bounds);
+            if (integer) {
+                assert(left == bounds->x && right == bounds->x + bounds->width);
+                const unsigned step = bounds->width / geometry.base_width;
+                assert(step == 3);
+                bool patterned = false;
+                for (unsigned x = left; x < right; x += step) {
+                    for (unsigned sub = 1; sub < step; ++sub) assert(std::equal(pixel(x), pixel(x) + 4, pixel(x + sub)));
+                    patterned |= !std::equal(pixel(x), pixel(x) + 4, pixel(left));
+                }
+                assert(patterned);
+            } else {
+                const auto fit = static_cast<unsigned>(std::round(std::min(1280.0f, 720 * geometry.aspect_ratio)));
+                assert(std::abs(static_cast<int>(right - left) - static_cast<int>(fit)) <= 1);
+                assert(std::abs(static_cast<int>(left + right) - 1280) <= 1);
+            }
+        };
+        begin_picture_script();
+        next([&] { check_pixels(true); });
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "PX02-integer-gameplay";
+        tap(kButtonTouchPad | kButtonL1); tap(kButtonUp); tap(kButtonCross);
+        choose_scaling(); // Save Fit through the pause menu, for the next launch.
+        tap(kButtonCircle); tap(kButtonCircle);
+        next([&] { check_pixels(true); });
+        tap(kButtonTouchPad | kButtonL1); tap(kButtonUp); tap(kButtonCross);
+        show_picture();
+        assert(picture_history == 1);
+
+        begin_picture_script();
+        next([&] { check_pixels(false); });
+        scripted_captures[static_cast<unsigned>(scripted_buttons.size())] = "PX03-fit-gameplay";
+        tap(kButtonTouchPad | kButtonL1);
+        tap(kButtonDown); tap(kButtonDown); tap(kButtonDown); tap(kButtonCross);
+        show_picture();
+        assert(picture_history == 2);
+        std::cout << "PASS: picture scaling prelaunch and pause menus, integer pixel readback, and next-launch Fit\n";
     }
 #endif
     std::cout << "PASS: real core, rendered gameplay/pause, stereo output, state save/restore, repeat session, failed-save retry, return to library\n";

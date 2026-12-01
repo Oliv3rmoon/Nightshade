@@ -107,6 +107,9 @@ bool Write(const std::string& path, std::span<const std::uint8_t> data) {
 bool Contains(const CoreOption& option, const std::string& value) {
     return std::any_of(option.values.begin(), option.values.end(), [&](const auto& item) { return item.value == value; });
 }
+constexpr char kPictureScaleOption[] = "nightshade_picture_scale";
+constexpr char kFitScaling[] = "fit";
+constexpr char kIntegerScaling[] = "integer";
 std::string Text(const char* text, std::size_t limit = 4096) {
     if (!text) return {};
     const auto size = strnlen(text, limit + 1);
@@ -165,6 +168,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
     joypad_ports_ = JoypadPorts(launch.core_id, system);
     error_.clear(); core_error_.clear(); options_.clear(); shutdown_ = false; variables_changed_ = false;
     option_order_.clear(); saved_options_.clear(); options_file_.clear(); options_warning_.clear();
+    integer_scaling_ = false;
     update_option_display_ = nullptr; updating_option_display_ = false;
     save_allowed_ = false;
     loaded_battery_bytes_ = 0; has_run_ = false; battery_saved_for_exit_ = false;
@@ -291,6 +295,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, bool load_game) {
         options_file_ = launch.settings_directory + "/" + launch.core_id + "-" +
             Hex(Hash(launch.game_key.data(), launch.game_key.size())) + ".json";
         LoadOptions();
+        integer_scaling_ = SavedIntegerScaling();
     }
     if (!load_game && launch.core_id == "melondsds") {
         const bool registered = RegisterOptions(DSPrelaunchOptions());
@@ -612,6 +617,7 @@ bool Session::RegisterOptions(std::vector<CoreOption> options) {
     if (options.size() > 256) return false;
     for (auto& option : options) {
         if (option.key.empty() || option.values.empty() || parsed.contains(option.key)) return false;
+        if (option.key == kPictureScaleOption) continue; // owned by the Nightshade presenter
         // SwanStation defaults to two digital ports when this option is absent.
         if (launch_.core_id == "swanstation" && option.key == "swanstation_ControllerPorts_MultitapMode") continue;
         if (option.label.empty()) option.label = option.key;
@@ -635,7 +641,17 @@ std::vector<CoreOption> Session::Options() const {
         if (saved != saved_options_.end() && Contains(option, saved->second)) option.next_launch = saved->second;
         result.push_back(std::move(option));
     }
+    if (!options_file_.empty()) {
+        result.push_back({kPictureScaleOption, "Picture scaling",
+            "Fit preserves the game's display aspect. Integer uses whole source pixels and falls back to Fit when the frame is too large.",
+            "Nightshade picture", kFitScaling, integer_scaling_ ? kIntegerScaling : kFitScaling,
+            SavedIntegerScaling() ? kIntegerScaling : kFitScaling, {{kFitScaling, "Fit"}, {kIntegerScaling, "Integer"}}});
+    }
     return result;
+}
+bool Session::SavedIntegerScaling() const {
+    const auto found = saved_options_.find(kPictureScaleOption);
+    return found != saved_options_.end() && found->second == kIntegerScaling;
 }
 void Session::LoadOptions() {
     std::vector<std::uint8_t> bytes;
@@ -673,9 +689,12 @@ bool Session::WriteOptions(const std::map<std::string, std::string>& values) {
 }
 bool Session::SaveOption(const std::string& key, const std::string& value) {
     const auto option = options_.find(key);
-    if (option == options_.end() || !Contains(option->second, value)) return Fail("That game setting is unavailable in this core.");
+    const bool picture_scale = key == kPictureScaleOption;
+    const bool valid = picture_scale ? value == kFitScaling || value == kIntegerScaling :
+        option != options_.end() && Contains(option->second, value);
+    if (!valid) return Fail("That game setting is unavailable in this core.");
     auto next = saved_options_;
-    if (value == DefaultOption(option->second)) next.erase(key); else next[key] = value;
+    if (value == (picture_scale ? kFitScaling : DefaultOption(option->second))) next.erase(key); else next[key] = value;
     return WriteOptions(next);
 }
 bool Session::ResetOptions() { return WriteOptions({}); }

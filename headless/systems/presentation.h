@@ -4,10 +4,29 @@
 #include "retro_session.h"
 #include "ps5_pad.hpp"
 #include "../button_mapping.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <optional>
 
 namespace Nightshade::Retro {
+struct PixelRect {
+    unsigned x, y, width, height;
+};
+
+// Keep the image inside the same 16:9 canvas as the pause overlay. Place its
+// edges on physical pixel boundaries even when that canvas has a fractional scale.
+inline constexpr std::optional<PixelRect> IntegerFrameBounds(unsigned width, unsigned height,
+                                                               unsigned surface_width, unsigned surface_height) {
+    if (!width || !height) return std::nullopt;
+    const auto available_width = std::min<std::uint64_t>(surface_width, std::uint64_t{surface_height} * 16 / 9);
+    const auto available_height = std::min<std::uint64_t>(surface_height, std::uint64_t{surface_width} * 9 / 16);
+    const auto multiplier = static_cast<unsigned>(std::min(available_width / width, available_height / height));
+    if (!multiplier) return std::nullopt;
+    const auto w = width * multiplier, h = height * multiplier;
+    return PixelRect{(surface_width - w) / 2, (surface_height - h) / 2, w, h};
+}
+
 // The native renderer and host checks use the same pitch-aware conversion.
 inline bool ConvertFrame(const Frame& frame, std::vector<std::uint8_t>& rgba) {
     const auto bpp = frame.format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4u : 2u;

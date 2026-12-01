@@ -120,6 +120,7 @@ public:
     std::vector<CoreOption> Options() const;
     bool SaveOption(const std::string& key, const std::string& value);
     bool ResetOptions();
+    bool IntegerScaling() const { return integer_scaling_; }
     const std::string& OptionsFile() const { return options_file_; }
     const std::string& OptionsWarning() const { return options_warning_; }
     const std::string& Error() const { return error_; }
@@ -130,6 +131,7 @@ private:
     bool Prepare(const Api& api, const Launch& launch, bool load_game);
     bool RegisterOptions(std::vector<CoreOption> options);
     std::string DefaultOption(const CoreOption& option) const;
+    bool SavedIntegerScaling() const;
     void LoadOptions();
     bool WriteOptions(const std::map<std::string, std::string>& values);
     static bool Environment(unsigned command, void* data);
@@ -171,6 +173,7 @@ private:
     std::vector<std::string> option_order_;
     std::map<std::string, std::string> saved_options_;
     std::string options_file_, options_warning_;
+    bool integer_scaling_ = false;
     bool (*update_option_display_)() = nullptr;
     bool updating_option_display_ = false;
     std::string save_base_, error_, core_error_;

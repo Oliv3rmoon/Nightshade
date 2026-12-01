@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
         Session session(host); assert(session.Open(api, launch));
         config = session.OptionsFile();
         assert(value_on_load == "accurate" && !Changed());
-        auto options = session.Options(); assert(options.size() == 2 && options[0].label == "CPU mode");
+        auto options = session.Options(); assert(options.size() == 3 && options[0].label == "CPU mode");
         assert(options[0].default_value == "accurate" && options[0].selected == "accurate" && options[0].next_launch == "accurate");
         if (registration) assert(options[0].description == "Choose the emulated CPU mode." && options[0].values[0].label == "Fast");
         if (registration >= 3) assert(options[0].category == "Processor" && options[1].category == "Picture");
@@ -187,12 +187,52 @@ int main(int argc, char** argv) {
     reject_load = true;
     {
         Session session(host); assert(!session.Open(api, launch));
-        assert(session.Options().size() == 2 && session.SaveOption("test_mode", "fast"));
+        assert(session.Options().size() == 3 && session.SaveOption("test_mode", "fast"));
         reject_load = false; assert(session.Open(api, launch) && value_on_load == "fast");
         assert(session.Close());
     }
     assert(host.warnings >= 10);
     std::cout << "PASS: legacy/v1/v2/intl metadata, next-launch persistence, per-player/game/core isolation, stable moves, atomic retry, defaults, malformed/symlink preservation and failed-load recovery\n";
+
+    {
+        auto no_options = api;
+        no_options.set_environment = [](retro_environment_t callback) { environment = callback; };
+        no_options.init = [] {};
+        no_options.load_game = [](const retro_game_info*) { return true; };
+        auto picture = launch;
+        picture.settings_directory = (base / "picture/config").string();
+        constexpr char scaling[] = "nightshade_picture_scale";
+        Session session(host);
+        assert(session.InspectOptions(no_options, picture));
+        auto options = session.Options();
+        assert(options.size() == 1 && options[0].key == scaling && options[0].next_launch == "fit");
+        const auto picture_file = session.OptionsFile();
+        fs::create_directories(picture.settings_directory);
+        Write(picture_file, document.dump()); // legacy file with only core settings
+        assert(session.InspectOptions(no_options, picture));
+        assert(!session.IntegerScaling() && session.Options()[0].next_launch == "fit");
+        assert(!session.SaveOption(scaling, "stretch") && session.SaveOption(scaling, "integer"));
+        const auto updated = nlohmann::json::parse(Read(picture_file));
+        assert(updated.at("schema") == document.at("schema"));
+        assert(updated.at("values").at("test_mode") == "fast" && updated.at("values").at(scaling) == "integer");
+        assert(!session.IntegerScaling() && session.Options()[0].next_launch == "integer");
+        assert(session.Open(no_options, picture) && session.IntegerScaling());
+        retro_variable core_spoof[]{{scaling, "Spoof; stretched"}, {}};
+        assert(environment(RETRO_ENVIRONMENT_SET_VARIABLES, core_spoof));
+        retro_variable query{scaling, nullptr};
+        retro_variable write{scaling, "fit"};
+        assert(!environment(RETRO_ENVIRONMENT_GET_VARIABLE, &query) && !query.value);
+        assert(!environment(RETRO_ENVIRONMENT_SET_VARIABLE, &write));
+        assert(session.Options().size() == 1 && session.IntegerScaling());
+        auto other_profile = picture;
+        other_profile.settings_directory = (base / "other-picture/config").string();
+        assert(session.Close() && session.Open(no_options, other_profile) && !session.IntegerScaling());
+        assert(session.Close() && session.Open(no_options, picture) && session.IntegerScaling());
+        assert(session.ResetOptions() && session.IntegerScaling() && session.Options()[0].next_launch == "fit");
+        assert(session.Close() && session.Open(no_options, picture) && !session.IntegerScaling());
+        assert(session.Close());
+    }
+    std::cout << "PASS: game picture settings with no core options, legacy JSON migration, core isolation, next-launch application, profile scope and reset\n";
 
     struct PortsHost : TestHost {
         std::vector<unsigned> reads, rumbles;
