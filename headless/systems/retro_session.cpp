@@ -8,6 +8,7 @@
 #include "disc_media.h"
 #include "catalog.h"
 #include "directory_fd.h"
+#include "homebrew_gamecube.h"
 #include "homebrew_psp.h"
 #include "homebrew_vita.h"
 #include "homebrew_wiiu.h"
@@ -122,7 +123,7 @@ void LimitWiiuDiagnosticOutput(retro_system_av_info& av) {
     av.geometry.max_height = std::min(av.geometry.max_height, 1080u);
 }
 bool RunsWithoutGameSaves(std::string_view core) {
-    return core == "ppsspp" || core == "azahar" || core == "vita3k" || core == "cemu";
+    return core == "ppsspp" || core == "azahar" || core == "vita3k" || core == "cemu" || core == "dolphin";
 }
 std::string CreateHomebrewWorkDirectory(const std::string& profile, std::string_view prefix) {
     namespace fs = std::filesystem;
@@ -337,7 +338,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool homebrew3ds = launch.core_id == "azahar";
     const bool homebrew_vita = launch.core_id == "vita3k";
     const bool homebrew_wiiu = launch.core_id == "cemu";
-    const bool staged_homebrew = homebrew_vita || homebrew_wiiu;
+    const bool homebrew_gamecube = launch.core_id == "dolphin";
+    const bool staged_homebrew = homebrew_vita || homebrew_wiiu || homebrew_gamecube;
+    const auto core_extension = homebrew_vita ? "vpk" : homebrew_wiiu ? "rpx" : "dol";
     const bool transient_homebrew = homebrew3ds || staged_homebrew;
     const bool without_game_saves = RunsWithoutGameSaves(launch.core_id);
     if (without_game_saves && resume) return Fail("Frame resume is unavailable in this homebrew adapter.");
@@ -351,6 +354,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     const bool wiiu_bundle = wiiu_extension == ".wuhb";
     if (homebrew_wiiu && (system != Systems::System::wiiu || (!wiiu_bundle && wiiu_extension != ".rpx")))
         return Fail("Choose a Wii U diagnostic RPX program or WUHB bundle.");
+    if (homebrew_gamecube && (system != Systems::System::gamecube ||
+                             LowerExtension(std::filesystem::path(launch.game_path)) != ".dol"))
+        return Fail("Choose a GameCube diagnostic DOL program.");
     const bool probe_firmware = inspect_identity && (sega_cd || neogeo || saturn);
     if (without_game_saves && inspect_identity) return Fail("Save snapshots are unavailable in this homebrew adapter.");
     if (inspect_identity && (launch.save_profile_key.empty() || !identity ||
@@ -434,6 +440,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         if (genesis) rom_limit = kBlastEmMaxCartridge;
         if (dreamcast) rom_limit = 16u << 20;
         if (staged_homebrew) rom_limit = 8u << 20;
+        if (homebrew_gamecube) rom_limit = Systems::HomebrewGameCube::kMaxDolBytes;
         const auto extension = LowerExtension(game_path);
         const bool psp_pbp = psp && extension == ".pbp";
         if (psp) rom_limit = psp_pbp ? Systems::HomebrewPsp::kMaxPbpBytes : Systems::HomebrewPsp::kMaxElfBytes;
@@ -588,6 +595,10 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
             Fail("The Wii U diagnostic program has an invalid RPX header.");
             return failed();
         }
+        if (homebrew_gamecube && !Systems::HomebrewGameCube::IsDol(rom_, rom_.size())) {
+            Fail("The GameCube diagnostic program has an invalid DOL header.");
+            return failed();
+        }
         if (psp_pbp) {
             const auto payload = Systems::HomebrewPsp::PbpElfOffset(rom_);
             if (!payload) {
@@ -633,7 +644,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         }
     }
     if (load_game && transient_homebrew) {
-        const auto prefix = homebrew_vita ? ".vita-work-" : homebrew_wiiu ? ".wiiu-work-" : ".3ds-work-";
+        const auto prefix = homebrew_vita ? ".vita-work-" : homebrew_wiiu ? ".wiiu-work-" :
+                            homebrew_gamecube ? ".gamecube-work-" : ".3ds-work-";
         homebrew_work_directory_ = CreateHomebrewWorkDirectory(launch.save_directory, prefix);
         if (homebrew_work_directory_.empty()) {
             Fail("A private homebrew working directory could not be opened.");
@@ -644,7 +656,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
     if (load_game && staged_homebrew) {
         int problem = 0;
         const Systems::HomebrewVita::File folder(Systems::OpenDirectoryNoLinks(homebrew_work_directory_, problem));
-        const auto name = homebrew_vita ? "diagnostic.vpk" : wiiu_bundle ? "diagnostic.wuhb" : "diagnostic.rpx";
+        const auto name = std::string("diagnostic.") + (wiiu_bundle ? "wuhb" : core_extension);
         staged_path = homebrew_work_directory_ + "/" + name;
         if (folder.fd < 0 || !WriteAt(folder.fd, name, rom_) ||
             (homebrew_vita && !Systems::HomebrewVita::ReadArchiveTitle(staged_path, true)) ||
@@ -654,8 +666,8 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         }
         launch_.system_directory = homebrew_work_directory_ + "/system";
         launch_.save_directory = homebrew_work_directory_ + "/save";
-        if (homebrew_wiiu && (::mkdirat(folder.fd, "system", 0700) || ::mkdirat(folder.fd, "save", 0700))) {
-            Fail("The Wii U diagnostic storage could not be initialized.");
+        if (!homebrew_vita && (::mkdirat(folder.fd, "system", 0700) || ::mkdirat(folder.fd, "save", 0700))) {
+            Fail("The homebrew diagnostic storage could not be initialized.");
             return failed();
         }
     }
@@ -730,7 +742,7 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         return failed();
     }
     if (staged_homebrew && (!info.need_fullpath || !info.valid_extensions ||
-        !MatchesExtension(info.valid_extensions, homebrew_vita ? "vpk" : "rpx"))) {
+        !MatchesExtension(info.valid_extensions, core_extension) || (homebrew_gamecube && !info.block_extract))) {
         Fail("The core did not report full-path support for the diagnostic format.");
         return failed();
     }
@@ -761,8 +773,9 @@ bool Session::Prepare(const Api& api, const Launch& launch, PrepareMode mode,
         Fail("The PSP homebrew core must run without persistent game saves or save states.");
         return failed();
     }
-    if (transient_homebrew && (api_.serialize_size() || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) ||
-                              api_.get_memory_size(RETRO_MEMORY_RTC))) {
+    // The stock Dolphin host core exports save functions. This adapter never uses them.
+    if (transient_homebrew && !homebrew_gamecube &&
+        (api_.serialize_size() || api_.get_memory_size(RETRO_MEMORY_SAVE_RAM) || api_.get_memory_size(RETRO_MEMORY_RTC))) {
         Fail("This homebrew core reported unsupported saves or save states.");
         return failed();
     }
@@ -1515,7 +1528,8 @@ bool Session::Environment(unsigned command, void* data) {
         self->pixel_format_ = format; return true;
     }
     case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
-        if (self->launch_.core_id != "vita3k" && self->launch_.core_id != "cemu") return false;
+        if (self->launch_.core_id != "vita3k" && self->launch_.core_id != "cemu" &&
+            self->launch_.core_id != "dolphin") return false;
         *static_cast<unsigned*>(data) = RETRO_HW_CONTEXT_OPENGL_CORE;
         return true;
     case RETRO_ENVIRONMENT_SET_HW_RENDER: {
@@ -1609,6 +1623,15 @@ bool Session::Environment(unsigned command, void* data) {
             else if (key == "cemu_cpu_mode") variable->value = "singlecore_interpreter";
             else if (key == "cemu_internal_resolution") variable->value = "1280x720";
             else variable->value = nullptr; // Keep the diagnostic at the pinned core's defaults.
+            return variable->value != nullptr;
+        }
+        if (self->launch_.core_id == "dolphin") {
+            const std::string_view key(variable->key);
+            if (key == "dolphin_cpu_core") variable->value = "5"; // Cached Interpreter
+            else if (key == "dolphin_dsp_hle") variable->value = "enabled";
+            else if (key == "dolphin_main_cpu_thread" || key == "dolphin_fastmem" || key == "dolphin_fastmem_arena" ||
+                     key == "dolphin_cheats_enabled" || key == "dolphin_cheats_import") variable->value = "disabled";
+            else variable->value = nullptr;
             return variable->value != nullptr;
         }
         const auto found = self->options_.find(variable->key);
