@@ -1,199 +1,148 @@
 <p align="center">
-  <img src="docs/images/herbarium-header.jpg" width="100%" alt="Specimen N° 01, Nightshade (Solanum nigrum): Switch games on a jailbroken PS5">
-</p>
-
-<h1 align="center">Nightshade</h1>
-
-<p align="center">
-  <strong>The Switch emulator for PS5 homebrew that keeps up: faster starts, fewer crashes, Switch 2 in testing.</strong>
+  <img src="docs/images/quicksilver-banner.jpg" width="100%" alt="Project Quicksilver — Nightshade 2 × Belladonna 2.0: 34 systems. One library. Powered by Belladonna 2.0.">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Oliv3rmoon/Nightshade/releases"><img src="https://img.shields.io/github/v/release/Oliv3rmoon/Nightshade?include_prereleases" alt="Newest public build"></a>
-  <a href="https://discord.gg/pSqgRU3YP9"><img src="https://img.shields.io/badge/discord-join%20nightly-5865F2?logo=discord&logoColor=white" alt="Discord: join nightly"></a>
-  <a href="https://github.com/Oliv3rmoon/Nightshade/stargazers"><img src="https://img.shields.io/github/stars/Oliv3rmoon/Nightshade?style=social" alt="GitHub stars"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
-  <a href="https://buymeacoffee.com/oliv3rmoon"><img src="https://img.shields.io/badge/buy%20me%20a%20coffee-e5484d?logo=buymeacoffee&logoColor=white" alt="Buy me a coffee"></a>
+  <img src="docs/images/quicksilver-wordmark.png" width="100%" alt="Project Quicksilver — Nightshade 2 × Belladonna 2.0 — 34 Systems · One Unified PS5 Library · Open Source">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Oliv3rmoon/Nightshade/releases/latest"><strong>Download Nightshade 1.5 (v1.500.000)</strong></a><br>
-  <a href="https://nightly-insider.nightly-ps5.workers.dev">nightly insider</a> · <a href="https://github.com/Oliv3rmoon/Nightshade/releases">All releases &amp; test builds</a>
+  <a href="https://github.com/Oliv3rmoon/Nightshade/releases"><img src="https://img.shields.io/github/v/release/Oliv3rmoon/Nightshade?include_prereleases&style=for-the-badge&color=e82252&labelColor=12131b&label=PUBLIC%20BUILD" alt="Newest public build"></a>
+  <a href="https://discord.gg/pSqgRU3YP9"><img src="https://img.shields.io/badge/NIGHTLY-DISCORD-924eff?style=for-the-badge&logo=discord&logoColor=white&labelColor=12131b" alt="Discord: join nightly"></a>
+  <a href="https://nightly-insider.nightly-ps5.workers.dev"><img src="https://img.shields.io/badge/NIGHTLY-INSIDER-e82252?style=for-the-badge&labelColor=12131b" alt="nightly insider"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-GPL--3.0-6b7280?style=for-the-badge&labelColor=12131b" alt="License: GPL-3.0-or-later"></a>
+  <a href="https://buymeacoffee.com/oliv3rmoon"><img src="https://img.shields.io/badge/SUPPORT-BUY%20A%20COFFEE-e82252?style=for-the-badge&logo=buymeacoffee&logoColor=white&labelColor=12131b" alt="Buy me a coffee"></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/quicksilver-pillars.png" width="100%" alt="34 Unified Systems · 120 Hz Belladonna 2.0 · Under 400 MB Modular PS5 Package · 30 Complete Locales">
 </p>
 
 > [!IMPORTANT]
-> **Nightshade 1.5 ([v1.500.000](https://github.com/Oliv3rmoon/Nightshade/releases/tag/v1.500.000)) is out now as a full public release.** It brings **Belladonna 1.0**, the redesigned launcher, Tears of the Kingdom freeze and async-shader fixes, and **24 adapted GPU, memory, Vulkan, shader-cache, and guest-fault stability fixes**. Physical PS5 console testing is still pending — back up `/data/prosperoeden` and report results in [Issues](https://github.com/Oliv3rmoon/Nightshade/issues) or [nightly on Discord](https://discord.gg/pSqgRU3YP9).
+> **Project Quicksilver (`Nightshade 2 × Belladonna 2.0`) is coming soon.** Final graphics, UI elevation, and verification are wrapping up right now before the public drop. **Switch runs on PS5 hardware today**; all additional roadmap systems are wired in development or planned until verified on a physical PS5 console. Existing public builds and matching source stay live on [Releases](https://github.com/Oliv3rmoon/Nightshade/releases) and [nightly insider](https://nightly-insider.nightly-ps5.workers.dev).
 
 <p align="center">
-  <img src="docs/images/nightshade-1.5-cover.jpg" width="100%" alt="Nightshade 1.5 — The Stability Leap: 24 core fixes and Belladonna 1.0">
+  <sub>If Nightshade helps you, a ⭐ on GitHub helps other PS5 homebrew owners find it.</sub>
 </p>
 
-<p align="center">If Nightshade works for you, a ⭐ helps other PS5 owners find it.</p>
-
-Nightshade runs your own Switch games on a jailbroken PS5. It is made by **[Oliv3rmoon](https://github.com/Oliv3rmoon)**: big games start right away, long sessions last, the emulator gives memory back to the console, and the launcher has a look of its own in black and red. Every release lists exactly what is in it: see [Releases](https://github.com/Oliv3rmoon/Nightshade/releases) and the [changelog](docs/CHANGELOG.md).
+<br>
 
 <p align="center">
-  <img src="docs/images/launcher-home.png" width="32%" alt="Nightshade's home screen: the library beside the selected game's details">
-  <img src="docs/images/launcher-settings.png" width="32%" alt="Nightshade's settings list">
-  <img src="docs/images/launcher-game-settings.png" width="32%" alt="One game's own settings, with its mods and cheats">
+  <img src="docs/images/quicksilver-sec-01.png" width="100%" alt="01 — The Unified Platform · Project Quicksilver · Nightshade 2">
 </p>
-<p align="center"><sub>The Nightshade theme, drawn by the launcher's host preview with sample games.</sub></p>
-
-## Nightshade 2: the vision
 
 <p align="center">
-  <img src="docs/images/nightshade-2-banner.jpg" width="100%" alt="Nightshade 2, in development: every system, one library">
+  <img src="docs/images/quicksilver-hero.jpg" width="100%" alt="Project Quicksilver — Nightshade 2 Flagship Launch Hero: 34 systems, one unified PS5 library">
 </p>
 
-Nightshade 2 is where the project is going next: every system on the roadmap in one library, a whole new launcher where your game's art takes over the home screen, and the Belladonna 1.0 driver underneath. It is in development and has no release date. Features and systems can change before release, and so far only the Switch side has run on a console.
+**Nightshade 2** brings the full multi-system PS5 emulation roadmap under one obsidian roof — uniting Nintendo, Sony, Sega, and handheld eras in a single modular open-source launcher built by **[Oliv3rmoon](https://github.com/Oliv3rmoon)**.
+
+- **One library, zero launcher hopping:** Switch runs on PS5 today, backed by isolated modular child runtimes (`eglantine`, `retro`, `vita3k`, `porpoise`, `pcsx2`/`Crux2`) so heavy cores stay decoupled from the lean main `eboot.bin`.
+- **Engineered around real PS5 hardware ceilings:** Modular packaging targets `< 400 MiB` default `PPSA99008` image size, tuned with `128 MiB` CPU page tables (`cpuPageTableSize`) and `320 MiB` flexible memory (`flexibleMemorySize`) in `sce_sys/param.json`.
+- **Clean open-source discipline:** Complete matching Corresponding Source delivered with every release; zero bundled proprietary DLLs, Sony SDK modules, encryption keys, or BIOS files.
+
+<br>
 
 <p align="center">
-  <img src="docs/images/nightshade-2-launcher.jpg" width="49%" alt="The new Nightshade launcher: the home screen with the library grid behind it">
-  <img src="docs/images/nightshade-2-vision.jpg" width="49%" alt="The Nightshade 2 vision: a 30+ system roadmap, a new launcher, the Belladonna 1.0 driver, adaptive recovery, per-game profiles, search and favorites, protected saves and one controller flow">
+  <img src="docs/images/quicksilver-sec-02.png" width="100%" alt="02 — Belladonna 2.0 Engine · Vulkan RADV · 60↔120 Hz · BFI · Recovery">
 </p>
-<p align="center"><sub>Concept art and a preview of the new launcher with sample games.</sub></p>
 
 <p align="center">
-  <img src="docs/images/nightshade-2-roadmap.jpg" width="100%" alt="Nightshade 2 concept roadmap covering more than 30 systems">
+  <img src="docs/images/quicksilver-belladonna.jpg" width="100%" alt="Belladonna 2.0 for Nightshade 2: Vulkan 1.4 RADV, Hybrid Clean-HUD FG, BFI 0-100%, 60↔120 Hz Auto, Persistent Shader Cache, Adaptive Recovery">
 </p>
 
-Switch runs on PS5 today. Development builds have PC-tested cores for Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, NES, Famicom Disk System, VS. System, SNES, Satellaview, Nintendo DS, Nintendo 64, Virtual Boy, Pokémon Mini, Game & Watch, PlayStation, Genesis / Mega Drive, Master System, Game Gear, Sega CD / Mega-CD, Sega Saturn, PC Engine and Neo Geo AES. Switch 2 uses a separate experimental runtime. See the [roadmap](docs/ROADMAP.md) for current system status.
+**[Belladonna 2.0](https://github.com/Oliv3rmoon/Belladonna)** is Nightshade 2's dedicated PS5 Vulkan/RADV graphics and pacing engine — forked from Mihawk's PS5 Mesa/RADV port and rebuilt around closed-loop console telemetry and stability:
 
-### Update: 11 November 2026
+| Capability | Design |
+| --- | --- |
+| **Dynamic `60 ↔ 120 Hz` Auto-Switch** | Keeps the launcher quiet at `60 Hz` by default, engages `120 Hz` cleanly in-game when enabled, and automatically restores `60 Hz` on exit. |
+| **Clarity & Frame Pacing** | `0–100%` Black Frame Insertion (BFI), **Hybrid Clean-HUD** frame generation (preserving menus, overlays, and second screens), **Character Guard** anti-ghosting, subtle & curved CRT shaders, and live sharpening/color controls. |
+| **Persistent Shader Cache & Watchdog** | Bounded shader-cache flush on game exit (preventing premature teardown cutoffs), GPU stall watchdog with soft recovery, rotated previous-run crash logs (`*-prev.txt`), capped `boot.log`, and automatic **Safe Launch** fallback. |
+| **Presets Made for Real TVs** | Built-in `120 Hz Boost`, `Balanced`, `Ultra Graphics`, and `Safe` presets with per-game overrides and instant show/hide performance HUD. |
+
+<br>
 
 <p align="center">
-  <img src="docs/images/nightshade-2-update.jpg" width="100%" alt="Nightshade 2, the update: Switch 2 in the same library, achievements, a compatibility list, exact navigation, a setup check, classic picture options, automatic cover art and no paid tier">
+  <img src="docs/images/quicksilver-sec-03.png" width="100%" alt="03 — Living Room Interface · 30 Locales · Collections · Setup Doctor">
 </p>
-
-What has joined the plan since the vision above: Switch 2 games in the same library through a second runtime ([EglantinePS5](https://github.com/heydemoura/EglantinePS5) by Heyde Moura), achievements whose progress survives save states, a compatibility list that fills itself from reports you see before they are sent, a setup check that names the exact file each system needs, CRT and LCD looks and HD packs for the classics, and automatic cover art that stays off until you turn it on. There is no paid tier: [nightly insider](https://nightly-insider.nightly-ps5.workers.dev) builds are free to join.
 
 <p align="center">
-  <img src="docs/images/nightshade-2-complete-list.jpg" width="100%" alt="Nightshade 2, the complete list. Built: exact stick navigation, menu sounds that keep up, per-game core options, pause menu on classic systems, launcher packs (experimental), Game Boy start-up fix, Nintendo 64 build fix, builds that check themselves, untranslated lines stop a release. In progress: Switch 2 through a second runtime, Nintendo 64 engine. Planned: smoother motion, automatic cover art, game cases in 3D, collections, controls shown on the controller, setup check for every system, folders and defaults per system, pause menu on Switch with remapping, core option defaults per system, achievements, CRT and LCD looks, NES HD packs, GameCube, Wii, Wii U and 3DS, self-filling compatibility list, a status on every system, every screen in your language. Investigating: system icons, alternative front end download">
+  <img src="docs/images/quicksilver-ui.jpg" width="100%" alt="Nightshade 2 elevated software UI showcase anchored by the sculpted Liquid Mercury 2 mark">
 </p>
 
-The complete list, by where each piece stands. "Built" means it is in the code and tested on a computer. Apart from launcher packs, which are already in releases as an experimental feature, nothing on the list has run on a PS5 yet, and nothing is called working until it has.
+- **Fast at any library size:** Custom **Collections**, single-pass directory artwork scanning, fast `L2`/`R2` and `A–Z` jump navigation, and `.zip`/`.7z` retro archive scanning.
+- **Zero-guesswork setup:** **Setup Doctor** points directly to any missing user-dumped key, firmware, or BIOS file, keeps non-truncating key/config I/O, supports standalone `/data/prosperoeden` save data non-destructively, and integrates **RomM** save sync.
+- **Built for DualSense:** Unified glass in-game sheet with a **live DualSense controller tester & remapper**, per-game controller profiles, Rest Mode pause handling, and toggleable **auto-pause on PS5 `Create`**.
+- **30 complete languages:** Full launcher localization across 30 `.po` catalogs with RTL and accessibility support.
 
-### Checkpoint: Full Circle (12 November 2026)
+<br>
 
 <p align="center">
-  <img src="docs/images/nightshade-2-full-circle.jpg" width="100%" alt="Nightshade 2, checkpoint Full Circle: the scene's engines, one library. 33 systems on the roadmap. PlayStation 2, planned. GameCube and Wii, planned. Switch 2, in progress. PlayStation and PSP, planned. PlayStation 3, investigating. Switch runs on PS5 today">
+  <img src="docs/images/quicksilver-sec-04.png" width="100%" alt="04 — 34-System Roadmap · Honest Console Verification Status">
 </p>
-
-The roadmap now lists 34 systems, including PlayStation 2, PlayStation 3, and PlayStation Vita. PS2, GameCube, Wii and Switch 2 are each planned to run through an engine that Nightshade starts from the same library and returns from. PlayStation has an optional development core. PSP and Nintendo 3DS have optional homebrew adapters. PlayStation 3 is still under investigation. PlayStation Vita homebrew is PC-tested through the Nightshade Session. Vita playback on PS5 is in development. Switch is the only system on this card with verified Nightshade gameplay on PS5.
-
-### Lights Out (13 November 2026)
 
 <p align="center">
-  <img src="docs/images/nightshade-lights-out.jpg" width="100%" alt="Nightshade, Lights Out, the last promo: no more trailers, next up a build that runs. Proof first: nothing ships until it has run on a PS5. Testers wanted: a jailbroken PS5 and thirty minutes. No paid tier: insider builds are free to join. The next thing Nightshade shows you will be running on a console">
+  <img src="docs/images/quicksilver-roadmap-bar.png" width="100%" alt="Honest PS5 Hardware Verification Breakdown: 1 Console Verified (Switch), 31 In Development, 2 Planned (Wii U and PS3)">
 </p>
 
-This is the last promo. No more trailers: the next thing Nightshade shows you will be a build running on a console, and nothing ships until it has run on a PS5. Testers are wanted: a jailbroken PS5 and thirty minutes are enough to help, through [nightly on Discord](https://discord.gg/pSqgRU3YP9). There is no paid tier; insider builds are free to join.
+> Every system in Nightshade 2 displays its real hardware status honestly in-app. Only **Switch** is verified on physical PS5 hardware today; all other systems remain labeled **In Development** or **Planned** until tested and verified on console.
 
-## Why Nightshade
-
-- **A look of its own.** The Nightshade theme is the default: black and red, with accent presets (Red, Crimson, Rose, White, Violet, Ice), a red nightshade flower for the icon and home screen, and wallpapers of your own. Canopy and Slate are still there.
-- **Tears of the Kingdom that lasts, and amiibo.** Fixes for the crashes after 20 to 75 minutes of play: without mods the game gets the 4 GiB it was made for, 1 GiB of the console's memory is held back for its sudden needs, and its buffers are read correctly in long sessions (not yet confirmed on a console). Player 1's controller has an NFC reader, so a game that asks for an amiibo shows its own scan screen. Bring your own dumps.
-- **Big games start right away.** Tears of the Kingdom used to spend about 200 seconds building 16,000 saved pipelines before it played. Now a game starts as soon as its graphics are ready, and the shader cache is built behind it on the spare CPUs (Vulkan renderer; not measured on a console yet).
-- **Memory that comes back, and a GPU hang that stays contained.** What the emulator no longer needs goes back to the console, and a large request is filled in pieces when memory is fragmented (not measured on a console yet). When the GPU stops responding, Nightshade closes instead of starting again: the console stays responsive, with no power-cord pull (confirmed on a console), and `stderr.log` says where the GPU stopped.
-- **Its own Vulkan driver, and a picture you can tune.** Belladonna, Nightshade's fork of Mihawk's PS5 Mesa (RADV) driver, adds clean restarts, a shader cache that survives between starts and stall reports. On top: post-processing with six ReShade FX presets (or your own), frame generation (MihawkGen, or Lossless Scaling with your own copy), FSR and other upscaling filters, and 120 Hz output.
-- **Your library as it is.** NSZ and XCZ games play as they are, newer games' compressed code (ZBIC) loads, and NRO homebrew shows up in the Library with its own name and icon. Games can sit on a USB drive or any drive the PS5 reads, while keys, firmware, mods and saves stay on the console. Each game keeps its update, DLC, mods and cheats in a folder of its own, with its own video, performance, audio, controls and language settings. The launcher follows the PS5's language (29 languages).
-- **Play together, play from your server (both experimental).** Local-wireless multiplayer through shared rooms (PS5 gameplay is not yet qualified), and download sources: the games on your RomM server appear in the Library, and a source can stream a game instead of downloading it first.
-- **Updates you can verify.** Nightshade asks its own releases for the next version, shows the notes and installs it with **Update now** after checking the ZIP against the release's `SHA256SUMS`. The companion apps in **Settings > Apps** are checked the same way.
+| Status | Systems | Notes |
+| --- | --- | --- |
+| **Runs on PS5 today** | **Switch** | Primary verified PS5 target (`PPSA99008`); bring your own legally dumped keys, firmware, and games. |
+| **In development (wired in builds)** | **Switch 2**, **GameCube**, **Wii**, **PS2**, **3DS**, **DS**, **Nintendo 64**, **iQue Player**, **PS1**, **PSP**, **PS Vita**, **NES**, **Famicom Disk System**, **VS. System**, **SNES**, **Satellaview**, **Game Boy**, **Game Boy Color**, **Game Boy Advance**, **Super Game Boy**, **Virtual Boy**, **Pokémon mini**, **Game & Watch**, **Master System**, **Mega Drive / Genesis**, **Sega CD**, **32X**, **Game Gear**, **Sega Saturn**, **Dreamcast**, **PC Engine / TurboGrafx-16**, **Neo Geo Pocket** | Wired across main `eboot.bin` and isolated modular child runtimes (`eglantine`, `retro`, `vita3k`, `porpoise`, `pcsx2`/`Crux2`); not yet verified on physical PS5 hardware. |
+| **Planned (host diagnostics & research)** | **Wii U**, **PS3** | Host-verified diagnostics and catalog wiring only; PS5 child blockers and GPL boundaries documented transparently in-repo. |
 
 <details>
-<summary>Also in the box</summary>
+<summary><strong>Preview Project Quicksilver Pre-Launch Teaser &amp; PS5 Home Tile</strong></summary>
 
-- **Video profiles, Quick settings and Safe Launch:** Minimum, Recommended, High and Ultra set the video settings at once, for every game or one; Options on a game opens a quick panel with Play, Start in safe mode, its profile and the common video settings; safe mode starts a game once at conservative settings with mods and cheats off, and is offered after a game fails to start.
-- **Renderers and scaling:** Vulkan (recommended) or OpenGL; 0.5x to 4x resolution with Bilinear, AMD FSR, Bicubic or Nearest; output at 1080p, 1440p or 2160p.
-- **Library:** covers, **Continue Playing** and **Recently Played**, and a folder browser that counts the keys, firmware files and games in each folder.
-- **Players:** profiles with their own saves, settings and recent games; up to four DualSense controllers with rumble, HD rumble and motion; button mapping and a controller type for each game; the PS5's on-screen keyboard when a game asks for text.
-- **Saves:** import and export (a folder or a Ryujinx data folder), **Back up to USB** with a `SHA256SUMS` to check it on a PC, and save sync with a RomM server, paired by a QR code.
-- **Speed:** the Performance switches (compile ahead, asynchronous shaders, faster GPU, CPU and DMA emulation and more), a speed limit of 150%, 200%, 300% or none, and a shader cache loaded at every start.
-- **Everywhere:** accessibility settings (larger text, high contrast, reduced motion), crash reports, and forwarders that start a game from its own tile on the PS5's home screen.
+<br>
 
-The guides under [Guides and docs](#guides-and-docs) have the details.
+<p align="center">
+  <img src="docs/images/quicksilver-teaser.jpg" width="100%" alt="Project Quicksilver — Nightshade 2 × Belladonna 2.0 Coming Soon">
+</p>
+
+<p align="center">
+  <img src="docs/images/quicksilver-icon0.png" width="180" alt="Nightshade 2 Project Quicksilver PS5 Home Screen Icon">
+</p>
 
 </details>
 
-## Nightshade, the official app and Encore
-
-All three are PS5 ports of the same Switch emulator, and they share a lot. This is where they differ today.
-
-| | **Nightshade** | ProsperoEden (official) | ProsperoEden Encore |
-|---|---|---|---|
-| Version compared | v1.010.006 (30 Oct 2026) | v1.005.000 (17 Oct 2026) | R1 (30 Oct 2026) |
-| Title ID and data | `PPSA99008`, `/data/prosperoeden` (own app `PPSA64448`, `/data/nightshade`, in testing) | `PPSA99008`, `/data/prosperoeden` | `PPSA99008`, `/data/prosperoeden` |
-| Launcher | Nightshade theme by default, plus Canopy and Slate, wallpapers | Canopy theme, wallpapers | TV-first launcher with game artwork, recents and quick settings |
-| Game formats | NSP, XCI, NSZ, XCZ, and NRO homebrew, NSO, NCA, NAX, KIP and unpacked ExeFS folders (advanced) | NSP, XCI | NSP, XCI, NSZ, XCZ (experimental reader), and NRO, NSO, NCA, NAX, KIP |
-| Switch 2 games | Experimental, test builds only | — | — |
-| Big games, long sessions, memory | Background shader cache, Tears of the Kingdom fixes, memory given back | — | — |
-| Amiibo | Yes | — | — |
-| Recovery | Crash reports; closes on a GPU hang, with a stall report; one-start Safe Launch | Crash reports; starts again | One-session Safe Launch, confirmed resets, guarded data migration |
-| Vulkan driver | Belladonna (Nightshade's fork of Mihawk's PS5 Mesa) | Mihawk's PS5 Mesa | Mihawk's PS5 Mesa |
-| Post-processing, frame generation | ReShade FX presets; MihawkGen or Lossless Scaling | ReShade FX presets; MihawkGen or Lossless Scaling | — (has upscaling, sharpening and anti-aliasing options) |
-| Per-game settings | Video, performance, audio, controls, language, memory; video profiles Minimum, Recommended, High, Ultra | Video, performance, audio, controls, language | Video profiles per title: Minimum, Recommended, High, Ultra |
-| Games from a server, save sync | RomM and other sources, streaming (experimental), save sync | RomM and other sources (download only), save sync | — |
-| Update check | Its own GitHub releases, ZIP checked against `SHA256SUMS` | The homebrew.page catalog, ZIP checked against its signed list | GitHub releases; its README says to verify checksums |
-| Companion apps from the menu | Physalis, Datura, Mandrake | — | — |
-| Tested firmware named | — | — | 13.60 is the hardware-tested target; others not claimed |
-
-**—** means I couldn't find it in that project's README or release notes, not that it is missing. Compared on 30 Oct 2026 from each project's own README, changelog and release notes: Nightshade v1.010.006, ProsperoEden v1.005.000 (the release Nightshade is built on) and Encore R1. Check each project for anything newer. Encore says it is an unofficial community fork, as Nightshade is.
+<br>
 
 <a name="apps"></a>
 
-## The Nightshade family
+<p align="center">
+  <img src="docs/images/quicksilver-sec-05.png" width="100%" alt="05 — The Nightshade Family · Open-Source PS5 Homebrew Ecosystem">
+</p>
 
-Nightshade comes with apps of its own, in the same black and red, each with its own releases.
+Nightshade comes with companion open-source apps of its own, each with its own repository and releases:
 
 | App | What it is | Title ID |
 |---|---|---|
-| [**Physalis**](https://github.com/Oliv3rmoon/Physalis) (was Nightshade TV) | Live TV, movies and series from your own IPTV playlists and Xtream accounts, and Plex. | `PPSA99003` |
-| [**Datura**](https://github.com/Oliv3rmoon/Datura) (was Nightshade Stream) | Moonlight game streaming: play your PC's games on the PS5, up to 4K and 120 FPS. | `PPSA99002` |
-| [**Mandrake**](https://github.com/Oliv3rmoon/Mandrake) (was Nightshade Station) | PS1 emulation on SwanStation, with a cover-flow shelf, up to 16x resolution and save states. | `PPSA98510` |
-| [**Dulcamara**](https://github.com/Oliv3rmoon/Dulcamara) (was Nightshade Player) | RPG Maker 2000 and 2003 games on EasyRPG, on Mandrake's frontend. Ren'Py visual novels are in its 0.2.0 test release. | `PPSA99010` |
-| [**Solanum**](https://github.com/Oliv3rmoon/Solanum) ([website](https://oliv3rmoon.github.io/Solanum-Catalog/)) | A store for open-source PS5 homebrew. It installs, updates, rolls back and uninstalls apps from their own GitHub releases, each checked against the SHA-256 the open [catalog](https://github.com/Oliv3rmoon/Solanum-Catalog) pinned. | `PPSA76526` |
-| [**Belladonna**](https://github.com/Oliv3rmoon/Belladonna) | Nightshade's PS5 Vulkan driver: Mesa's RADV through Mihawk's PS5 port, plus Nightshade's fixes and stall reports. Nightshade has been built with it since v1.010.003. | not an app |
+| [**Physalis**](https://github.com/Oliv3rmoon/Physalis) *(was Nightshade TV)* | Live TV, movies and series from your own IPTV playlists, Xtream accounts, and Plex. | `PPSA99003` |
+| [**Datura**](https://github.com/Oliv3rmoon/Datura) *(was Nightshade Stream)* | Moonlight game streaming: play your PC's games on the PS5, up to 4K and 120 FPS. | `PPSA99002` |
+| [**Mandrake**](https://github.com/Oliv3rmoon/Mandrake) *(was Nightshade Station)* | PS1 emulation on SwanStation, with a cover-flow shelf, up to 16x resolution and save states. | `PPSA98510` |
+| [**Dulcamara**](https://github.com/Oliv3rmoon/Dulcamara) *(was Nightshade Player)* | RPG Maker 2000 and 2003 games on EasyRPG, on Mandrake's frontend. Ren'Py visual novels are in its 0.2.0 test release. | `PPSA99010` |
+| [**Solanum**](https://github.com/Oliv3rmoon/Solanum) ([website](https://oliv3rmoon.github.io/Solanum-Catalog/)) | Open-source PS5 homebrew store installing, updating, rolling back, and uninstalling apps verified against SHA-256 digests pinned in the open [catalog](https://oliv3rmoon.github.io/Solanum-Catalog). | `PPSA76526` |
+| [**Belladonna 2.0**](https://github.com/Oliv3rmoon/Belladonna) | Nightshade 2's PS5 Vulkan/RADV driver and pacing stack: Mesa RADV through Mihawk's PS5 port, plus closed-loop telemetry, stall recovery, `60 ↔ 120 Hz` switching, BFI, and shader-cache management. | driver library |
 
-**Settings > Apps** gets, updates and opens Physalis, Datura and Mandrake, and Solanum installs the rest. A new app goes in a folder beside Nightshade's, an update keeps your data, and every download is checked before it is installed; see [Nightshade's apps](docs/INSTALL.md#nightshades-apps). Physalis is based on [ProsperoTV](https://github.com/ThatGuyKalvin/ProsperoTV), Datura on [ProsperoLight](https://github.com/LedyBacer/ProsperoLight) (both first published under blackbearreloaded) and Mandrake on darkxex's [SwanStationPS5](https://github.com/darkxex/SwanStationPS5); Dulcamara and Solanum are built on Mandrake's frontend.
+**Settings > Apps** gets, updates and opens Physalis, Datura and Mandrake, and Solanum installs the rest; see [Nightshade's apps](docs/INSTALL.md#nightshades-apps). Physalis is based on [ProsperoTV](https://github.com/ThatGuyKalvin/ProsperoTV), Datura on [ProsperoLight](https://github.com/LedyBacer/ProsperoLight) and Mandrake on darkxex's [SwanStationPS5](https://github.com/darkxex/SwanStationPS5); Dulcamara and Solanum are built on Mandrake's frontend.
+
+---
 
 ## Install
 
 > [!TIP]
-> **Use [ShadowMountPlus 1.7beta4](https://github.com/drakmor/ShadowMountPlus/releases/tag/1.7beta4) or newer.** It mounts Nightshade from the folder or drive you copy it to, and it mounts `/data` and USB and extended storage drives into the app's sandbox, so Nightshade reaches its data and your game files with nothing else to load. With an older ShadowMountPlus, Nightshade falls back to its bundled [Lapy](https://github.com/ArkSama/PS5-Lapy-JB-Daemon) helper, which is sent through your ELF loader.
+> **Target hardware baseline:** PS5 system software **≤ 13.60** with **Kstuff-NG 1.00 / kstuff-lite** and **[ShadowMountPlus 1.7beta4](https://github.com/drakmor/ShadowMountPlus/releases/tag/1.7beta4) or newer** (`kstuff` is not currently functional on 14.00+ hardware). ShadowMountPlus mounts Nightshade, `/data`, USB, and extended storage directly into the app sandbox. With older setups, Nightshade falls back to its bundled [Lapy](https://github.com/mpereiraesaa/PS5-Lapy-JB-Daemon) helper over TCP port 9021.
 
-1. Download the ZIP from the [latest release](https://github.com/Oliv3rmoon/Nightshade/releases/latest) and unzip it. Close Nightshade first if you are updating by hand.
-2. Copy its `PPSA99008` folder to `/data/homebrew/PPSA99008` on the PS5 (or to another folder ShadowMountPlus scans, such as `/mnt/usb0/homebrew/PPSA99008`), replacing the files if it is already there.
-3. Make sure your jailbreak's ELF loader is listening on TCP port 9021 (most setups have it). Updates from the menu use it, and so does the Lapy helper.
-4. Put your own legally dumped keys, firmware and games in a **game files folder** ([its layout](docs/INSTALL.md#game-files-folder)). It can be anywhere the PS5 can read: internal storage, an M.2 or external drive, or a USB device.
-5. Open **Nightshade**, go to **Settings > Game files**, browse to that folder and select it. The default is `/data/prosperoeden`.
-6. Close and reopen Nightshade, then open **Library**. Setup is checked when the app opens, so reopen it after changing the folder or adding keys or firmware.
+1. Download the release ZIP from [Releases](https://github.com/Oliv3rmoon/Nightshade/releases) (or [nightly insider](https://nightly-insider.nightly-ps5.workers.dev)) and unzip it. Close Nightshade first if updating by hand.
+2. Copy `PPSA99008` to `/data/homebrew/PPSA99008` on the PS5 (or any folder ShadowMountPlus scans, such as `/mnt/usb0/homebrew/PPSA99008`).
+3. Ensure your ELF loader is listening on TCP port 9021 for menu updates and fallback elevation.
+4. Place your own legally dumped keys, firmware, BIOS (where needed), and games in your **game files folder** ([layout guide](docs/INSTALL.md#game-files-folder)) on internal, M.2, external, or USB storage.
+5. Open **Nightshade**, go to **Settings > Game files**, pick your folder (default `/data/prosperoeden` for non-destructive compatibility with existing saves), then reopen Nightshade and open **Library**.
 
-The released app (`v1.500.000`, and `v1.010.x` before it) installs as `PPSA99008` and keeps its data in `/data/prosperoeden`, so it replaces the official app on the console and your settings, saves, covers, games and forwarders stay as they are. Nightshade's own title ID, `PPSA64448`, with its data in `/data/nightshade`, is in testing (the v1.011.x test releases; see [Testing builds](#testing-builds)).
-
-**Updating:** from `v1.005.102` through `v1.010.008`, **Update now** in the app installs `v1.500.000` directly. On `v1.010.009–v1.010.015`, turn **Settings > Diagnostics > Test builds** off and reopen Nightshade so **Update now** checks full releases (or update manually). Versions `v1.005.101` and earlier require a manual install. If an update doesn't take, send `/data/prosperoeden/logs/updater.log`. **Going back:** the version an update replaces is kept, or copy an earlier release over the app the same way; see [Updating](docs/INSTALL.md#updating) and [Going back](docs/INSTALL.md#going-back-to-the-previous-version).
-
-## nightly insider
-
-**Nightshade 1.5 (`v1.500.000`) is a full public release** on [GitHub Releases](https://github.com/Oliv3rmoon/Nightshade/releases/latest) with its matching source and Belladonna 1.0 source archive attached. **[nightly insider](https://nightly-insider.nightly-ps5.workers.dev)** remains free to join for early access to upcoming Nightshade 2 and multi-system testing builds, with matching complete Corresponding Source, build instructions and license notices delivered with every build.
-
-Join [nightly on Discord](https://discord.gg/pSqgRU3YP9), complete verification and the tester requirements, then sign in at [nightly insider](https://nightly-insider.nightly-ps5.workers.dev). Access depends on current eligibility and active testing windows.
-
-### What is coming next (Nightshade 2)
-
-Nightshade 2 brings more of your library together: **Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, NES/FDS, SNES and Nintendo DS**, alongside Switch. Core settings open before a game launches, artwork reacts to actual gameplay, and the launcher includes a manual cover picker. Physical PS5 gameplay and performance validation for multi-system builds remain pending; follow [nightly on Discord](https://discord.gg/pSqgRU3YP9) and [nightly insider status](https://nightly-insider.nightly-ps5.workers.dev/testing/nightshade) for upcoming testing windows.
-
-## Testing builds
-
-<p align="center">
-  <a href="https://github.com/Oliv3rmoon/Nightshade/releases/tag/v1.010.012"><img src="docs/images/nightshade-v1.010.012-test.jpg" width="100%" alt="Nightshade test build v1.010.012: a glowing crimson nightshade flower with two berries beside a lake under a starry night sky. Not confirmed on a console yet"></a>
-</p>
-
-Pre-release test builds are marked **Pre-release** on the [Releases page](https://github.com/Oliv3rmoon/Nightshade/releases). Earlier `v1.010.008–v1.010.015` pre-releases (including the redrawn launcher, Tears of the Kingdom async shaders and freeze watchdog, and the Belladonna 1.0 test builds) have now been rolled forward into the full **[Nightshade 1.5 (`v1.500.000`)](https://github.com/Oliv3rmoon/Nightshade/releases/tag/v1.500.000)** public release, alongside 24 adapted stability fixes. Earlier experimental lines remain available for reference and rollback:
-
-- **v1.011.x: Nightshade as its own app.** It runs under its own title ID, `PPSA64448`, with its own data folder, `/data/nightshade`, beside the official app instead of in its place. v1.011.002 has everything in v1.010.006. An earlier install moves over by itself: the old tile turns into a bridge that installs the new app, and the first start asks once whether to **Move** your data, **Copy** it or **Start fresh**. Nothing in `/data/prosperoeden` is ever deleted. See the notes of [v1.011.000](https://github.com/Oliv3rmoon/Nightshade/releases/tag/v1.011.000).
-- **v1.012.x: Switch 2 games, experimental.** These builds sit on Takoroka's [eden-nx2](https://git.eden-emu.dev/Takoroka/eden-nx2), the newer emulator core with experimental Switch 2 support. A Switch 2 game is a game folder with its ExeFS and RomFS, dumped from your own game. No Switch 2 game has been run on a PS5 yet, and Switch 1 games have not been played on the newer core on a console either. See the notes of [v1.012.000](https://github.com/Oliv3rmoon/Nightshade/releases/tag/v1.012.000).
-
-**Sending logs.** Play once with the settings as they are, quit with Touchpad + L1, then send `/data/nightshade/logs` (`eden_log.txt`, `stderr.log` and any crash report), or `/data/prosperoeden/logs` on v1.010 and earlier. Add the game's name and title ID, the Nightshade version, and how the same game went on the version before. For a big game, start it twice: the `EDEN_SHADER_START` and `heap:` lines in `stderr.log` say where the start's time and memory went. Post it as an issue here or in [nightly on Discord](https://discord.gg/pSqgRU3YP9).
+---
 
 ## Guides and docs
 
@@ -201,51 +150,46 @@ Pre-release test builds are marked **Pre-release** on the [Releases page](https:
 
 | Guide | What is in it |
 |---|---|
-| [Game files, app data and updates](docs/INSTALL.md) | The layout of the game files folder, where settings, saves and logs are kept, backing them up to USB and restoring them, updating from the menu or by hand, going back to the previous version, Nightshade's apps |
-| [Settings](docs/SETTINGS.md) | The Performance switches, post-processing (ReShade FX presets), frame generation, profiles, settings per game, button mapping, language and accessibility |
-| [Save data](docs/SAVES.md) | Moving save data in and out, and save sync with a server |
-| [Download sources and RomM](docs/DOWNLOADS.md) | Games from a RomM server or another source in your network, and the download queue |
-| [Mods and cheats](docs/MODS.md) | Patches and replacement game files, and cheats, each in a list of their own |
-| [Smash Ultimate 13.0.4](docs/SMASH_MODS.md) | Tested Skyline/ARCropolis setup and moveset installation |
-| [Multiplayer](docs/MULTIPLAYER.md) | Local wireless play through shared rooms: setup and current limits |
-| [Forwarders](docs/FORWARDER.md) | Starting a game from its own tile on the PS5's home screen |
-| [Themes](docs/THEMES.md) | What a launcher theme is made of |
-| [Wallpapers](docs/WALLPAPERS.md) | Your own image behind the launcher's screens, the folders it reads and the formats it supports |
-| [Building](docs/BUILDING.md) | Building from source, and how releases are made |
-| [Changelog](docs/CHANGELOG.md) | What changed in each release |
-| [Roadmap](docs/ROADMAP.md) | What is planned |
-
-Reading this from a release ZIP? The guides are at <https://github.com/Oliv3rmoon/Nightshade/tree/main/docs>.
+| [Game files, app data and updates](docs/INSTALL.md) | Folder layout, settings/saves/logs paths, USB backup & restore, updating and rollback, Nightshade's family apps |
+| [Settings](docs/SETTINGS.md) | Performance presets, Belladonna 2.0 options, BFI/CRT/frame generation, per-game profiles, controller mapping, 30 languages & accessibility |
+| [Save data](docs/SAVES.md) | Moving save data in and out, standalone `/data/prosperoeden` compatibility, and save sync |
+| [Download sources and RomM](docs/DOWNLOADS.md) | Connecting a RomM server or local source and managing the download queue |
+| [Themes](docs/THEMES.md) | Launcher theme architecture |
+| [Wallpapers](docs/WALLPAPERS.md) | Custom backgrounds, folder paths, and supported image formats |
+| [Building](docs/BUILDING.md) | Building from source and verifying release packages |
+| [Changelog](docs/CHANGELOG.md) | Release-by-release change history |
+| [Roadmap](docs/ROADMAP.md) | Full 34-system roadmap and verification status |
 
 ### In-game shortcuts
 
-The touchpad is pressed as a button: its left half is Minus and its right half is Plus (or whatever your [button mapping](docs/SETTINGS.md#button-mapping) says). Touchpad + L1/R1 shortcuts work from either half and never reach the game.
-
 | Shortcut | Action |
 |---|---|
-| Touchpad + R1 | Toggle the performance HUD |
-| Touchpad + L1 | End the running game and return to the library |
+| Touchpad + R1 | Show / hide the performance HUD |
+| Touchpad + L1 | Open in-game sheet / end game cleanly and flush shader cache |
+
+---
 
 ## Support and reports
 
 <a name="issues-and-reports"></a>
 
-- **Ask for a fix, a feature or a mod for a game:** [open a request](https://github.com/Oliv3rmoon/Nightshade/issues/new/choose), or ask in **[nightly on Discord](https://discord.gg/pSqgRU3YP9)** (#requests).
-- **Report a bug:** open an issue here. A report that can be acted on has the game and its version (and any update or mod in use); Nightshade's version, the PS5 model and system software version, and what the console runs (kstuff-lite or etaHEN, ShadowMountPlus version); the renderer, resolution and Performance switches; and the logs as a ZIP. Turn on **Settings > Diagnostics > Detailed logging**, make the problem happen again, then zip `/data/prosperoeden/logs` (after a crash, the crash report and the logs beside it). Log lines are tagged `[ProsperoEden]`. For a problem at a certain spot, add your save data from just before it: Triangle on the game in the Library, **Save data**, **Export a copy**, then zip the folder it writes in `/data/prosperoeden/save-export`.
-- **If Nightshade helps you,** you can [buy me a coffee](https://buymeacoffee.com/oliv3rmoon). It keeps the fixes coming.
+- **Feature or game requests:** [open a request](https://github.com/Oliv3rmoon/Nightshade/issues/new/choose) or ask in **[nightly on Discord](https://discord.gg/pSqgRU3YP9)** (`#requests`).
+- **Bug reports:** Open an issue with the game/title ID, Nightshade version, PS5 model & firmware (`≤ 13.60`), jailbreak/ShadowMountPlus version, settings used, and your exported diagnostics log ZIP.
+- **Support development:** [buy me a coffee](https://buymeacoffee.com/oliv3rmoon).
 
-**No piracy.** Nightshade is for games you own and dumped yourself. Do not ask for, post or link to game files, keys or firmware, here or in any of the project's channels, and do not ask where to find them. Such posts are removed.
+**No piracy.** Nightshade is strictly for games, keys, firmware, and BIOS you legally own and dumped yourself. Requests or links to copyrighted files are removed.
+
+---
 
 ## Built on
 
-Nightshade is an unofficial release built on **ProsperoEden** by BlackBearReloaded and its contributors, the PS5 port of the **Eden** emulator. Neither project endorses Nightshade. Many thanks to everyone whose work is under it:
+Nightshade is an unofficial open-source project built on **ProsperoEden** by BlackBearReloaded and its contributors, the PS5 port of the **Eden** emulator, alongside the open-source emulator cores behind each roadmap system. Neither upstream project endorses Nightshade. Many thanks to everyone whose work makes this possible:
 
-- **[Eden](https://github.com/eden-emulator/mirror)** and its contributors, for the emulator core, and Takoroka's [eden-nx2](https://git.eden-emu.dev/Takoroka/eden-nx2) under the v1.012.x test builds.
-- **Mihawk**, for [PS5 Mesa](https://github.com/mihawk-99/PS5_Mesa) and [PS5 Vulkan](https://github.com/mihawk-99/PS5_Vulkan): Mihawk's Mesa/RADV driver runs the Vulkan renderer, and Belladonna is a fork of it. Thanks also for [all of the PS5 projects](https://github.com/mihawk-99) behind it, and for the Game Forwarder of [PS5 RetroArch](https://github.com/mihawk-99/PS5_RetroArch), which the app launch payload (`forwarder/launch.c`) is based on.
-- **BlackBearReloaded**, for the PS5 Native App Boilerplate (the native app structure, runtime, packaging and homebrew deployment foundation, also used by ProsperoLight) and for ps5-opengl, the OpenGL implementation that is the native PS5 rendering layer.
-- **[ps5-vulkan](https://github.com/mpereiraesaa/ps5-vulkan)** by mpereiraesaa, an experimental Vulkan graphics and compute API for native PS5 homebrew.
-- **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)** by drakmor, which mounts the app.
-- **[nsz](https://github.com/nicoboss/nsz)** by nicoboss, for the compressed games Nightshade plays, and **[RomM](https://github.com/rommapp/romm)**, for the download sources and save sync it works with.
+- **[Eden](https://github.com/eden-emulator/mirror)** and its contributors, plus Takoroka's [eden-nx2](https://git.eden-emu.dev/Takoroka/eden-nx2) and the open-source Switch 2 runtime ecosystem.
+- **Mihawk**, for [PS5 Mesa](https://github.com/mihawk-99/PS5_Mesa), [PS5 Vulkan](https://github.com/mihawk-99/PS5_Vulkan) (which Belladonna forks), [PS5 MihawkGen](https://github.com/mihawk-99/PS5_MihawkGen), and the Game Forwarder of [PS5 RetroArch](https://github.com/mihawk-99/PS5_RetroArch).
+- **BlackBearReloaded**, for the PS5 Native App Boilerplate and `ps5-opengl`.
+- **Press5elect**, for **Crux2** (`pcsx2-ps5`) PS2 child runtime architecture and attribution.
+- **[ps5-vulkan](https://github.com/mpereiraesaa/ps5-vulkan)** by mpereiraesaa, **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)** by drakmor, **[nsz](https://github.com/nicoboss/nsz)** by nicoboss, **[RomM](https://github.com/rommapp/romm)**, and the open-source **libretro**, **ares**, **Azahar**, **Vita3K**, and **Porpoise / Dolphin** communities (full licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 - **ProsperoTV, ProsperoLight and SwanStationPS5**, which Physalis, Datura and Mandrake are based on (see [the family](#the-nightshade-family)).
 
 <details>
