@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-include("${CMAKE_CURRENT_LIST_DIR}/../../ps5.cmake")
-set(CMAKE_FIND_ROOT_PATH "${sdk}/target" "$ENV{VITA3K_PS5_C_DEPS}")
-set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
-set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
-set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
-set(CMAKE_C_FLAGS_INIT "${CMAKE_C_FLAGS_INIT} -ffunction-sections -fdata-sections")
-set(CMAKE_CXX_FLAGS_INIT "${CMAKE_CXX_FLAGS_INIT} -frtti -ffunction-sections -fdata-sections -D_LIBCPP_ENABLE_EXPERIMENTAL=1")
