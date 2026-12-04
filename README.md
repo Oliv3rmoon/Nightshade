@@ -165,7 +165,7 @@ Nightshade comes with companion open-source apps and system tools of its own, ea
 | [Wallpapers](docs/WALLPAPERS.md) | Custom backgrounds, folder paths, and supported image formats |
 | [Building](docs/BUILDING.md) | Building from source and verifying release packages |
 | [Changelog](docs/CHANGELOG.md) | Release-by-release change history |
-| [Roadmap](docs/ROADMAP.md) | Multi-system roadmap and verification criteria *(updated to the 1 / 31 / 2 breakdown with the Nightshade 2 drop)* |
+| [Roadmap](docs/ROADMAP.md) | Full 34-system roadmap (`1` verified / `31` in development / `2` planned) and console verification status |
 
 ### In-game shortcuts
 
