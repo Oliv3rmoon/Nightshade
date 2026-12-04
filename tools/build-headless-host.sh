@@ -93,6 +93,7 @@ python3 -B "$root/tools/check-direct-formats.py"
 python3 -B "$root/tools/check-sparse-header.py" "$scratch/build"
 python3 -B "$root/tools/check-multiplayer-headers.py" "$scratch/build"
 python3 -B "$root/tools/check-heap-growth.py"
+python3 -B "$root/tools/check-deps-download.py"
 # Transfers of more than 64 MiB staged in pieces, and the caches' staged paths on the pinned source.
 python3 -B "$root/tools/check-staging-chunks.py" "$scratch/source"
 # Three hours of TOTK and four TOTK sessions that ended, against the heap, the chunker and the

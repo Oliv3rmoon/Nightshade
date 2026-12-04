@@ -86,7 +86,9 @@ def download(url, algorithm, expected, name):
     host = urllib.parse.urlsplit(url).hostname or ''
     authorize = bool(token) and host in ('raw.githubusercontent.com', 'codeload.github.com')
     attempts = 6
-    for attempt in range(1, attempts + 1):
+    attempt = 0
+    while True:
+        attempt += 1
         try:
             print(f'deps: downloading {url}', flush=True)
             request = urllib.request.Request(url, headers={'User-Agent': 'prosperoeden-deps'})
@@ -97,6 +99,15 @@ def download(url, algorithm, expected, name):
             break
         except OSError as error:
             partial.unlink(missing_ok=True)
+            # raw.githubusercontent.com answers 404 (not 401) to a token it does not accept, even for
+            # a public file: a token scoped to other repositories, or a sandbox's own. A refused
+            # token is not a missing file, so ask again without it, at once and without spending
+            # an attempt; a file that is really missing then fails anonymously as before.
+            if authorize and isinstance(error, urllib.error.HTTPError) and error.code in (401, 403, 404):
+                authorize = False
+                attempt -= 1
+                print(f'deps: {url} answered {error.code} with GITHUB_TOKEN; trying again without it', flush=True)
+                continue
             if attempt == attempts:
                 fail(f'cannot download {url}: {error}')
             # Too many requests: wait as long as the server asks, else back off longer each time.
