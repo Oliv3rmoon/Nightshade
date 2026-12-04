@@ -121,19 +121,25 @@
   <img src="docs/images/quicksilver-sec-05.png" width="100%" alt="05 — The Nightshade Family · Open-Source PS5 Homebrew Ecosystem">
 </p>
 
-Nightshade comes with companion open-source apps and system tools of its own, each with its own repository and releases:
+<p align="center">
+  <img src="docs/images/quicksilver-family-rollout.jpg" width="100%" alt="Project Quicksilver — The Nightshade Family Rollout: Nightshade 2, Dulcamara 3.0 Nocturne, Physalis 2.0 Lantern, Datura 2.0 Moonbeam, Mandrake 2.0 Sovereign, Solanum 1.0 Herbarium, and Petunia 1.0 Resonance">
+</p>
+
+Nightshade comes with companion open-source apps and system tools of its own — all upgrading together under **Project Quicksilver** for the unified public release, with published binary downloads and matching Corresponding Source on GitHub Releases (Belladonna's source ships alongside Nightshade releases, Petunia's first public release is upcoming, and NightMount 2.0 launches with Nightshade 2):
 
 | App | What it is | Title ID / Role |
 |---|---|---|
-| [**Physalis**](https://github.com/Oliv3rmoon/Physalis) *(was Nightshade TV)* | Live TV, movies and series from your own IPTV playlists, Xtream accounts, and Plex. | `PPSA99003` |
-| [**Datura**](https://github.com/Oliv3rmoon/Datura) *(was Nightshade Stream)* | Moonlight game streaming: play your PC's games on the PS5, up to 4K and 120 FPS. | `PPSA99002` |
-| [**Mandrake**](https://github.com/Oliv3rmoon/Mandrake) *(was Nightshade Station)* | PS1 emulation on SwanStation, with a cover-flow shelf, up to 16x resolution and save states. | `PPSA98510` |
-| [**Dulcamara**](https://github.com/Oliv3rmoon/Dulcamara) *(was Nightshade Player)* | RPG Maker 2000 and 2003 games on EasyRPG, on Mandrake's frontend. Ren'Py visual novels are in its 0.2.x test releases. | `PPSA99010` |
-| [**Solanum**](https://github.com/Oliv3rmoon/Solanum) ([website](https://oliv3rmoon.github.io/Solanum-Catalog/)) | Open-source PS5 homebrew store installing, updating, rolling back, and uninstalling apps verified against SHA-256 digests pinned in the open [catalog](https://oliv3rmoon.github.io/Solanum-Catalog). | `PPSA76526` |
+| **Nightshade 2** *(this repo)* | Multi-system PS5 emulator hub (**Switch runs on PS5 today**; 31 systems in development, 2 planned). | `PPSA99008` |
+| [**Dulcamara**](https://github.com/Oliv3rmoon/Dulcamara) *(was Nightshade Player)* | RPG Maker 2000/2003 (EasyRPG) and Ren'Py 8/7/6 visual novel player — **Dulcamara 3.0: Nocturne** upcoming. | `PPSA75483` |
+| [**Physalis**](https://github.com/Oliv3rmoon/Physalis) *(was Nightshade TV)* | Live TV, IPTV playlists, Xtream accounts, MPEG-2 channels, and Plex — **Physalis 2.0: Lantern** upcoming. | `PPSA99003` |
+| [**Datura**](https://github.com/Oliv3rmoon/Datura) *(was Nightshade Stream)* | Moonlight PC-to-PS5 game streaming up to 4K and 120 FPS — **Datura 2.0: Moonbeam** upcoming. | `PPSA99002` |
+| [**Mandrake**](https://github.com/Oliv3rmoon/Mandrake) *(was Nightshade Station)* | PS1 emulation on SwanStation and Beetle PSX with a cover-flow shelf — **Mandrake 2.0: Sovereign** upcoming. | `PPSA98510` |
+| [**Solanum**](https://github.com/Oliv3rmoon/Solanum) ([catalog](https://oliv3rmoon.github.io/Solanum-Catalog/)) | Open-source PS5 homebrew store backed by 154 SHA-256-pinned apps in the open [catalog](https://oliv3rmoon.github.io/Solanum-Catalog/) — **Solanum 1.0: Herbarium** upcoming. | `PPSA76526` |
+| [**Petunia**](https://github.com/Oliv3rmoon/Petunia) | Native PS5 internet radio client powered by Radio Browser — **Petunia 1.0: Resonance** upcoming. | `PPSA99017` |
 | [**Belladonna 2.0**](https://github.com/Oliv3rmoon/Belladonna) | Nightshade 2's PS5 Vulkan/RADV driver and pacing stack: Mesa RADV through Mihawk's PS5 port, plus closed-loop telemetry, stall recovery, `60 ↔ 120 Hz` HEN switching, BFI, and shader-cache management. | driver library |
 | **NightMount 2.0** *(coming with Nightshade 2)* | Drop-in GPL-3.0 Nightshade Edition upgrade of ShadowMountPlus 1.7: Belladonna X-Ray hardware telemetry, bounded proactive `/dev/icc_fan` cooling (`60–85 °C`), ~1.5 MB PS5 Home Screen forwarders (`NSHD00001`–`NSHD00999`), Zero-USB library import, LAN token + `HttpOnly` cookie auth, config recovery, and ShellCore auto-retry *(host-verified; PS5 ELF & console testing pending)*. | PS5 ELF daemon |
 
-**Settings > Apps** gets, updates and opens Physalis, Datura and Mandrake (plus optional PlayDen and VI-Patch companions in Nightshade 2), and Solanum installs the rest; see [Nightshade's apps](docs/INSTALL.md#nightshades-apps). Physalis is based on [ProsperoTV](https://github.com/ThatGuyKalvin/ProsperoTV), Datura on [ProsperoLight](https://github.com/BlackBearRevived/ProsperoLight) and Mandrake on darkxex's [SwanStationPS5](https://github.com/darkxex/SwanStationPS5); Dulcamara and Solanum are built on Mandrake's frontend.
+**Settings > Apps** gets, updates and opens Physalis, Datura and Mandrake (plus optional PlayDen and VI-Patch companions in Nightshade 2), and Solanum installs the rest; see [Nightshade's apps](docs/INSTALL.md#nightshades-apps). Physalis is based on [ProsperoTV](https://github.com/ThatGuyKalvin/ProsperoTV), Datura on [ProsperoLight](https://github.com/BlackBearRevived/ProsperoLight), Mandrake on darkxex's [SwanStationPS5](https://github.com/darkxex/SwanStationPS5), and Petunia on [ProsperoRadio](https://github.com/bornaradusin/ProsperoRadio); Dulcamara and Solanum are built on Mandrake's frontend.
 
 ---
 
@@ -198,7 +204,7 @@ Nightshade is an unofficial open-source project built on **ProsperoEden** by Bla
 - **Press5elect**, for **Crux2** (`pcsx2-ps5`) PS2 child runtime architecture and attribution.
 - **[PlayDen](https://github.com/leolobato/playden-ps5)** (`leolobato`) & **[prospero-win](https://github.com/mpereiraesaa/prospero-win)** (`mpereiraesaa`) for external Windows tile bridge compatibility, and **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** (`ZiZc3`, opt-in upstream companion only; never bundled).
 - **[ps5-vulkan](https://github.com/mpereiraesaa/ps5-vulkan)** by mpereiraesaa, **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)** by drakmor (which NightMount 2.0 forks under GPL-3.0), **[nsz](https://github.com/nicoboss/nsz)** by nicoboss, **[RomM](https://github.com/rommapp/romm)**, and the open-source **Dolphin**, **libretro**, **ares**, **Azahar**, **melonDS**, **Vita3K**, and **Cemu** communities (full upstream notices and licenses ship in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with each release).
-- **ProsperoTV, ProsperoLight and SwanStationPS5**, which Physalis, Datura and Mandrake are based on (see [the family](#apps)).
+- **ProsperoTV, ProsperoLight, SwanStationPS5, and ProsperoRadio**, which Physalis, Datura, Mandrake, and Petunia are based on (see [the family](#apps)).
 
 <details>
 <summary>Elevation credits</summary>
