@@ -7,9 +7,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Oliv3rmoon/Nightshade/releases"><img src="https://img.shields.io/github/v/release/Oliv3rmoon/Nightshade?include_prereleases&style=for-the-badge&color=e82252&labelColor=12131b&label=PUBLIC%20BUILD" alt="Newest public build"></a>
+  <a href="https://nightly-insider.nightly-ps5.workers.dev"><img src="https://img.shields.io/badge/WAVE%204-INSIDER%20LIVE%20(v2.000.000)-e82252?style=for-the-badge&labelColor=12131b" alt="Wave 4: Nightshade 2.0.0 Live on Nightly Insider"></a>
+  <a href="https://github.com/Oliv3rmoon/Solanum/releases/tag/1.0.0"><img src="https://img.shields.io/badge/PUBLIC%20VIA-SOLANUM%20(~DEC%2010)-924eff?style=for-the-badge&labelColor=12131b" alt="Public via Solanum ~Dec 10"></a>
   <a href="https://discord.gg/pSqgRU3YP9"><img src="https://img.shields.io/badge/NIGHTLY-DISCORD-924eff?style=for-the-badge&logo=discord&logoColor=white&labelColor=12131b" alt="Discord: join nightly"></a>
-  <a href="https://nightly-insider.nightly-ps5.workers.dev"><img src="https://img.shields.io/badge/NIGHTLY-INSIDER-e82252?style=for-the-badge&labelColor=12131b" alt="nightly insider"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-GPL--3.0-6b7280?style=for-the-badge&labelColor=12131b" alt="License: GPL-3.0-or-later"></a>
   <a href="https://buymeacoffee.com/oliv3rmoon"><img src="https://img.shields.io/badge/SUPPORT-BUY%20A%20COFFEE-e82252?style=for-the-badge&logo=buymeacoffee&logoColor=white&labelColor=12131b" alt="Buy me a coffee"></a>
 </p>
@@ -19,7 +19,9 @@
 </p>
 
 > [!IMPORTANT]
-> **Project Quicksilver (`Nightshade 2 × Belladonna 2.0 × NightMount 2.0`) is coming soon.** Final UI elevation, multiplayer, DualSense hardware features, and verification are wrapping up right now before the Insider & public drop. **Switch runs on PS5 hardware today**; all additional roadmap systems, online multiplayer modes, DualSense trigger features, and companion bridges are wired in development or planned until verified on a physical PS5 console. Existing public builds and matching source stay live on [Releases](https://github.com/Oliv3rmoon/Nightshade/releases) and [nightly insider](https://nightly-insider.nightly-ps5.workers.dev).
+> **Project Quicksilver Wave 4: Flagship Finale (`Nightshade 2.0.0 × Belladonna 2.0`, `v2.000.000` / `PPSA99008`) is LIVE on [Nightly Insider Early Access](https://nightly-insider.nightly-ps5.workers.dev) — launching publicly 1-click inside [Solanum](https://github.com/Oliv3rmoon/Solanum) ~Dec 10!**
+> Nightshade `v2.000.000` (`< 400 MiB` base image, `Belladonna 2.0`, `Safe` preset exact GPU accuracy, optional **Nightshade Dolphin**, **Nightshade Cemu**, and **PCSX2/Crux2** runtime packs, 30 complete locales, DualSense triggers, and multiplayer modes) has passed Linux host/SDK verification and is now in live physical PS5 testing (`FW <= 13.60` with **Kstuff-NG 1.00 / kstuff-lite** and **NightMount 2.0** or **ShadowMountPlus 1.7beta4+**; `kstuff` is not currently functional on `14.00+`). **Switch (`Switch 1`) is console-verified on physical PS5 hardware today**; all new v2.0 systems, Belladonna 2.0 `60 ↔ 120 Hz` / BFI / Frame Gen, DualSense trigger profiles, multiplayer modes, and companion bridges remain labeled **In Development** or **Planned** until confirmed on physical PS5 consoles.
+> **How to get it:** Verified `nightly` Discord Insiders can download `v2.000.000` (with matching GPL-3.0 Corresponding Source) today at **[nightly-insider.nightly-ps5.workers.dev](https://nightly-insider.nightly-ps5.workers.dev)**. Public release opens **1-click inside [Solanum 1.0](https://github.com/Oliv3rmoon/Solanum/releases/tag/1.0.0)** via `https://nightly-store.nightly-ps5.workers.dev` (~Dec 10, SHA-256 pinned in `Solanum-Catalog`, public GPL-3.0 source at `/v1/source/nightshade/v2.000.000/`). Legacy `v1.500.000` remains archived on [GitHub Releases](https://github.com/Oliv3rmoon/Nightshade/releases).
 
 <p align="center">
   <sub>If Nightshade helps you, a ⭐ on GitHub helps other PS5 homebrew owners find it.</sub>
@@ -37,9 +39,9 @@
 
 **Nightshade 2** brings the full multi-system PS5 emulation roadmap under one obsidian roof — uniting Nintendo, Sony, Sega, handheld, and companion Windows PC libraries in a single modular open-source launcher built by **[Oliv3rmoon](https://github.com/Oliv3rmoon)**.
 
-- **One library, zero launcher hopping:** Switch runs on PS5 today, backed by five isolated modular child runtimes (`eglantine`, `retro`, `vita3k`, `dolphin` — **Nightshade Dolphin**, and `pcsx2`/`Crux2`) so heavy cores stay decoupled from the lean main `eboot.bin`.
+- **One library, zero launcher hopping:** Switch runs on PS5 today, backed by six isolated modular child runtimes (`eglantine`, `retro`, `vita3k`, optional `dolphin` — **Nightshade Dolphin**, optional `cemu` — **Nightshade Cemu**, and optional `pcsx2`/`Crux2`) so heavy cores stay decoupled from the lean main `eboot.bin`.
 - **PlayDen Windows PC Bridge & Opt-In Companions:** Native read-only discovery and direct launch for installed **[PlayDen](https://github.com/leolobato/playden-ps5)** (`FAKE77031` / `FAKE78001`–`FAKE78999`) Windows PC game tiles right alongside your console library, plus an optional zero-bundling **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** (`PPSA38500`) companion and toggle editor downloaded only if you opt in.
-- **Engineered around real PS5 hardware ceilings:** Modular packaging stays strictly under PS5's `400 MiB` `PPSA99008` image limit, tuned with `128 MiB` CPU page tables (`cpuPageTableSize`), `320 MiB` flexible memory (`flexibleMemorySize`), Switch 2 zero-SSD-swap Fat/Slim defaults, FW `12.20` `hw.physmem` (`PPRBUG-6864`) safe fallbacks, Rest Mode auto-pause, and non-truncating key/config I/O.
+- **Engineered around real PS5 hardware ceilings:** Modular packaging stays strictly under PS5's `400 MiB` `PPSA99008` image limit (`<= 176.0 MiB` `PT_LOAD` per ELF), tuned with `128 MiB` CPU page tables (`cpuPageTableSize`), `320 MiB` flexible memory (`flexibleMemorySize`), Switch 2 zero-SSD-swap Fat/Slim defaults, FW `12.20` `hw.physmem` (`PPRBUG-6864`) safe fallbacks, Rest Mode auto-pause, and non-truncating key/config I/O.
 - **Clean open-source discipline:** Complete matching Corresponding Source delivered with every release; zero bundled proprietary DLLs, Sony SDK modules, encryption keys, BIOS files, or copyrighted games.
 
 <br>
@@ -57,9 +59,9 @@
 | Capability | Design |
 | --- | --- |
 | **True HEN `60 ↔ 120 Hz` & Hardware Pacing** | Exports `EDEN_VIDEOOUT_120HZ` and `PS5_VIDEOOUT_PARAM_JSON` across runtimes with VRR-safe `attribute3` (`0x440040`) for `119.88 Hz` HEN output, pairs with `sceVideoOutSetFlipRate` for locked **40 FPS @ 120 Hz**, **60 FPS @ 120 Hz**, or **30 FPS @ 60 Hz** pacing, and restores `60 Hz` automatically on exit *(host-verified; physical PS5 verification pending)*. |
-| **Clarity, Frame Gen & Preset Codes** | `0–100%` Black Frame Insertion (BFI), **Hybrid Clean-HUD** frame generation (`PS5_MihawkGen` compute path preserving menus and HUDs), **Character Guard** anti-ghosting, subtle & curved CRT shaders, live glass frame-time sparkline, and offline shareable **`NS2-B2-...` Preset Codes**. |
+| **Clarity, Frame Gen & Preset Codes** | `0–100%` Black Frame Insertion (BFI), **Hybrid Clean-HUD** frame generation (`PS5_MihawkGen` compute path preserving menus and HUDs), **Character Guard** anti-ghosting, subtle & curved CRT shaders, 1-tap presets (`Safe` with exact GPU accuracy & synchronous shaders, `Balanced`, `120 Hz Boost`, `Ultra Graphics`), live glass frame-time sparkline, and offline shareable **`NS2-B2-...` Preset Codes**. |
 | **Belladonna X-Ray ↔ NightMount 2.0** | Optional non-blocking loopback link (`127.0.0.1:10101`) with **NightMount 2.0** feeds real-time SoC temperature, FreeBSD `vm.stats` memory pressure, active storage I/O busy flags, and **bounded proactive `/dev/icc_fan` cooling (`60–85 °C`, auto-restored on exit)** straight into Belladonna's adaptive tuner *(host-verified; PS5 verification pending)*. |
-| **Persistent Shader Cache & Safe Launch** | Bounded exit shader-cache flush (`4000 ms` deadline, preventing stall hangs and shader loss), GPU stall watchdog with soft recovery, rotated `.prev.log` / `.prev.txt` crash logs, capped `boot.log`, and automatic **Safe Launch** after 3 consecutive crashes *(with 1-click Crash Safe-Start finalizing for 2.0)*. |
+| **Persistent Shader Cache & Safe Launch** | `32 MiB` RADV descriptor slab cache with OOM backoff, bounded exit shader-cache flush (`4000 ms` deadline, preventing stall hangs and shader loss), GPU stall watchdog with soft recovery, rotated `.prev.log` / `.prev.txt` crash logs, capped `boot.log`, and automatic 1-click **Crash Safe-Start** after `>= 2` consecutive crashes *(host-verified; PS5 verification pending)*. |
 
 <br>
 
@@ -71,14 +73,14 @@
   <img src="docs/images/quicksilver-ui.jpg" width="100%" alt="Nightshade 2 elevated software UI showcase anchored by the sculpted Liquid Mercury 2 mark">
 </p>
 
-- **Fast at any library size:** **Jump Back In** & **My Nightshade Card**, custom **Collections**, single-pass `readdir()` artwork indexing (built for 1,000+ game libraries), fast `L2`/`R2` and `A–Z` jump navigation, `.zip`/`.7z`/`.rar` retro archive launching, and **18 offline Nightshade Living Seasons** calendar events (21 seasonal overlays).
-- **Built for DualSense:** Unified Project Quicksilver glass in-game sheet with a **live DualSense controller tester**, **per-game button profiles**, Rest Mode auto-pause, and toggleable **auto-pause on PS5 `Create`**; **DualSense Adaptive Triggers** (`GameCube Dual-Stage Click`, `Racing Pedal`, `Shooter Hair-Trigger`), **live DualSense battery % HUD**, **touch hotspots**, **Save-State Thumbnails + Timestamps**, and **In-Game Screenshot Gallery** ("Use as Game Backdrop") are finalizing for Nightshade 2.0 *(PS5 hardware verification pending)*.
-- **Online & Couch Multiplayer *(Switch Private Rooms & ping overlay wired; expanded modes finalizing for 2.0 — console network verification pending)*:**
-  - **Switch LDN / Eden Rooms:** Private Rooms + live `P42` ping overlay wired; Public Room Browser (HTTPS) + native PS5 DNS resolver fix finalizing for 2.0.
-  - **Classic Libretro Netplay *(finalizing for 2.0)*:** LAN & online Host/Join with optional relay and spectator mode across classic cores.
-  - **DS Wireless *(finalizing for 2.0)* & Planned Wii U Online:** `melonDS` **Wiimmfi / Custom WFC DNS** + **2-PS5 LAN DS Local Play**; **Pretendo** online configuration reserved alongside the **Planned** Wii U (`Cemu`) slot (user-dumped `otp.bin`/`seeprom.bin` read-only).
-  - **Phones as Players 2–4 Controllers *(finalizing for 2.0)*:** Paired LAN mobile `/controller` web pad with virtual D-Pad, buttons, P2–P4 slots, and gyro.
-- **Zero-guesswork setup, achievements & 30 complete languages:** **Setup Doctor** read-only auto-discovery (with safe empty-`keys.txt` recovery), standalone `/data/prosperoeden` save compatibility, **RomM** save sync, **RetroAchievements** (Hardcore & Softcore), **30 complete `.po` languages** with RTL and high-contrast accessibility, plus DS `usrcheat.dat` & opt-in safe cheat fetch *(finalizing for 2.0)*.
+- **Fast at any library size:** **Jump Back In** & **My Nightshade Card**, custom **Collections**, single-pass `readdir()` artwork indexing (built for 1,000+ game libraries), fast `L2`/`R2` and `A–Z` jump navigation, `.zip`/`.7z`/`.rar` retro archive launching, and **18 offline Nightshade Living Seasons** calendar events.
+- **Built for DualSense:** Unified Project Quicksilver glass in-game sheet with a **live DualSense controller tester**, **per-game button remaps/turbo**, **touch hotspots (`0.0..1.0`)** & **DualSense touchpad-to-Switch-touchscreen toggle**, Rest Mode auto-pause, toggleable **auto-pause on PS5 `Create`**, **DualSense Adaptive Triggers** (`GameCube Dual-Stage Click`, `Racing Pedal`, `Shooter Hair-Trigger`), **live DualSense battery % HUD**, **Save-State PNG Thumbnails + UTC Timestamps**, and **In-Game Screenshot Gallery** ("Use as Game Backdrop") *(host-verified; PS5 hardware verification pending)*.
+- **Online & Couch Multiplayer *(Switch Private Rooms & ping overlay wired; expanded 2.0 modes built & host-verified — console network verification pending)*:**
+  - **Switch LDN / Eden Rooms:** Private Rooms + live `P42` ping overlay wired alongside Public Room Browser (HTTPS) and native PS5 `sceNetResolver*` DNS resolver support *(console network verification pending)*.
+  - **Classic Libretro Netplay *(built & host-verified; console verification pending)*:** LAN & online Host/Join (`TCP 55435`) with optional relay and spectator mode across classic cores.
+  - **DS Wireless & Wii U Online *(built & host-verified; console verification pending)*:** `melonDS` **Wiimmfi / Custom WFC DNS** + **2-PS5 LAN DS Local Play**; **Pretendo / Nintendo** online configuration wired alongside the optional **Nightshade Cemu** (`Nightshade-Pack-cemu.zip`) Wii U child runtime (user-dumped `otp.bin`/`seeprom.bin` read-only, zero bundled keys/certs).
+  - **Phones as Players 2–4 Controllers *(built & host-verified; console verification pending)*:** Token-authenticated LAN mobile `/controller` web pad with virtual D-Pad, buttons, P2–P4 slots, touch surface, and gyro.
+- **Zero-guesswork setup, achievements & 30 complete languages:** **Setup Doctor** read-only auto-discovery (with safe empty-`keys.txt` recovery), standalone `/data/prosperoeden` save compatibility, **RomM** save sync, **RetroAchievements** (Hardcore & Softcore), **1,465 strings across 30 complete `.po` languages** with RTL and high-contrast accessibility, plus read-only DS `usrcheat.dat` / `.txt` / `.mch` parser & opt-in safe cheat fetch *(host-verified; zero bundled cheats)*.
 
 <br>
 
@@ -87,7 +89,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/quicksilver-roadmap-bar.png" width="100%" alt="Honest PS5 Hardware Verification Breakdown: 1 Console Verified (Switch), 31 In Development, 2 Planned (Wii U and PS3)">
+  <img src="docs/images/quicksilver-roadmap-bar.png" width="100%" alt="Honest PS5 Hardware Verification Breakdown: 1 Console Verified (Switch), 32 In Development (including optional Nightshade Cemu Wii U pack), 1 Planned (PS3)">
 </p>
 
 > Every system in Nightshade 2 displays its real hardware status honestly in-app. Only **Switch** is verified on physical PS5 hardware today; all other systems, multiplayer modes, and hardware bridges remain labeled **In Development** or **Planned** until tested and verified on console.
@@ -95,16 +97,16 @@
 | Status | Systems | Notes |
 | --- | --- | --- |
 | **Runs on PS5 today** | **Switch** | Primary verified PS5 target (`PPSA99008`); bring your own legally dumped keys, firmware, and games. |
-| **In development (wired in builds)** | **Switch 2**, **GameCube**, **Wii**, **PS2**, **3DS**, **DS**, **Nintendo 64**, **iQue Player**, **PlayStation (PS1)**, **PSP**, **PS Vita**, **NES**, **Famicom Disk System**, **VS. System**, **SNES**, **Satellaview**, **Game Boy**, **Game Boy Color**, **Game Boy Advance**, **Super Game Boy**, **Virtual Boy**, **Pokémon mini**, **Game & Watch**, **Master System**, **Genesis / Mega Drive**, **Sega CD / Mega-CD**, **Game Gear**, **Sega Saturn**, **Dreamcast**, **PC Engine / TurboGrafx-16**, **Neo Geo** *(plus PlayDen Windows PC tile bridge)* | Wired across main `eboot.bin` and five isolated modular child runtimes (`eglantine`, `retro`, `vita3k`, `dolphin`, `pcsx2`/`Crux2`); not yet verified on physical PS5 hardware. |
-| **Planned (host diagnostics & research)** | **Wii U**, **PS3** | Host-verified diagnostics and catalog wiring only; PS5 child blockers, RPCN, and GPL boundaries documented transparently in-repo. |
+| **In development (wired in builds)** | **Switch 2**, **Wii U**, **GameCube**, **Wii**, **PS2**, **3DS**, **DS**, **Nintendo 64**, **iQue Player**, **PlayStation (PS1)**, **PSP**, **PS Vita**, **NES**, **Famicom Disk System**, **VS. System**, **SNES**, **Satellaview**, **Game Boy**, **Game Boy Color**, **Game Boy Advance**, **Super Game Boy**, **Virtual Boy**, **Pokémon mini**, **Game & Watch**, **Master System**, **Genesis / Mega Drive**, **Sega CD / Mega-CD**, **Game Gear**, **Sega Saturn**, **Dreamcast**, **PC Engine / TurboGrafx-16**, **Neo Geo** *(plus PlayDen Windows PC tile bridge)* | Wired across main `eboot.bin` and six isolated modular child runtimes (`eglantine`, `retro`, `vita3k`, optional `dolphin`, optional `cemu`, optional `pcsx2`/`Crux2`); not yet verified on physical PS5 hardware. |
+| **Planned (host diagnostics & research)** | **PS3** | Host-verified diagnostics and catalog wiring only; PS5 child blockers, RPCN, and GPL boundaries documented transparently in-repo. |
 
 <details>
-<summary><strong>Preview Project Quicksilver Pre-Launch Teaser &amp; PS5 Home Tile</strong></summary>
+<summary><strong>Preview Project Quicksilver Teaser &amp; PS5 Home Tile</strong></summary>
 
 <br>
 
 <p align="center">
-  <img src="docs/images/quicksilver-teaser.jpg" width="100%" alt="Project Quicksilver — Nightshade 2 × Belladonna 2.0 Coming Soon">
+  <img src="docs/images/quicksilver-teaser.jpg" width="100%" alt="Project Quicksilver — Nightshade 2 × Belladonna 2.0">
 </p>
 
 <p align="center">
@@ -112,6 +114,31 @@
 </p>
 
 </details>
+
+<br>
+
+## Release Pace & Roadmap
+
+<p align="center">
+  <img src="docs/images/quicksilver-release-pace.jpg" width="100%" alt="The Nightshade Family — Official PS5 Release Pace and Release Roadmap">
+</p>
+
+Nightshade 2 ships as **Wave 4: Flagship Finale** of the 4-wave Project Quicksilver launch, then enters our steady **Bi-weekly Flagship** lane (**Weeks 1 & 3** of the 4-week rotating drop calendar — full details in **[docs/ROADMAP.md](docs/ROADMAP.md)**):
+
+| Wave / Cycle | Apps | Status / Lane |
+| :--- | :--- | :--- |
+| **Wave 1: Foundation** | **Solanum 1.0: Herbarium** + **NightMount 2.0** | **LIVE Public + Insiders** ([GitHub 1.0.0](https://github.com/Oliv3rmoon/Solanum/releases/tag/1.0.0)) |
+| **Wave 2: Media & Stream** | **Datura 2.0**, **Physalis 2.0**, **Petunia 1.0** | **LIVE on Nightly Insiders** → Public in Solanum **~Dec 8** |
+| **Wave 3: VNs & Classics** | **Dulcamara 3.0: Nocturne**, **Mandrake 2.0: Sovereign** | **LIVE on Nightly Insiders** → Public in Solanum **~Dec 8** |
+| **Wave 4: Flagship Finale** | **Nightshade 2.0.0 × Belladonna 2.0** *(this repo)* | **LIVE on Nightly Insiders** → Public in Solanum **~Dec 10** |
+| **Ongoing — Week 1** | **Nightshade 2** + **NightMount** | **Bi-weekly Flagship** (major emulator/runtime milestone) |
+| **Ongoing — Week 2** | **Dulcamara** + **Solanum** | VN/RPG & storefront cycle |
+| **Ongoing — Week 3** | **Nightshade 2** *(minor)* + **Mandrake** + **Datura** | **Bi-weekly Flagship** (minor fixes & polish) |
+| **Ongoing — Week 4** | **Dulcamara** *(minor)* + **Physalis** + **Petunia** | VN/RPG polish & media cycle |
+
+- **24–48h Emergency Hotfixes:** Out-of-band anytime for crashes, Rest Mode issues, broken mounts, or firmware/`kstuff` shifts.
+- **Nightly Insider Early Access:** Verified `nightly` Discord Insiders receive every release **3–5 days early** at **[nightly-insider.nightly-ps5.workers.dev](https://nightly-insider.nightly-ps5.workers.dev)** with matching GPL-3.0 Corresponding Source.
+- **Queued for `2.0.1`:** `TextureCache` GC / VRAM pressure tuning & BC3 ASTC improvements for memory-heavy titles (e.g. *Tomodachi Life*) plus *Age of Calamity* post-autosave video/save-IPC fixes (`fsp-srv` & FFmpeg thread cap).
 
 <br>
 
@@ -125,31 +152,36 @@
   <img src="docs/images/quicksilver-family-rollout.jpg" width="100%" alt="Project Quicksilver — The Nightshade Family Rollout: Nightshade 2, Dulcamara 3.0 Nocturne, Physalis 2.0 Lantern, Datura 2.0 Moonbeam, Mandrake 2.0 Sovereign, Solanum 1.0 Herbarium, and Petunia 1.0 Resonance">
 </p>
 
-Nightshade comes with companion open-source apps and system tools of its own — all upgrading together under **Project Quicksilver** for the unified public release, with published binary downloads and matching Corresponding Source on GitHub Releases (Belladonna's source ships alongside Nightshade releases, Petunia's first public release is upcoming, and NightMount 2.0 launches with Nightshade 2):
+Nightshade comes with companion open-source apps and system tools of its own — all unified under **Project Quicksilver**. Install **[Solanum 1.0 + NightMount 2.0](https://github.com/Oliv3rmoon/Solanum/releases/tag/1.0.0)** once from GitHub Releases; every public Project Quicksilver family release after Wave 1 installs **1-click inside Solanum** via `https://nightly-store.nightly-ps5.workers.dev` (SHA-256 pinned in `Solanum-Catalog`, public GPL-3.0 Corresponding Source at `/v1/source/<app>/<tag>/`):
 
-| App | What it is | Title ID / Role |
-|---|---|---|
-| **Nightshade 2** *(this repo)* | Multi-system PS5 emulator hub (**Switch runs on PS5 today**; 31 systems in development, 2 planned). | `PPSA99008` |
-| [**Dulcamara**](https://github.com/Oliv3rmoon/Dulcamara) *(was Nightshade Player)* | RPG Maker 2000/2003 (EasyRPG) and Ren'Py 8/7/6 visual novel player — **Dulcamara 3.0: Nocturne** upcoming. | `PPSA75483` |
-| [**Physalis**](https://github.com/Oliv3rmoon/Physalis) *(was Nightshade TV)* | Live TV, IPTV playlists, Xtream accounts, MPEG-2 channels, and Plex — **Physalis 2.0: Lantern** upcoming. | `PPSA99003` |
-| [**Datura**](https://github.com/Oliv3rmoon/Datura) *(was Nightshade Stream)* | Moonlight PC-to-PS5 game streaming up to 4K and 120 FPS — **Datura 2.0: Moonbeam** upcoming. | `PPSA99002` |
-| [**Mandrake**](https://github.com/Oliv3rmoon/Mandrake) *(was Nightshade Station)* | PS1 emulation on SwanStation and Beetle PSX with a cover-flow shelf — **Mandrake 2.0: Sovereign** upcoming. | `PPSA98510` |
-| [**Solanum**](https://github.com/Oliv3rmoon/Solanum) ([catalog](https://oliv3rmoon.github.io/Solanum-Catalog/)) | Open-source PS5 homebrew store backed by 154 SHA-256-pinned apps in the open [catalog](https://oliv3rmoon.github.io/Solanum-Catalog/) — **Solanum 1.0: Herbarium** upcoming. | `PPSA76526` |
-| [**Petunia**](https://github.com/Oliv3rmoon/Petunia) | Native PS5 internet radio client powered by Radio Browser — **Petunia 1.0: Resonance** upcoming. | `PPSA99017` |
-| [**Belladonna 2.0**](https://github.com/Oliv3rmoon/Belladonna) | Nightshade 2's PS5 Vulkan/RADV driver and pacing stack: Mesa RADV through Mihawk's PS5 port, plus closed-loop telemetry, stall recovery, `60 ↔ 120 Hz` HEN switching, BFI, and shader-cache management. | driver library |
-| **NightMount 2.0** *(coming with Nightshade 2)* | Drop-in GPL-3.0 Nightshade Edition upgrade of ShadowMountPlus 1.7: Belladonna X-Ray hardware telemetry, bounded proactive `/dev/icc_fan` cooling (`60–85 °C`), ~1.5 MB PS5 Home Screen forwarders (`NSHD00001`–`NSHD00999`), Zero-USB library import, LAN token + `HttpOnly` cookie auth, config recovery, and ShellCore auto-retry *(host-verified; PS5 ELF & console testing pending)*. | PS5 ELF daemon |
+| App | What it is | Wave / Status | Title ID / Role |
+|---|---|---|---|
+| **Nightshade 2** *(this repo)* | Multi-system PS5 emulator hub (**Switch verified on PS5 today**; 32 systems in development, 1 planned). | **Wave 4** · LIVE Insiders (Public ~Dec 10) | `PPSA99008` |
+| [**Dulcamara**](https://github.com/Oliv3rmoon/Dulcamara) *(was Nightshade Player)* | 17-engine RPG, visual novel, IF & Infinity Engine hub (**Dulcamara 3.0: Nocturne**). | **Wave 3** · LIVE Insiders (Public ~Dec 8) | `PPSA75483` |
+| [**Physalis**](https://github.com/Oliv3rmoon/Physalis) *(was Nightshade TV)* | Live TV, IPTV playlists, Xtream accounts, MPEG-2 channels, and Plex (**Physalis 2.0: Lantern**). | **Wave 2** · LIVE Insiders (Public ~Dec 8) | `PPSA99003` |
+| [**Datura**](https://github.com/Oliv3rmoon/Datura) *(was Nightshade Stream)* | Moonlight PC-to-PS5 game streaming up to 4K and 120 FPS (**Datura 2.0: Moonbeam**). | **Wave 2** · LIVE Insiders (Public ~Dec 8) | `PPSA99002` |
+| [**Mandrake**](https://github.com/Oliv3rmoon/Mandrake) *(was Nightshade Station)* | PS1 emulation on SwanStation and Beetle PSX with a 3D cover-flow shelf (**Mandrake 2.0: Sovereign**). | **Wave 3** · LIVE Insiders (Public ~Dec 8) | `PPSA98510` |
+| [**Solanum**](https://github.com/Oliv3rmoon/Solanum) ([catalog](https://oliv3rmoon.github.io/Solanum-Catalog/)) | Open-source PS5 homebrew store backed by 155 SHA-256-pinned apps (**Solanum 1.0: Herbarium**). | **Wave 1** · **LIVE Public + Insiders** | `PPSA76526` |
+| [**Petunia**](https://github.com/Oliv3rmoon/Petunia) | Native PS5 internet radio client powered by Radio Browser (**Petunia 1.0: Resonance**). | **Wave 2** · LIVE Insiders (Public ~Dec 8) | `PPSA99017` |
+| [**Belladonna 2.0**](https://github.com/Oliv3rmoon/Belladonna) | Nightshade 2's PS5 Vulkan/RADV driver and pacing stack: Mesa 26.2.0 RADV through Mihawk's PS5 port, plus closed-loop telemetry, `60 ↔ 120 Hz` HEN switching, BFI, and stall recovery. | **Wave 4** · LIVE Insiders (Public ~Dec 10) | driver library |
+| **NightMount 2.0** *(bundled in Wave 1)* | Drop-in GPL-3.0 Nightshade Edition upgrade of ShadowMountPlus 1.7: Belladonna X-Ray hardware telemetry, bounded proactive `/dev/icc_fan` cooling (`60–85 °C`), ~1.5 MB PS5 Home Screen forwarders (`NSHD00001`–`NSHD00999`), Zero-USB library import, LAN token auth, and auto-rescans. | **Wave 1** · **LIVE Public + Insiders** | PS5 ELF daemon |
 
-**Settings > Apps** gets, updates and opens Physalis, Datura and Mandrake (plus optional PlayDen and VI-Patch companions in Nightshade 2), and Solanum installs the rest; see [Nightshade's apps](docs/INSTALL.md#nightshades-apps). Physalis is based on [ProsperoTV](https://github.com/ThatGuyKalvin/ProsperoTV), Datura on [ProsperoLight](https://github.com/BlackBearRevived/ProsperoLight), Mandrake on darkxex's [SwanStationPS5](https://github.com/darkxex/SwanStationPS5), and Petunia on [ProsperoRadio](https://github.com/bornaradusin/ProsperoRadio); Dulcamara and Solanum are built on Mandrake's frontend.
+**Settings > Apps** opens and manages companion apps, and **Solanum** installs the whole Nightshade family in 1 click; see [Nightshade's apps](docs/INSTALL.md#nightshades-apps). Physalis is based on [ProsperoTV](https://github.com/ThatGuyKalvin/ProsperoTV), Datura on [ProsperoLight](https://github.com/BlackBearRevived/ProsperoLight), Mandrake on darkxex's [SwanStationPS5](https://github.com/darkxex/SwanStationPS5), and Petunia on [ProsperoRadio](https://github.com/bornaradusin/ProsperoRadio); Dulcamara and Solanum are built on Mandrake's frontend.
 
 ---
 
 ## Install
 
 > [!TIP]
-> **Target hardware baseline:** PS5 system software **≤ 13.60** with **Kstuff-NG 1.00 / kstuff-lite** and **NightMount 2.0** (recommended Nightshade Edition upgrade) or **[ShadowMountPlus 1.7beta4](https://github.com/drakmor/ShadowMountPlus/releases/tag/1.7beta4) or newer** (`kstuff` is not currently functional on 14.00+ hardware). NightMount / ShadowMountPlus mounts Nightshade, `/data`, USB, and extended storage directly into the app sandbox. With older setups, Nightshade falls back to its bundled [Lapy](https://github.com/mpereiraesaa/PS5-Lapy-JB-Daemon) helper over TCP port 9021.
+> **Target hardware baseline:** PS5 system software **≤ 13.60** with **Kstuff-NG 1.00 / kstuff-lite** and **NightMount 2.0** (recommended Nightshade Edition upgrade, included in [Solanum 1.0](https://github.com/Oliv3rmoon/Solanum/releases/tag/1.0.0)) or **[ShadowMountPlus 1.7beta4](https://github.com/drakmor/ShadowMountPlus/releases/tag/1.7beta4) or newer** (`kstuff` is not currently functional on 14.00+ hardware). NightMount / ShadowMountPlus mounts Nightshade, `/data`, USB, and extended storage directly into the app sandbox. With older setups, Nightshade falls back to its bundled [Lapy](https://github.com/mpereiraesaa/PS5-Lapy-JB-Daemon) helper over TCP port 9021.
 
-1. Download the release ZIP from [Releases](https://github.com/Oliv3rmoon/Nightshade/releases) (or [nightly insider](https://nightly-insider.nightly-ps5.workers.dev)) and unzip it. Close Nightshade first if updating by hand.
-2. Copy `PPSA99008` to `/data/homebrew/PPSA99008` on the PS5 (or any folder NightMount / ShadowMountPlus scans, such as `/mnt/usb0/homebrew/PPSA99008`).
+### Option A — 1-Click Inside Solanum *(Public ~Dec 10)*
+1. Install **[Solanum 1.0: Herbarium + NightMount 2.0](https://github.com/Oliv3rmoon/Solanum/releases/tag/1.0.0)** once on your PS5.
+2. Open **Solanum** → **Nightshade 2** and select **Install** (and any optional secondary runtime packs: **Dolphin**, **Cemu**, **PCSX2**).
+
+### Option B — Nightly Insider Early Access *(Live Today)* or Manual Install
+1. Download `Nightshade-v2.000.000.zip` from **[nightly insider](https://nightly-insider.nightly-ps5.workers.dev)** (verified `nightly` Discord Insiders — complete GPL-3.0 Corresponding Source included) — or grab legacy `v1.500.000` from [GitHub Releases](https://github.com/Oliv3rmoon/Nightshade/releases) — and unzip it. Close Nightshade first if updating by hand.
+2. Copy `PPSA99008` to `/data/homebrew/PPSA99008` on the PS5 (or any folder NightMount / ShadowMountPlus scans, such as `/mnt/usb0/homebrew/PPSA99008`) with permissions `777` recursively. Optional secondary runtime packs (`Nightshade-Pack-dolphin.zip`, `Nightshade-Pack-cemu.zip`, `Nightshade-Pack-pcsx2.zip`) extract directly into `PPSA99008/` (each ZIP already includes its `runtimes/<id>/` directory prefix).
 3. Ensure your ELF loader is listening on TCP port 9021 for menu updates and fallback elevation.
 4. Place your own legally dumped keys, firmware, BIOS (where needed), and games in your **game files folder** ([layout guide](docs/INSTALL.md#game-files-folder)) on internal, M.2, external, or USB storage.
 5. Open **Nightshade 2**, go to **Settings > Game files**, pick your folder (default `/data/prosperoeden` for non-destructive compatibility with existing saves), then reopen Nightshade and open **Library**.
@@ -162,16 +194,16 @@ Nightshade comes with companion open-source apps and system tools of its own —
 
 | Guide | What is in it |
 |---|---|
+| [Release Pace & Roadmap](docs/ROADMAP.md) | 4-wave rollout, bi-weekly flagship pace, queued `2.0.1` fixes, and full 34-system roadmap (`1` verified / `32` in development / `1` planned) |
 | [Game files, app data and updates](docs/INSTALL.md) | Folder layout, settings/saves/logs paths, USB backup & restore, updating and rollback, Nightshade's family apps |
-| [Settings](docs/SETTINGS.md) | Performance presets, graphics, frame generation, post-processing, per-game profiles, button mapping, languages & accessibility *(updated for Nightshade 2 at release)* |
+| [Settings](docs/SETTINGS.md) | Performance presets, graphics, frame generation, post-processing, per-game profiles, button mapping, languages & accessibility |
 | [Save data](docs/SAVES.md) | Moving save data in and out, standalone `/data/prosperoeden` compatibility, and save sync |
-| [Multiplayer](docs/MULTIPLAYER.md) | Switch LDN private rooms and multiplayer networking setup *(expanded for 2.0 multiplayer modes at release)* |
+| [Multiplayer](docs/MULTIPLAYER.md) | Switch LDN rooms, Classic Libretro Netplay, DS Wi-Fi, Wii U Pretendo, and Phone virtual controllers |
 | [Download sources and RomM](docs/DOWNLOADS.md) | Connecting a RomM server or local source and managing the download queue |
-| [Themes](docs/THEMES.md) | Built-in themes, contrast, and appearance *(updated for Project Quicksilver & Living Seasons at release)* |
+| [Themes](docs/THEMES.md) | Built-in themes, contrast, Project Quicksilver & Living Seasons |
 | [Wallpapers](docs/WALLPAPERS.md) | Custom backgrounds, folder paths, and supported image formats |
 | [Building](docs/BUILDING.md) | Building from source and verifying release packages |
 | [Changelog](docs/CHANGELOG.md) | Release-by-release change history |
-| [Roadmap](docs/ROADMAP.md) | Full 34-system roadmap (`1` verified / `31` in development / `2` planned) and console verification status |
 
 ### In-game shortcuts
 
@@ -224,7 +256,7 @@ Third-party components, authors and licenses are listed in
 
 ## License
 
-Copyright © 2026 BlackBearReloaded. Licensed under GPL-3.0-or-later; see [LICENSE](LICENSE). Third-party components keep their own licenses. Public binaries correspond to the tagged source in this repository and are accompanied by their matching complete Corresponding Source. Insider binaries are delivered with their matching complete Corresponding Source, build instructions and license notices.
+Copyright © 2026 BlackBearReloaded. Licensed under GPL-3.0-or-later; see [LICENSE](LICENSE). Third-party components keep their own licenses. Public binaries delivered via Solanum (`nightly-store.nightly-ps5.workers.dev`) and legacy GitHub Releases are accompanied by their matching complete Corresponding Source. Insider binaries are delivered with their matching complete Corresponding Source, build instructions and license notices.
 
 ## Disclaimer
 
