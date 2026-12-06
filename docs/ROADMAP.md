@@ -33,6 +33,7 @@ Nightshade 2 (`PPSA99008`) launches as **Wave 4: Flagship Finale** of the 4-wave
 - **Public Distribution:** Waves 2–4 install **1-click inside Solanum** via `https://nightly-store.nightly-ps5.workers.dev` (SHA-256 pinned in `Solanum-Catalog`, public GPL-3.0 source at `/v1/source/nightshade/<tag>/`).
 
 ### Queued for Nightshade `2.0.1` *(Next Bi-Weekly Cycle)*
+- **Direct in-app updates (`nightly-store` + optional Insider code):** Wire Nightshade's built-in **Update now** checker directly to `https://nightly-store.nightly-ps5.workers.dev` for public releases plus an optional **Insider code** setting (`POST /v1/updates`) for 3–5 day Insider Early Access updates right inside Nightshade 2 (SHA-256 verified, zero FTP).
 - **VRAM & TextureCache tuning (`VK_ERROR_OUT_OF_DEVICE_MEMORY`):** Lower `TextureCache` GC eviction headroom and fix BC3/ASTC compressed-quality deferred-layout sampling & background decode stalls reported on memory-intensive Switch titles (such as *Tomodachi Life*).
 - **Video / Save-IPC stability:** Investigate and resolve post-autosave black-screen hangs on titles such as *Hyrule Warriors: Age of Calamity* (`fsp-srv` SaveData IPC handling and bounded FFmpeg/`nvdec` worker thread caps).
 - **Insider hardware confirmation:** Promote host/SDK-verified v2.0 systems, Belladonna 2.0 `60 ↔ 120 Hz` / BFI / Clean-HUD FG, DualSense triggers, and multiplayer modes based on real physical PS5 logs.
