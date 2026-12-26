@@ -1,46 +1,26 @@
-# Nightshade 2 — Release Pace & Roadmap
+# Nightshade roadmap
 
 [← Back to README](../README.md) · [Changelog](CHANGELOG.md) · [Open issues](https://github.com/Oliv3rmoon/Nightshade/issues)
 
-<p align="center">
-  <img src="images/quicksilver-release-pace.jpg" width="100%" alt="The Nightshade Family — Official PS5 Release Pace and Release Roadmap">
-</p>
+## Where things are
 
-## Official Release Pace (Project Quicksilver & Steady-State Cadence)
+Last updated December 26, 2026.
 
-Nightshade 2 (`PPSA99008`) launches as **Wave 4: Flagship Finale** of the 4-wave **Project Quicksilver** rollout, then runs on the **Bi-weekly Flagship** lane (**Weeks 1 & 3** of the 4-week rotating drop calendar) so community fixes ship quickly while leaving real time for physical PS5 testing.
+- **Nightshade 1.5 (v1.500.000)** is the public release. It plays Switch games.
+- **Nightshade 2** is in insider testing. The newest test build is v2.000.013, from December 25. It was planned for the public around December 10 and isn't ready.
 
-### Phase 1 — Initial Project Quicksilver Rollout (4 Waves · ~2 Weeks)
+There is no new date for Nightshade 2. Before it becomes public, testers have to confirm on their consoles that:
 
-| Wave | Apps Shipping | Status | Public Solanum Launch |
-| :--- | :--- | :--- | :--- |
-| **Wave 1: Foundation** | **Solanum 1.0: Herbarium** + **NightMount 2.0** | **LIVE Public + Insiders** | Live now ([GitHub 1.0.0](https://github.com/Oliv3rmoon/Solanum/releases/tag/1.0.0)) |
-| **Wave 2: Media & Stream** | **Datura 2.0**, **Physalis 2.0**, **Petunia 1.0** | **LIVE on Nightly Insiders** | **~Dec 8** (1-click in Solanum) |
-| **Wave 3: VNs & Classics** | **Dulcamara 3.0: Nocturne**, **Mandrake 2.0: Sovereign** | **LIVE on Nightly Insiders** | **~Dec 8** (1-click in Solanum) |
-| **Wave 4: Flagship Finale** | **Nightshade 2.0.0 × Belladonna 2.0** (+ optional `dolphin`/`cemu`/`pcsx2` packs) | **LIVE on Nightly Insiders** | **~Dec 10** (1-click in Solanum) |
+- Switch games no longer stop for many seconds at a time, or for good, while they load or build shaders;
+- *Breath of the Wild* on the Wii U player works through, with its controls, its menu and the Stasis rune;
+- updating from inside the app works;
+- a system that still doesn't work says so in the app.
 
-### Phase 2 — Ongoing Rotating Weekly Drops
-
-| Cycle Week | Public Drop | Focus |
-| :--- | :--- | :--- |
-| **Week 1** | **Nightshade 2** + **NightMount** | Major emulator/runtime milestone + mount/telemetry updates |
-| **Week 2** | **Dulcamara** + **Solanum** | VN/RPG engine updates & store/catalog refresh |
-| **Week 3** | **Nightshade 2** *(minor)* + **Mandrake** + **Datura** | Emulator polish + PS1 & 4K/120 streaming monthly drop |
-| **Week 4** | **Dulcamara** *(minor)* + **Physalis** + **Petunia** | VN/RPG polish + IPTV & internet radio monthly drop |
-
-- **24–48h Emergency Hotfixes:** Out-of-band anytime for crashes, Rest Mode / kernel panics, broken mounts, or firmware/`kstuff` shifts.
-- **Nightly Insider Early Access (3–5 days early):** Verified `nightly` Discord Insiders receive every release at **[nightly-insider.nightly-ps5.workers.dev](https://nightly-insider.nightly-ps5.workers.dev)** alongside complete GPL-3.0 Corresponding Source.
-- **Public Distribution:** Waves 2–4 install **1-click inside Solanum** via `https://nightly-store.nightly-ps5.workers.dev` (SHA-256 pinned in `Solanum-Catalog`, public GPL-3.0 source at `/v1/source/nightshade/<tag>/`).
-
-### Queued for Nightshade `2.0.1` *(Next Bi-Weekly Cycle)*
-- **Direct in-app updates (`nightly-store` + optional Insider code):** Wire Nightshade's built-in **Update now** checker directly to `https://nightly-store.nightly-ps5.workers.dev` for public releases plus an optional **Insider code** setting (`POST /v1/updates`) for 3–5 day Insider Early Access updates right inside Nightshade 2 (SHA-256 verified, zero FTP).
-- **VRAM & TextureCache tuning (`VK_ERROR_OUT_OF_DEVICE_MEMORY`):** Lower `TextureCache` GC eviction headroom and fix BC3/ASTC compressed-quality deferred-layout sampling & background decode stalls reported on memory-intensive Switch titles (such as *Tomodachi Life*).
-- **Video / Save-IPC stability:** Investigate and resolve post-autosave black-screen hangs on titles such as *Hyrule Warriors: Age of Calamity* (`fsp-srv` SaveData IPC handling and bounded FFmpeg/`nvdec` worker thread caps).
-- **Insider hardware confirmation:** Promote host/SDK-verified v2.0 systems, Belladonna 2.0 `60 ↔ 120 Hz` / BFI / Clean-HUD FG, DualSense triggers, and multiplayer modes based on real physical PS5 logs.
+Test builds come out when fixes are ready, at most one a day. Insiders get them, with the matching source, at [nightly insider](https://nightly-insider.nightly-ps5.workers.dev).
 
 ---
 
-## Feature & System Status
+## Status of each part
 
 What is planned for Nightshade, and where each piece stands. Each item, or each part of one, carries a status:
 
@@ -49,7 +29,7 @@ What is planned for Nightshade, and where each piece stands. Each item, or each 
 - **Planned** - decided, not started.
 - **Investigating** - it first has to be found out whether, or how, it can be done.
 
-Nothing on this page counts as working until a tester has run it on a console. Nightshade runs Switch games today. Switch 2 support is in experimental test builds, and no Switch 2 game has run on a PS5 yet (see the [README](../README.md)). Every other system on this page is in development or planned.
+Nothing on this page counts as working until a tester has run it on a console. Nightshade runs Switch games today, and testers have played *Breath of the Wild* on the Wii U player. No other system has a game that a tester has confirmed as playable (see the [README](../README.md#what-runs-on-a-ps5)).
 
 ## Nightshade 2: one library for every system
 
@@ -65,7 +45,7 @@ The system picker shows all 34 roadmap entries with their current status. Each s
 | Status | Systems |
 | --- | --- |
 | Runs on PS5 | Nintendo Switch |
-| In development | Nintendo Switch 2, Wii U *(optional `Nightshade-Pack-cemu.zip` child runtime; PS5 hardware playback pending)*, GameCube, Wii, PlayStation 2, Nintendo 3DS, Nintendo DS, Nintendo 64, iQue Player, PlayStation, PSP, PlayStation Vita, NES, Famicom Disk System, VS. System, SNES, Satellaview, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, Master System, Genesis / Mega Drive, Sega CD / Mega-CD, Game Gear, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES |
+| In development | Nintendo Switch 2, Wii U *(a separate download, `Nightshade-Pack-cemu.zip`; one game played by testers, with problems)*, GameCube, Wii, PlayStation 2, Nintendo 3DS, Nintendo DS, Nintendo 64, iQue Player, PlayStation, PSP, PlayStation Vita, NES, Famicom Disk System, VS. System, SNES, Satellaview, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, Master System, Genesis / Mega Drive, Sega CD / Mega-CD, Game Gear, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES |
 | Planned | PlayStation 3 |
 
 ### Library and launcher
