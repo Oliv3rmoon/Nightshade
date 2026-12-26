@@ -1,31 +1,100 @@
 # Third-party notices
 
-ProsperoEden is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). It
-builds on the following projects, each under its own license.
+Nightshade (building on ProsperoEden) is licensed under GPL-3.0-or-later (see
+[LICENSE](LICENSE)). It builds on the following projects, each under its own
+license.
 
 ## Launcher, catalog, filters, and diagnostics
 
-Portions copyright the PlayTendoh contributors. Nightshade modified these
-portions through 1 December 2026. They are distributed under GPL-3.0-or-later.
-See [LICENSE](LICENSE) for the license and warranty terms.
+Portions copyright the PlayTendoh contributors (`headless/systems/nup_title.h`
+and Switch 2 NUP container inspection). Nightshade modified these portions
+through 10 December 2026. They are distributed under GPL-3.0-or-later. See
+[LICENSE](LICENSE) for the license and warranty terms.
 
 ## Emulator
 
-- **[Cemu](https://github.com/cemu-project/Cemu)**, MPL-2.0. The standalone
-  PowerPC interpreter and Vulkan diagnostics use pinned Cemu source and the
-  PS5 platform changes recorded in the patches under `tools/wiiu-diagnostic`.
-  The Vulkan provider adapter also retains its MPL-2.0 notice.
-  Preserve the Cemu `LICENSE.txt`, file notices, and build inputs when
-  distributing a diagnostic binary.
+- **[EglantinePS5](https://github.com/heydemoura/EglantinePS5)** (`75a552ff`),
+  **[Lichii](https://github.com/zortos293/Eglantine)** (in-repo `babdb6bb75` plus
+  backported NUP upgrades through `13bd3413` in `0005-lichii-nup-upgrades.patch`),
+  **[dav1d](https://code.videolan.org/videolan/dav1d)** (`1.5.1`, BSD-2-Clause), and
+  **[eden-nx2](https://git.eden-emu.dev/Takoroka/eden-nx2)** (pinned Switch 2
+  adapter lineage), GPL-3.0-or-later.
+  Nightshade's Nintendo Switch 2 child runtime (`runtimes/eglantine`) builds from
+  the pinned commit, in-repo `Lichii` Switch 2 sources, and patches
+  recorded in `tools/runtimes.json` and `tools/runtime-patches/eglantine/`.
+  Corresponding Source includes the pinned commit, patches (`0001`–`0042`, no `0037`), overlays
+  (`nightshade_child.h`, `src/ps5_libc_shims.c`), and build recipe.
+  Patches `0021`–`0040` port or follow work offered to EglantinePS5, GPL-3.0-or-later:
+  [pull request 113](https://github.com/heydemoura/EglantinePS5/pull/113) and its follow-up commit
+  `88afccb` by TheSkelly, with reports by vince123123l,
+  [pull request 110](https://github.com/heydemoura/EglantinePS5/pull/110) by swizard, and ten
+  commits of [pull request 137](https://github.com/heydemoura/EglantinePS5/pull/137) by Extremys. Each
+  patch names its commit and what was changed here. Patch `0038` follows Mihawk's
+  [PS5_Lichii](https://codeberg.org/mihawk/PS5_Lichii) `a2c1edb`, GPL-3.0-or-later. Patch
+  `0031` also carries a change of the console's Vulkan driver, Mihawk's PS5_Mesa `f5610fe270` (MIT,
+  copyright 2026 Mihawk). Patch `0042` follows
+  [pull request 2591](https://github.com/zortos293/Lichii/pull/2591) of Lichii by Zortos,
+  GPL-3.0-or-later. Patch `0041` is written for Nightshade; its idea, restart points for a large
+  packed file, is from [PS5_Mariachii](https://github.com/mihawk-99/PS5_Mariachii), GPL-3.0-only, and
+  no code is taken from it.
+- **[ares](https://github.com/ares-emulator/ares)**, ISC license. Nightshade's
+  iQue Player interpreter adapter (`libares_ique.a`) builds from the pinned ares
+  revision in `tools/build-ares-sdk.py`, together with bundled
+  **[sljit](https://github.com/zherczeg/sljit)** (BSD-2-Clause) and
+  **[libchdr](https://github.com/rtissera/libchdr)** (BSD-3-Clause). Preserve the
+  ares ISC notice, `sljit` and `libchdr` notices, and bundled source/build inputs.
+- **[Porpoise-X](https://github.com/premohq/Porpoise-X)** (`63f4d47e`) and
+  **[Dolphin](https://github.com/dolphin-emu/dolphin)**, GPL-2.0-or-later.
+  Nightshade's GameCube and Wii child runtime (`runtimes/dolphin`, packaged as
+  `Nightshade-Pack-dolphin.zip`, including `cores/dolphin_libretro.so`) builds
+  from the pinned commit and patches
+  `tools/runtime-patches/dolphin/0001-nightshade-child-handoff.patch` and
+  `tools/runtime-patches/dolphin/0002-nightshade-dolphin-rebrand.patch`. Preserve
+  `LEGAL.txt` and Dolphin/Porpoise-X copyright and GPL-2.0-or-later notices, and
+  include Corresponding Source when distributing binaries.
+- **[PCSX2](https://github.com/PCSX2/pcsx2)** and
+  **[Crux2 by Press5elect](https://github.com/Press5elect/Crux2)** (`61d1507f`),
+  GPL-3.0-or-later. Nightshade's PlayStation 2 child runtime (`runtimes/pcsx2`)
+  builds from the pinned commit and
+  `tools/runtime-patches/pcsx2/0001-nightshade-child-handoff.patch`. Per GPL-3.0
+  §7(b), preserve all Press5elect Crux2 attribution notices (`LEGAL.txt`,
+  `NOTICE.txt`, `licenses/`, and the About screen attribution) and include
+  Corresponding Source when distributing binaries.
+- **[Play!](https://github.com/jpd002/Play-)** (`1f272327`), BSD-2-Clause. Used
+  for host PlayStation 2 diagnostic verification (`tools/check-retro-session.py`
+  `--core-id play` / `tools/retro-cores.json`); not packaged on PS5.
+- **[Cemu](https://github.com/cemu-project/Cemu)** (`cc6fea125a`), MPL-2.0.
+  Nightshade's optional Wii U child runtime (`runtimes/cemu`, packaged as
+  `Nightshade-Pack-cemu.zip`, `enabled: true`, `"included_in_default_package": false`)
+  and standalone PowerPC/Vulkan diagnostics (`tools/wiiu-diagnostic`) build from
+  the pinned Cemu revision (`cc6fea125a5d4f559c662d13c5f4af0b6dd0876f`) with
+  Nightshade's patches (`tools/runtime-patches/cemu/`), GPL-3.0-or-later PS5 port
+  glue, and Belladonna RADV / `PS5_MihawkGen` integration. Explicit dependency
+  notices for `runtimes/cemu`: **[ZArchive](https://github.com/Exzap/ZArchive)**
+  (MIT), **Boost 1.90.0** (Boost Software License 1.0), **pugixml 1.15** (MIT),
+  **libzip 1.11.4** (BSD-3-Clause), **glslang 15.1.0** (BSD-3-Clause /
+  Apache-2.0 / MIT), **RapidJSON** (MIT), **glm** (Happy Bunny / MIT),
+  **Dear ImGui** (MIT), and **LLVM compiler-rt 18.1.8** (`emutls.c` / `x86.c`,
+  Apache-2.0 WITH LLVM-exception). Preserve `LEGAL.txt`, Cemu's `LICENSE.txt`,
+  file notices, and matching Corresponding Source / build inputs when distributing
+  `Nightshade-Pack-cemu.zip` or diagnostic binaries.
+- **[RPCS3](https://github.com/RPCS3/rpcs3)**, GPL-2.0-only. Used strictly for
+  standalone host PPU/PS3 diagnostic tooling (`tools/check-ps3-homebrew.py` and
+  `tools/ps3-diagnostic`); never linked into Nightshade PS5 ELF targets
+  (`runtimes/rpcs3` remains `enabled: false`).
 - **[Vita3K-libretro](https://github.com/WizzardSK/vita3k-libretro)**, based on
   Vita3K, GPL-2.0-or-later. The experimental host CPU adapter uses the pinned
   libretro source and its recursive dependencies. It uses a modified
   **[touchhle-arm-interpreter](https://github.com/moleworld-dev/touchhle-arm-interpreter)**,
-  MPL-2.0. The revisions and patches are recorded in
-  `tools/vita-interpreter-probe`. Preserve the Vita3K `COPYING.txt` file and
-  bundled notices, and the interpreter `LICENSE` file and file notices.
+  MPL-2.0, **[FFmpeg](https://ffmpeg.org)** n7.1.2 (LGPL-2.1-or-later / GPL-2.0-or-later
+  per build configuration in `tools/vita-interpreter-probe/sdk/build-native-ffmpeg.sh`),
+  and **[cubeb](https://github.com/mozilla/cubeb)** (ISC license, patched by
+  `tools/vita-interpreter-probe/vita3k/cubeb-ps5.patch`). The revisions and patches
+  are recorded in `tools/vita-interpreter-probe`. Preserve the Vita3K `COPYING.txt`
+  file and bundled notices, the interpreter `LICENSE` file and file notices, FFmpeg
+  notices (`COPYING.LGPLv2.1` / `COPYING.GPLv2`), and cubeb's `LICENSE` (ISC).
   Include the matching source, patches and build inputs when distributing a
-  binary that includes the adapter or interpreter.
+  binary that includes the adapter, interpreter, FFmpeg, or cubeb.
 - **[PokeMini](https://github.com/libretro/PokeMini)** by JustBurn and
   contributors, GPL-3.0-or-later. The optional Pokémon Mini adapter uses the
   revision and Nightshade patches pinned in `tools/retro-cores.json`.
@@ -156,9 +225,14 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   license and notices. Include the matching core and dependency archives,
   patches and build instructions with any distributed build that includes it.
 - **[Azahar](https://github.com/azahar-emu/azahar)** and the Citra contributors.
-  The Nintendo 3DS development assessment pins its fork, dependencies and patch
-  in `tools/retro-azahar-dev.json`. The source closure retains `license.txt`,
-  individual source notices, and the pinned dependencies' licenses.
+  The experimental Nintendo 3DS adapter pins its fork, dependencies and patch
+  in `tools/retro-azahar-dev.json`. GPL-2.0-or-later, with parts under
+  GPL-3.0-or-later and with two exceptions: the part of `vfp_helper.h` derived from
+  the Linux kernel (Copyright 2004 ARM Limited) is GPL-2.0-only, and the notice of
+  `debug_utils.h` says "GPLv2" and names no later version. See
+  `tools/retro-patches/README.md`. The source closure retains `license.txt` (GPLv2), carries the
+  GPLv3 text as `.nightshade-headers/LICENSE`, and keeps the individual source
+  notices and the pinned dependencies' licenses.
 - **[mGBA](https://github.com/libretro/mgba)** by endrift and contributors,
   MPL-2.0, is the direct upstream input for the in-development Game Boy, Game Boy
   Color and Game Boy Advance backend. Its source revision is pinned in
@@ -173,6 +247,15 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   simpleini, sirit, SPIRV-Headers, Vulkan-Headers, Vulkan-Utility-Libraries,
   Vulkan Memory Allocator, ENet, frozen, cpp-httplib, nlohmann/json, and the time
   zone data. Each keeps its upstream license.
+  Fixes Eden made after that commit are adapted to the pinned source where the build rewrites it
+  (`tools/prepare-vulkan-port.py`, which names the pull request at each place), by their authors
+  as Eden's history gives them: the guest's wait for an idle GPU as a memory barrier (#4859; the
+  problem first pointed out in Citron-NEO, by borb), an instanced vertex array draw that is drawn
+  once (#4862) and a shown buffer returned at the refresh that ends its time (#4548), by John; transform feedback ending with the counters it
+  began with (#4499), by John with Pavel Barabanov; a copy between images whose texels differ in
+  size (#4546), by John, crediting Amicuchu; the present thread no longer flushing the renderer's
+  scheduler (#4839) and a texture deleted while it is converted (#4807), by brickframe; counter reports left over at the end of a command list
+  (#4759), by kadenm; and occlusion query results published in order (#4736), by xbzk.
 - **[bf39l/ProsperoEden](https://github.com/bf39l/ProsperoEden)**,
   GPL-3.0-or-later (`Oliv3rmoon/Nightshade#6`). Stability fixes adapted into
   Nightshade's Eden patch series (`tools/eden-patches/24..47-*.diff`), texture
@@ -214,13 +297,14 @@ See [LICENSE](LICENSE) for the license and warranty terms.
 
 ## Graphics
 
-- **[Belladonna](https://github.com/Oliv3rmoon/Belladonna)** (`26240a3718c350ed2b7b8622ccc70e12f04b34cf`, 1.0.1) by
+- **[Belladonna](https://github.com/Oliv3rmoon/Belladonna)** (`de53dfb2a0cb7ee8a4f9a287b2fd039a1e0c5cdf`, 2.0.3) by
   Oliv3rmoon. Nightshade's fork of Mihawk's PS5 Mesa (RADV, mainly MIT) and its
-  PS5 platform layer (GPL-3.0-or-later). Pinned in `tools/deps.json`, carried as
-  `tools/driver-sources/belladonna-1.0.1-26240a3.bundle` on top of public commit
-  `bd34ec1aff7e26f88010bb359b1fcec46577e9fd` (the same commits are on Belladonna's
-  `nightshade` branch), and delivered alongside releases as
-  `Belladonna-1.0.1-26240a3-source.tar.zst`.
+  PS5 platform layer (GPL-3.0-or-later). Pinned in `tools/deps.json` and carried as
+  `tools/driver-sources/belladonna-2.0.3-de53dfb.bundle` on top of public commit
+  `bd34ec1aff7e26f88010bb359b1fcec46577e9fd`. A build's own source archive
+  (`Nightshade-v<version>-source.tar.gz`, offered with the build) holds that bundle and the
+  driver's tree as `inputs/git/belladonna.tar`. Some of its workarounds for the PS5's graphics
+  chip are from Mihawk's PS5_Mesa commit `0a89f373` (MIT).
 - **[PS5 Mesa](https://github.com/mihawk-99/PS5_Mesa)** and
   **[PS5 Vulkan](https://github.com/mihawk-99/PS5_Vulkan)** by Mihawk. The
   RADV Vulkan driver (Mesa, mainly MIT) and its PS5 link recipe and platform
@@ -242,12 +326,16 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   GPL-3.0-or-later. The native app runtime and packaging tool. Its packaging
   tool translates parts of SvenGDK's
   [SharpProspero](https://github.com/SvenGDK/SharpProspero).
+- **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)** by drakmor,
+  GPL-3.0-or-later. Upstream PS5 sandbox mounting & homebrew mount daemon
+  ecosystem (supporting `/user/app/<title ID>/mount.lnk` discovery and serving as
+  the upstream GPL-3.0 base forked by NightMount 2.0). Preserve upstream
+  copyright and GPL-3.0-or-later notices when distributing derived binaries.
 - **[PS5-Lapy-JB-Daemon](https://github.com/ArkSama/PS5-Lapy-JB-Daemon)** by
   ArkSama, with the cooperative owned-root design from
-  **[mpereiraesaa's fork](https://github.com/mpereiraesaa/PS5-Lapy-JB-Daemon)** and the pinned
-  **[ProsperoEden compatibility fork](https://github.com/blackbearreloaded/PS5-Lapy-JB-Daemon)**.
+  **[mpereiraesaa's fork](https://github.com/mpereiraesaa/PS5-Lapy-JB-Daemon)** (`57fcc19b7f57e46c823d6f2a6c6233ebf3288079`).
   Lapy is MIT licensed; its shared protocol header is LGPL-2.1-or-later.
-  ProsperoEden pins the fork, invokes its unmodified exact-title helper build,
+  Nightshade pins `57fcc19b7f57e46c823d6f2a6c6233ebf3288079`, invokes its unmodified exact-title helper build,
   verifies its generated manifest and bundles the helper ELF with its license.
 - **[ps5log](https://github.com/mpereiraesaa/ps5-agc-gears/tree/1ae1f9182abd2770c131b97419034fb85173c2dc/native/ps5log)**,
   GPL-3.0-or-later. The pinned single-header logging client used as an upstream
@@ -264,7 +352,8 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   theme table (`src/ui/theme.cpp`) is compiled into the launcher. Fetched at
   the commit pinned in `tools/deps.json`.
 - **Montserrat** by Julieta Ulanovsky and contributors, SIL Open Font License
-  1.1 (`third_party/fonts`). The launcher's font is baked from Montserrat Medium.
+  1.1 (`third_party/fonts`). The launcher's font is baked from Montserrat Medium,
+  and the Wii U player's in-game menu uses it.
 - **[HarfBuzz](https://github.com/harfbuzz/harfbuzz)**, "Old MIT" license (its
   `COPYING` file). Shapes the launcher's text in the scripts that need it, such
   as Thai and Arabic. Fetched at the release pinned in `tools/deps.json`.
@@ -277,6 +366,25 @@ See [LICENSE](LICENSE) for the license and warranty terms.
   [ElevenLabs](https://elevenlabs.io) and edited for this project.
 - `third_party/ps5_pad.hpp` and `third_party/native_audio.hpp` are this
   project's own platform declarations, GPL-3.0-or-later.
+- **[PlayDen](https://github.com/leolobato/playden-ps5)** (`leolobato/playden-ps5`),
+  GPL-3.0-or-later (`FAKE77031` external companion app and read-only
+  `FAKE78001`–`FAKE78999` Windows game tile bridge). Nightshade does not bundle
+  PlayDen, `playden-kit`, or Windows/Wine binaries inside `PPSA99008`; users
+  optionally install PlayDen directly from upstream releases (`playden-update.json`
+  and `SHA256SUMS`), and Nightshade discovers and launches installed
+  `FAKE77031` / `FAKE78xxx` tiles via `app-launch.elf`. Preserve all upstream
+  PlayDen copyright and GPL-3.0-or-later license notices.
+- **[prospero-win](https://github.com/mpereiraesaa/prospero-win)**
+  (`mpereiraesaa/prospero-win`), GPL-3.0-or-later. Upstream Windows-on-PS5
+  compatibility layer used externally by PlayDen (`FAKE77031`); never bundled
+  or redistributed inside Nightshade (`PPSA99008`). Preserve all upstream
+  `prospero-win` copyright and GPL-3.0-or-later license notices.
+- **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** (`ZiZc3/VI-Patch`, optional
+  `PPSA38500` patch companion, all rights reserved / no open-source license).
+  **NOT bundled, vendored, or redistributed** in Nightshade (`PPSA99008`) or its
+  release packages; available solely as an opt-in user-initiated direct
+  download from upstream GitHub Releases and local `/data/vi-patch/vipatch.txt`
+  configuration editor.
 
 ## Thanks
 

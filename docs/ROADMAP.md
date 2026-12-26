@@ -16,7 +16,7 @@ There is no new date for Nightshade 2. Before it becomes public, testers have to
 - updating from inside the app works;
 - a system that still doesn't work says so in the app.
 
-Test builds come out when fixes are ready, at most one a day. Insiders get them, with the matching source, at [nightly insider](https://nightly-insider.nightly-ps5.workers.dev).
+Test builds come out when fixes are ready. Insiders get them, with the matching source, at [nightly insider](https://nightly-insider.nightly-ps5.workers.dev).
 
 ---
 
@@ -29,7 +29,7 @@ What is planned for Nightshade, and where each piece stands. Each item, or each 
 - **Planned** - decided, not started.
 - **Investigating** - it first has to be found out whether, or how, it can be done.
 
-Nothing on this page counts as working until a tester has run it on a console. Nightshade runs Switch games today, and testers have played *Breath of the Wild* on the Wii U player. No other system has a game that a tester has confirmed as playable (see the [README](../README.md#what-runs-on-a-ps5)).
+Nothing on this page counts as working until a tester has run it on a console. Nightshade runs Switch games today, and one tester has played *Breath of the Wild* on the Wii U player. No other system has a game that a tester has confirmed as playable (see the [README](../README.md#what-runs-on-a-ps5)).
 
 ## Nightshade 2: one library for every system
 
@@ -45,7 +45,7 @@ The system picker shows all 34 roadmap entries with their current status. Each s
 | Status | Systems |
 | --- | --- |
 | Runs on PS5 | Nintendo Switch |
-| In development | Nintendo Switch 2, Wii U *(a separate download, `Nightshade-Pack-cemu.zip`; one game played by testers, with problems)*, GameCube, Wii, PlayStation 2, Nintendo 3DS, Nintendo DS, Nintendo 64, iQue Player, PlayStation, PSP, PlayStation Vita, NES, Famicom Disk System, VS. System, SNES, Satellaview, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, Master System, Genesis / Mega Drive, Sega CD / Mega-CD, Game Gear, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES |
+| In development | Nintendo Switch 2, Wii U *(a separate download, `Nightshade-Pack-cemu.zip`; one game played by one tester, with problems)*, GameCube, Wii, PlayStation 2, Nintendo 3DS, Nintendo DS, Nintendo 64, iQue Player, PlayStation, PSP, PlayStation Vita, NES, Famicom Disk System, VS. System, SNES, Satellaview, Game Boy, Game Boy Color, Game Boy Advance, Super Game Boy, Virtual Boy, Pokémon Mini, Game & Watch, Master System, Genesis / Mega Drive, Sega CD / Mega-CD, Game Gear, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16, Neo Geo AES |
 | Planned | PlayStation 3 |
 
 ### Library and launcher
@@ -88,10 +88,10 @@ The system picker shows all 34 roadmap entries with their current status. Each s
 - **Switch 2** - launched via isolated modular child runtime (`eglantine`, [EglantinePS5](https://github.com/heydemoura/EglantinePS5)), off by default, labelled in development, with zero-SSD-swap safe defaults and `hw.physmem` (`PPRBUG-6864`) safe fallbacks. *Built and host/SDK-verified; physical PS5 verification pending.*
 - **Isolated modular child runtimes (`eglantine`, `retro`, `vita3k`, `dolphin`, `cemu`, `pcsx2`)** - heavy consoles run as isolated child `eboot.bin` runtimes that Nightshade launches and returns from one system at a time, keeping the main `PPSA99008` app image under `400 MiB`. *Built and host/SDK-verified; physical PS5 verification pending.*
 - **Nintendo 3DS** - Azahar core runs inside the slim `retro` child runtime (`runtimes/retro/eboot.bin`). *Built and host/SDK-verified; physical PS5 gameplay pending.*
-- **Wii U (`Nightshade Cemu`)** - identifies `.wuhb`, `.wua`, `.wud`, `.wux`, `.rpx`, and unpacked `Code/Content/Meta` folders; ships as optional modular child pack `Nightshade-Pack-cemu.zip` (MPL-2.0) integrating Belladonna 2.0 RADV, `PS5_MihawkGen` clean-HUD frame generation, Nightshade handoff v2, and read-only `Pretendo`/`Nintendo` `otp.bin`/`seeprom.bin` diagnostics. *Built and host/SDK-verified; physical PS5 playback pending.*
-- **GameCube and Wii (`Nightshade Dolphin`)** - reads disc headers (including GCZ/WBFS) and `.dol` programs; ships as optional modular child pack `Nightshade-Pack-dolphin.zip` with non-destructive `/data/porpoise` save fallback. *Built and host/SDK-verified; physical PS5 verification pending.*
+- **Wii U (`Nightshade Cemu`)** - identifies `.wuhb`, `.wua`, `.wud`, `.wux`, `.rpx`, and unpacked `Code/Content/Meta` folders; ships as optional modular child pack `Nightshade-Pack-cemu.zip` (MPL-2.0) integrating Belladonna 2.0 RADV, `PS5_MihawkGen` clean-HUD frame generation, Nightshade handoff v2, and read-only `Pretendo`/`Nintendo` `otp.bin`/`seeprom.bin` diagnostics. *In insider testing: one tester has played one game on a PS5, with problems.*
+- **GameCube and Wii (`Nightshade Dolphin`)** - reads disc headers (including GCZ/WBFS) and `.dol` programs; is planned as an optional child pack, `Nightshade-Pack-dolphin.zip` with non-destructive `/data/porpoise` save fallback. *Builds on a computer; nothing to download yet.*
 - **iQue Player (`ares`)** - wired via pinned `ares` iQue interpreter adapter with Joybus controller mapping and per-profile saves. *Host/SDK build checks passed; physical PS5 verification pending.*
-- **PlayStation 2 (`pcsx2` / Crux2)** - ships as optional modular child pack `Nightshade-Pack-pcsx2.zip` using Press5elect's Crux2 PS5 port with per-game `ThreadLayout` overrides and `PS5_VIDEOOUT_PARAM_JSON` 120 Hz export. *SDK build/link checks passed; physical PS5 verification pending.*
+- **PlayStation 2 (`pcsx2` / Crux2)** - is planned as an optional child pack, `Nightshade-Pack-pcsx2.zip` using Press5elect's Crux2 PS5 port with per-game `ThreadLayout` overrides and `PS5_VIDEOOUT_PARAM_JSON` 120 Hz export. *Builds on a computer; nothing to download yet.*
 - **PlayStation, PSP & PS Vita** - SwanStation (`ps1`), PPSSPP (`psp`), and slim `vita3k` child runtime (`psvita`) wired and host/SDK-verified. *Physical PS5 verification pending.*
 - **Master System, Game Gear, Genesis / Mega Drive, Sega CD / Mega-CD, Sega Saturn, Dreamcast, PC Engine / TurboGrafx-16 & Neo Geo AES** - Gearsystem, BlastEm, Beetle Saturn, Flycast, Beetle PCE, and Geolith cores wired and host/SDK-verified. *Physical PS5 verification pending.*
 - **Nintendo DS (`melonDS DS`)** - wired with read-only DS `usrcheat.dat`/`.txt`/`.mch` parser, opt-in bounded online cheat fetch, and DS Wi-Fi presets (`Off`, `Wiimmfi`, `Custom WFC DNS`, `Local LAN 2-PS5`). *Host/SDK-verified; physical PS5 verification pending.*

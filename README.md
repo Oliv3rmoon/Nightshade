@@ -26,14 +26,16 @@
 
 Nightshade 2 was planned for the public around December 10. It isn't ready: testers still report games that freeze or don't start. There is no new date. It becomes public when those problems are under control, and this page will say so.
 
+Every build is checked on a computer first. How it does on a PS5 is known only from the people who try it.
+
 ## What runs on a PS5
 
 "Runs" here means that somebody has played it on a real PS5. Passing tests on a computer doesn't count.
 
 | System | Where it stands |
 | --- | --- |
-| **Switch** | Runs. Many games play well, some stutter, and some freeze or don't start. |
-| **Wii U** | In testing, in Nightshade 2 with a separate download. Testers have played *The Legend of Zelda: Breath of the Wild*. They reported problems with controls, menus, mods and the Stasis rune; the newest download has fixes that still need their check. |
+| **Switch** | Runs. Some games play at full speed, some stutter, and some freeze or don't start. |
+| **Wii U** | In testing, in Nightshade 2 with a separate download. One tester has played *The Legend of Zelda: Breath of the Wild* and reported problems with controls, menus, mods and the Stasis rune. The newest download changes the controls, menus and mods; nobody has confirmed those changes on a PS5 yet. The cause of the Stasis problem isn't known. |
 | **Switch 2**, **Nintendo 3DS** | In Nightshade 2, but don't count on them. None of the games testers reported on got as far as playing. |
 | **DS, N64, NES, SNES, Game Boy family, PS1, PSP, PS Vita, Sega and other classic systems** | In Nightshade 2. They pass tests on a computer. No play on a PS5 is confirmed yet. |
 | **GameCube, Wii, PlayStation 2** | In development. Nothing to download yet. |
@@ -46,7 +48,7 @@ The [roadmap](docs/ROADMAP.md) has the details for each part, and the [changelog
 Nightshade is licensed under GPL-3.0-or-later. Since December 4, 2026 this branch holds only the documentation. The code comes with each build:
 
 - **v1.500.000:** `Nightshade-1.500.000-source.tar.gz` and `Belladonna-1.0-871f66e-source.tar.zst` on [its release page](https://github.com/Oliv3rmoon/Nightshade/releases/tag/v1.500.000), or the tag [`v1.500.000`](https://github.com/Oliv3rmoon/Nightshade/tree/v1.500.000) in this repository.
-- **Nightshade 2:** the matching source archive is next to each build on the insider download page.
+- **Nightshade 2:** the matching source archive is next to the current build on the insider download page.
 
 Each release has a `SHA256SUMS` file to check the download against. [Building](docs/BUILDING.md) explains how to make a build yourself.
 
@@ -54,9 +56,11 @@ Each release has a `SHA256SUMS` file to check the download against. [Building](d
 
 From v2.000.012 on, Nightshade 2 automatically sends diagnostics reports while it is open: the PS5 model and system version, settings, which games are started, performance, errors and crashes. **This can't be turned off.** By downloading, installing or updating those builds you accept [the terms](https://nightly-insider.nightly-ps5.workers.dev/terms).
 
-The reports carry a random number. They don't carry your name, account, file names or saves, and they are deleted after 90 days. The code that sends them is in the source archive.
+The reports carry a random number. They don't carry your name, account, file names or saves, and they are deleted after 90 days, or sooner if you ask with the Report number from the app's settings. Recovery copies can last up to 30 days longer.
 
-v1.500.000 doesn't have these reports.
+Since v2.000.011 it also sends hourly counts of starts and problems. These carry no number for you or your console, and only totals are kept, for 30 days.
+
+The code that sends all this is in the source archive. v1.500.000 has none of it.
 
 ## Install
 
@@ -79,14 +83,14 @@ You need a PS5 on system software **13.60 or lower** with a homebrew setup: **Ks
 
 <a name="game-files-folder"></a><a name="app-data"></a><a name="updating"></a><a name="going-back-to-the-previous-version"></a><a name="moving-save-data"></a><a name="mods"></a><a name="quick-start-with-romm"></a><a name="download-sources"></a><a name="romm"></a><a name="save-sync"></a><a name="romm-1"></a><a name="performance-settings"></a><a name="frame-generation"></a><a name="post-processing"></a><a name="profiles"></a><a name="settings-per-game"></a><a name="button-mapping"></a><a name="language-and-accessibility"></a><a name="upgrading-from-an-earlier-alpha"></a><a name="roadmap"></a>
 
-These guides describe Nightshade 2 where it differs from 1.5.
+These guides were written for Nightshade 1.5, with a few early notes on Nightshade 2. Nightshade 2's own guides are in its source archive.
 
 | Guide | What is in it |
 |---|---|
 | [Game files, app data and updates](docs/INSTALL.md) | Folders, saves, logs, USB backup, updating and going back |
 | [Settings](docs/SETTINGS.md) | Performance, graphics, frame generation, button mapping, languages, accessibility |
 | [Save data](docs/SAVES.md) | Moving saves in and out, and save sync |
-| [Multiplayer](docs/MULTIPLAYER.md) | Switch rooms, netplay and phone controllers |
+| [Multiplayer](docs/MULTIPLAYER.md) | Switch local wireless through shared rooms; experimental, not confirmed on a PS5 |
 | [Download sources and RomM](docs/DOWNLOADS.md) | Your own server as a source for your games |
 | [Themes](docs/THEMES.md) and [wallpapers](docs/WALLPAPERS.md) | Changing how the launcher looks |
 | [Building](docs/BUILDING.md) | Making a build from source |
@@ -94,13 +98,13 @@ These guides describe Nightshade 2 where it differs from 1.5.
 
 <a name="in-game-shortcuts"></a>
 
-While a game runs, **Touchpad + R1** shows or hides the performance display, and **Touchpad + L1** opens the game menu.
+In a Switch game, press the left half of the touchpad together with **R1** to show or hide the performance display. Together with **L1**, Nightshade 1.5 **ends the game** and goes back to the Library, and Nightshade 2 opens the game menu.
 
 ## Help and reports
 
 <a name="issues-and-reports"></a>
 
-- **Something is broken:** [open an issue](https://github.com/Oliv3rmoon/Nightshade/issues/new/choose) or tell us [on Discord](https://discord.gg/pSqgRU3YP9). Say which game, which Nightshade version, your PS5 model and system software, and what happened. The folder that **Square** makes in **Back up to USB** has the logs we need.
+- **Something is broken:** [open an issue](https://github.com/Oliv3rmoon/Nightshade/issues/new/choose) or tell us [on Discord](https://discord.gg/pSqgRU3YP9). Say which game, which Nightshade version, your PS5 model and system software, and what happened. Add the logs: in Nightshade 2, press **Square** in **Settings > Diagnostics > Back up to USB** and send the `nightshade-diag` folder it makes; in 1.5, send `/data/prosperoeden/logs`. Don't send a full backup, because it holds your saves and can hold your keys.
 - **You want something:** use the same form, or `#requests` on Discord.
 - **A security problem:** please [report it privately](SECURITY.md).
 
@@ -116,12 +120,12 @@ Requests for games, keys, firmware or BIOS files, and links to them, are removed
 | [Dulcamara](https://github.com/Oliv3rmoon/Dulcamara) | RPG Maker and Ren'Py games | v2.1.6 |
 | [Physalis](https://github.com/Oliv3rmoon/Physalis) | Live TV and IPTV | 01.002.005 |
 | [Datura](https://github.com/Oliv3rmoon/Datura) | Streaming games from a PC | 01.001.002 |
-| [Mandrake](https://github.com/Oliv3rmoon/Mandrake) | PS1 games | 1.8.1, a pre-release |
+| [Mandrake](https://github.com/Oliv3rmoon/Mandrake) | PS1 games | 1.6.1 |
 | [Belladonna](https://github.com/Oliv3rmoon/Belladonna) | Nightshade's PS5 graphics driver | Comes with Nightshade |
 
 ## Built on
 
-Nightshade is unofficial and stands on other people's work. Its Switch player comes from **ProsperoEden** by BlackBearReloaded and its contributors, the PS5 port of the **Eden** emulator. The other systems use the open-source emulators named below. None of these projects endorses Nightshade. Thank you to everyone who made them:
+Nightshade is unofficial and stands on other people's work. Its Switch player comes from **ProsperoEden** by BlackBearReloaded and its contributors, the PS5 port of the **Eden** emulator. The other systems use open-source emulators; the main ones are named below. None of these projects endorses Nightshade. Thank you to everyone who made them:
 
 - **[Eden](https://github.com/eden-emulator/mirror)** and its contributors, plus Takoroka's `eden-nx2` and the open-source Switch 2 runtime ecosystem.
 - **Mihawk**, for [PS5 Mesa](https://github.com/mihawk-99/PS5_Mesa), [PS5 Vulkan](https://github.com/mihawk-99/PS5_Vulkan) (which Belladonna forks), [PS5 MihawkGen](https://github.com/mihawk-99/PS5_MihawkGen), and the Game Forwarder of [PS5 RetroArch](https://github.com/mihawk-99/PS5_RetroArch).
@@ -129,8 +133,10 @@ Nightshade is unofficial and stands on other people's work. Its Switch player co
 - **Press5elect**, for **Crux2** (`pcsx2-ps5`) PS2 child runtime architecture and attribution.
 - **[PlayDen](https://github.com/leolobato/playden-ps5)** (`leolobato`) & **[prospero-win](https://github.com/mpereiraesaa/prospero-win)** (`mpereiraesaa`) for external Windows tile bridge compatibility, and **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** (`ZiZc3`, opt-in upstream companion only; never bundled).
 - **[ps5-vulkan](https://github.com/mpereiraesaa/ps5-vulkan)** by mpereiraesaa, **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)** by drakmor (which NightMount 2.0 forks under GPL-3.0), **[nsz](https://github.com/nicoboss/nsz)** by nicoboss, **[RomM](https://github.com/rommapp/romm)**, and the open-source **Dolphin**, **libretro**, **ares**, **Azahar**, **melonDS**, **Vita3K**, and **Cemu** communities (full upstream notices and licenses ship in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with each release).
-- The **PlayTendoh** contributors, whose code is in parts of the launcher, catalog, filters and diagnostics.
-- **ProsperoTV, ProsperoLight, SwanStationPS5, and ProsperoRadio**, which Physalis, Datura, Mandrake, and Petunia are based on (see [the family](#apps)).
+- **[EglantinePS5](https://github.com/heydemoura/EglantinePS5)** by heydemoura and its contributors, for the Switch 2 player.
+- **SwanStation**, **PPSSPP**, **mGBA**, **Mesen** and **Flycast**, for classic systems.
+- The **PlayTendoh** contributors, whose code Nightshade 2 uses to read Switch 2 game packages.
+- **ProsperoTV, ProsperoLight, SwanStationPS5, and ProsperoRadio**, which Physalis, Datura, Mandrake, and Petunia (not public yet) are based on.
 
 <details>
 <summary>Elevation credits</summary>
