@@ -26,7 +26,7 @@
 
 Nightshade 2 was planned for the public around December 10. It isn't ready: testers still report games that freeze or don't start. There is no new date. It becomes public when those problems are under control, and this page will say so.
 
-Every build is checked on a computer first. How it does on a PS5 is known only from the people who try it.
+Every build is checked on a computer first. How it does on a PS5 is known only from the people who try it. The reports behind the table below come from earlier versions and from Nightshade 2, not from v1.500.000 itself.
 
 ## What runs on a PS5
 
@@ -56,7 +56,7 @@ Each release has a `SHA256SUMS` file to check the download against. [Building](d
 
 From v2.000.012 on, Nightshade 2 automatically sends diagnostics reports while it is open: the PS5 model and system version, settings, which games are started, performance, errors and crashes. **This can't be turned off.** By downloading, installing or updating those builds you accept [the terms](https://nightly-insider.nightly-ps5.workers.dev/terms).
 
-The reports carry a random number. They don't carry your name, account, file names or saves, and they are deleted after 90 days, or sooner if you ask with the Report number from the app's settings. Recovery copies can last up to 30 days longer.
+The reports carry a random number. They don't carry your name, account, file names or saves, and they are deleted after 90 days, or sooner if you ask in a private ticket, with the Report number from the app's settings. Recovery copies can last up to 30 days longer.
 
 Since v2.000.011 it also sends hourly counts of starts and problems. These carry no number for you or your console, and only totals are kept, for 30 days.
 
@@ -135,8 +135,8 @@ Nightshade is unofficial and stands on other people's work. Its Switch player co
 - **[ps5-vulkan](https://github.com/mpereiraesaa/ps5-vulkan)** by mpereiraesaa, **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)** by drakmor (which NightMount 2.0 forks under GPL-3.0), **[nsz](https://github.com/nicoboss/nsz)** by nicoboss, **[RomM](https://github.com/rommapp/romm)**, and the open-source **Dolphin**, **libretro**, **ares**, **Azahar**, **melonDS**, **Vita3K**, and **Cemu** communities (full upstream notices and licenses ship in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with each release).
 - **[EglantinePS5](https://github.com/heydemoura/EglantinePS5)** by heydemoura and its contributors, for the Switch 2 player.
 - **SwanStation**, **PPSSPP**, **mGBA**, **Mesen** and **Flycast**, for classic systems.
-- The **PlayTendoh** contributors, whose code Nightshade 2 uses to read Switch 2 game packages.
-- **ProsperoTV, ProsperoLight, SwanStationPS5, and ProsperoRadio**, which Physalis, Datura, Mandrake, and Petunia (not public yet) are based on.
+- The **[PlayTendoh](https://github.com/premohq/PlayTendoh)** contributors, whose code is in parts of Nightshade 2: reading Switch 2 game packages, and the PS5 port of the Wii U player.
+- **ProsperoTV, ProsperoLight, SwanStationPS5, and ProsperoRadio**, which Physalis, Datura, Mandrake, and Petunia (no public release yet) are based on.
 
 <details>
 <summary>Elevation credits</summary>

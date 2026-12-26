@@ -30,7 +30,7 @@ through 10 December 2026. They are distributed under GPL-3.0-or-later. See
   [pull request 110](https://github.com/heydemoura/EglantinePS5/pull/110) by swizard, and ten
   commits of [pull request 137](https://github.com/heydemoura/EglantinePS5/pull/137) by Extremys. Each
   patch names its commit and what was changed here. Patch `0038` follows Mihawk's
-  [PS5_Lichii](https://codeberg.org/mihawk/PS5_Lichii) `a2c1edb`, GPL-3.0-or-later. Patch
+  PS5_Lichii `a2c1edb`, GPL-3.0-or-later. Patch
   `0031` also carries a change of the console's Vulkan driver, Mihawk's PS5_Mesa `f5610fe270` (MIT,
   copyright 2026 Mihawk). Patch `0042` follows
   [pull request 2591](https://github.com/zortos293/Lichii/pull/2591) of Lichii by Zortos,
@@ -69,7 +69,10 @@ through 10 December 2026. They are distributed under GPL-3.0-or-later. See
   and standalone PowerPC/Vulkan diagnostics (`tools/wiiu-diagnostic`) build from
   the pinned Cemu revision (`cc6fea125a5d4f559c662d13c5f4af0b6dd0876f`) with
   Nightshade's patches (`tools/runtime-patches/cemu/`), GPL-3.0-or-later PS5 port
-  glue, and Belladonna RADV / `PS5_MihawkGen` integration. Explicit dependency
+  glue, and Belladonna RADV / `PS5_MihawkGen` integration. The PS5 port includes
+  work by the PlayTendoh contributors
+  ([PlayTendoh](https://github.com/premohq/PlayTendoh) `2bdaa84b`), GPL-3.0-or-later.
+  Explicit dependency
   notices for `runtimes/cemu`: **[ZArchive](https://github.com/Exzap/ZArchive)**
   (MIT), **Boost 1.90.0** (Boost Software License 1.0), **pugixml 1.15** (MIT),
   **libzip 1.11.4** (BSD-3-Clause), **glslang 15.1.0** (BSD-3-Clause /
