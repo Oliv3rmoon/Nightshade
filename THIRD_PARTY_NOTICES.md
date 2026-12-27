@@ -11,6 +11,10 @@ and Switch 2 NUP container inspection). Nightshade modified these portions
 through 10 December 2026. They are distributed under GPL-3.0-or-later. See
 [LICENSE](LICENSE) for the license and warranty terms.
 
+`headless/systems/frontend_media.h` (the `MediaFolder` helper) is imported from
+PlayTendoh `port/app/media_folders.h` at `404d32e20a9d418aecf64cfe1038e067ba2bb421`,
+modified by Nightshade, and distributed under GPL-3.0-or-later.
+
 ## Emulator
 
 - **[EglantinePS5](https://github.com/heydemoura/EglantinePS5)** (`75a552ff`),
