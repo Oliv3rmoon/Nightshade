@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Oliv3rmoon/Nightshade/releases/latest"><img src="https://img.shields.io/badge/public%20release-v1.500.000-e82252?labelColor=12131b" alt="Public release: v1.500.000"></a>
-  <a href="https://nightly-insider.nightly-ps5.workers.dev"><img src="https://img.shields.io/badge/insider%20test-v2.000.013-924eff?labelColor=12131b" alt="Insider test build: v2.000.013"></a>
+  <a href="https://nightly-insider.nightly-ps5.workers.dev"><img src="https://img.shields.io/badge/insider%20test-v2.000.015-924eff?labelColor=12131b" alt="Insider test build: v2.000.015"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-6b7280?labelColor=12131b" alt="License: GPL-3.0-or-later"></a>
   <a href="https://discord.gg/pSqgRU3YP9"><img src="https://img.shields.io/badge/chat-Discord-924eff?logo=discord&logoColor=white&labelColor=12131b" alt="Chat on Discord"></a>
 </p>
@@ -19,7 +19,7 @@
 
 | | Nightshade 1.5 | Nightshade 2 |
 | --- | --- | --- |
-| Version | [v1.500.000](https://github.com/Oliv3rmoon/Nightshade/releases/tag/v1.500.000), November 22, 2026 | v2.000.013, December 25, 2026 |
+| Version | [v1.500.000](https://github.com/Oliv3rmoon/Nightshade/releases/tag/v1.500.000), November 22, 2026 | v2.000.015, December 26, 2026 |
 | Who can get it | Everyone | Insiders of the [nightly Discord](https://discord.gg/pSqgRU3YP9), at [nightly insider](https://nightly-insider.nightly-ps5.workers.dev) |
 | What it plays | Switch | Switch, with players for more systems in testing |
 | Diagnostics reports | None | [Always on](#nightshade-2-sends-diagnostics-reports) |

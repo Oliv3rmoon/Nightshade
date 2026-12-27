@@ -7,7 +7,7 @@
 Last updated December 26, 2026.
 
 - **Nightshade 1.5 (v1.500.000)** is the public release. It plays Switch games.
-- **Nightshade 2** is in insider testing. The newest test build is v2.000.013, from December 25. It was planned for the public around December 10 and isn't ready.
+- **Nightshade 2** is in insider testing. The newest test build is v2.000.015, from December 26. It was planned for the public around December 10 and isn't ready.
 
 There is no new date for Nightshade 2. Before it becomes public, testers have to confirm on their consoles that:
 
